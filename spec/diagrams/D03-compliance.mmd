@@ -1,0 +1,7 @@
+flowchart LR
+  Officer([Conformité])
+  Queue[Consulter la file KYC et alertes]
+  Review[Examiner le dossier]
+  Decision[Valider, rejeter ou escalader]
+  Audit[Tracer la décision]
+  Officer --> Queue --> Review --> Decision --> Audit

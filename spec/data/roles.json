@@ -1,0 +1,12 @@
+{
+  "actions": ["view_own_profile", "send_transfer", "view_own_history", "open_dispute", "cash_out", "view_compliance_queue", "manage_fees", "approve_fees", "manage_users", "view_audit_log"],
+  "roles": [
+    { "id": "client", "permissions": ["view_own_profile", "send_transfer", "view_own_history", "open_dispute"] },
+    { "id": "agent", "permissions": ["cash_out"] },
+    { "id": "compliance", "permissions": ["view_compliance_queue", "manage_users", "view_audit_log"] },
+    { "id": "support", "permissions": ["view_own_history", "open_dispute"] },
+    { "id": "admin_maker", "permissions": ["manage_fees", "manage_users", "view_audit_log"] },
+    { "id": "admin_checker", "permissions": ["approve_fees", "view_audit_log"] }
+  ],
+  "note": "Matrice cible; les permissions ne sont pas appliquées par un backend dans cette maquette."
+}

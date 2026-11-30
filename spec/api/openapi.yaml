@@ -1,0 +1,293 @@
+openapi: 3.1.0
+info:
+  title: T Transfert API
+  version: 0.1.0
+  description: Contrat cible documenté seulement. Aucun serveur ni fournisseur réel n'est connecté.
+servers:
+  - url: https://api.example.invalid/v1
+paths:
+  /quotes:
+    post:
+      operationId: createQuote
+      summary: Simuler un devis de transfert
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [sourceCountry, destinationCountry, sourceCurrency, destinationCurrency, sendAmount]
+              properties:
+                sourceCountry: { type: string, minLength: 2, maxLength: 2 }
+                destinationCountry: { type: string, minLength: 2, maxLength: 2 }
+                sourceCurrency: { type: string, minLength: 3, maxLength: 3 }
+                destinationCurrency: { type: string, minLength: 3, maxLength: 3 }
+                sendAmount: { type: number, exclusiveMinimum: 0 }
+      responses:
+        "201":
+          description: Devis calculé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [quoteId, sendAmount, fee, exchangeRate, receiveAmount, expiresAt]
+                properties:
+                  quoteId: { type: string, format: uuid }
+                  sendAmount: { type: number }
+                  fee: { type: number }
+                  exchangeRate: { type: number }
+                  receiveAmount: { type: number }
+                  expiresAt: { type: string, format: date-time }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /transfers:
+    post:
+      operationId: createTransfer
+      summary: Créer un transfert avec clé d'idempotence
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, minLength: 16, maxLength: 128 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [quoteId, beneficiaryId]
+              properties:
+                quoteId: { type: string, format: uuid }
+                beneficiaryId: { type: string, format: uuid }
+      responses:
+        "201":
+          description: Transfert créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transferId, status, receiptNumber]
+                properties:
+                  transferId: { type: string, format: uuid }
+                  status: { type: string, enum: [initiated, pending_payment, processing, paid, failed, refunded, cancelled, compliance_review] }
+                  receiptNumber: { type: string }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+    get:
+      operationId: listTransfers
+      summary: Lister les transferts de l'utilisateur authentifié
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: query
+          name: limit
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - in: query
+          name: cursor
+          schema: { type: string }
+      responses:
+        "200":
+          description: Page de transferts
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required: [transferId, status, createdAt]
+                      properties:
+                        transferId: { type: string, format: uuid }
+                        status: { type: string }
+                        createdAt: { type: string, format: date-time }
+                  nextCursor: { type: string, nullable: true }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /transfers/{transferId}:
+    get:
+      operationId: getTransfer
+      summary: Consulter le statut d'un transfert
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: transferId
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Détail du transfert
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transferId, status, updatedAt]
+                properties:
+                  transferId: { type: string, format: uuid }
+                  status: { type: string }
+                  updatedAt: { type: string, format: date-time }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /auth/otp/verify:
+    post:
+      operationId: verifyOtp
+      summary: Vérifier un code OTP
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, code]
+              properties:
+                challengeId: { type: string, format: uuid }
+                code: { type: string, pattern: "^[0-9]{6}$" }
+      responses:
+        "200": { description: Vérification réussie }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /kyc/submissions:
+    post:
+      operationId: submitKyc
+      summary: Soumettre un dossier KYC (contrat cible)
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [documentType, documentReference]
+              properties:
+                documentType: { type: string, enum: [national_id, passport, residence_permit] }
+                documentReference: { type: string, minLength: 1 }
+      responses:
+        "202":
+          description: Dossier reçu et mis en revue
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kycProfileId, status]
+                properties:
+                  kycProfileId: { type: string, format: uuid }
+                  status: { type: string, enum: [submitted, in_review] }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /disputes:
+    post:
+      operationId: createDispute
+      summary: Ouvrir un litige
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [transferId, reason, description]
+              properties:
+                transferId: { type: string, format: uuid }
+                reason: { type: string, enum: [not_received, incorrect_amount, unauthorized, other] }
+                description: { type: string, minLength: 8, maxLength: 2000 }
+      responses:
+        "201":
+          description: Litige créé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [disputeId, status]
+                properties:
+                  disputeId: { type: string, format: uuid }
+                  status: { type: string, enum: [open] }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /agent/cash-outs:
+    post:
+      operationId: confirmCashOut
+      summary: Confirmer un retrait par un agent authentifié
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [withdrawalCode, identityVerified]
+              properties:
+                withdrawalCode: { type: string, minLength: 6, maxLength: 12 }
+                identityVerified: { type: boolean, const: true }
+      responses:
+        "200":
+          description: Retrait confirmé
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [transferId, status, paidAt]
+                properties:
+                  transferId: { type: string, format: uuid }
+                  status: { type: string, enum: [paid] }
+                  paidAt: { type: string, format: date-time }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /admin/fee-rules:
+    post:
+      operationId: proposeFeeRule
+      summary: Proposer une modification de frais (maker-checker)
+      security: [{ bearerAuth: [] }]
+      responses:
+        "202": { description: Modification en attente d'une approbation indépendante }
+        "403": { $ref: "#/components/responses/Forbidden" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  responses:
+    ValidationError:
+      description: Données invalides
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: string, example: VALIDATION_ERROR }
+              message: { type: string }
+              details: { type: array, items: { type: object } }
+    Unauthorized:
+      description: Authentification requise ou invalide
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: string, example: UNAUTHORIZED }
+              message: { type: string }
+    Forbidden:
+      description: Permission insuffisante
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: string, example: FORBIDDEN }
+              message: { type: string }
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: string, example: NOT_FOUND }
+              message: { type: string }
+    Conflict:
+      description: Conflit d'idempotence ou de statut
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              code: { type: string, example: CONFLICT }
+              message: { type: string }

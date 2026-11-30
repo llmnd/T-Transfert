@@ -1,0 +1,13 @@
+flowchart LR
+  Client([Client])
+  Signup[Créer un compte]
+  KYC[Soumettre le KYC]
+  Quote[Obtenir un devis]
+  Send[Confirmer un transfert]
+  Track[Suivre un transfert]
+  Receipt[Consulter un reçu]
+  Dispute[Ouvrir un litige]
+  Client --> Signup
+  Client --> KYC
+  Client --> Quote --> Send --> Track --> Receipt
+  Client --> Dispute

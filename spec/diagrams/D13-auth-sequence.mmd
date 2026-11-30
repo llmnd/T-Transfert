@@ -1,0 +1,22 @@
+sequenceDiagram
+  actor User as Client
+  participant App as PWA
+  participant API as API
+  participant Auth as Service d'authentification
+  User->>App: Saisit identifiant et PIN
+  App->>API: Demande de connexion
+  API->>Auth: Vérifier PIN et risque
+  alt Appareil fiable et faible risque
+    Auth-->>API: Vérification réussie
+  else Biométrie locale activée
+    Auth-->>App: Défi biométrique local
+    App-->>Auth: Résultat simulé
+  else Risque élevé
+    Auth->>App: Défi OTP requis
+    User->>App: Saisit OTP
+    App->>Auth: Vérifier OTP
+  end
+  Auth-->>API: Jetons d'accès et renouvellement
+  API-->>App: Session établie
+  App->>API: Renouvellement avant expiration
+  API-->>App: Rotation des jetons

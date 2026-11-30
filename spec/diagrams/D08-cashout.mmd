@@ -1,0 +1,17 @@
+flowchart LR
+  subgraph Client
+    Code[Présenter code de retrait]
+  end
+  subgraph Agent
+    Lookup[Rechercher le transfert]
+    Identity[Vérifier identité du bénéficiaire]
+    Pay[Remettre les espèces]
+  end
+  subgraph Platform[T Transfert]
+    Validate{Code valide et non utilisé ?}
+    Settle[Enregistrer le retrait]
+    Notify[Notifier les parties]
+  end
+  Code --> Lookup --> Validate
+  Validate -->|Non| Reject([Refuser et journaliser])
+  Validate -->|Oui| Identity --> Pay --> Settle --> Notify

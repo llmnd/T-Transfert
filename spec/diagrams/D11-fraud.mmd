@@ -1,0 +1,15 @@
+flowchart LR
+  Event[Événement de compte ou transfert]
+  Rules[Évaluer règles de risque]
+  Score[Calculer score de risque]
+  Threshold{Seuil dépassé ?}
+  Alert[Créer alerte et restreindre si nécessaire]
+  Review[Revue conformité]
+  Decision{Fraude confirmée ?}
+  Release[Lever la restriction]
+  Escalate[Escalader et documenter]
+  Event --> Rules --> Score --> Threshold
+  Threshold -->|Non| Continue([Continuer avec surveillance])
+  Threshold -->|Oui| Alert --> Review --> Decision
+  Decision -->|Non| Release
+  Decision -->|Oui| Escalate

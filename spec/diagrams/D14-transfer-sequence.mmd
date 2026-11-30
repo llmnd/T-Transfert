@@ -1,0 +1,25 @@
+sequenceDiagram
+  actor Client
+  participant API
+  participant Quote as Moteur de devis
+  participant Ledger
+  participant Operator as Opérateur
+  participant Webhook
+  participant Notify as Notifications
+  Client->>API: Demander un devis
+  API->>Quote: Calculer montant, frais, taux
+  Quote-->>API: Devis avec expiration
+  API-->>Client: Afficher le devis
+  Client->>API: Confirmer + clé idempotence
+  API->>Ledger: Réserver / enregistrer atomiquement
+  Ledger-->>API: Transfert créé
+  API->>Operator: Soumettre le paiement
+  alt Accepté
+    Operator-->>Webhook: Statut payé
+    Webhook->>API: Vérifier signature et dédoublonner
+    API->>Ledger: Finaliser les écritures
+    API->>Notify: Émettre reçu et notification
+  else Timeout ou échec
+    API->>API: Rejouer avec même clé idempotence
+    API->>Ledger: Ne pas créer de doublon
+  end

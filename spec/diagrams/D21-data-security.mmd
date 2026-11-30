@@ -1,0 +1,26 @@
+flowchart LR
+  subgraph Public[Zone non fiable — appareil client]
+    PWA[PWA : données minimales]
+  end
+  subgraph Protected[Zone protégée — services T Transfert]
+    Edge[API HTTPS et filtrage]
+    Auth[Auth : secrets et jetons]
+    Core[Services métier]
+    DB[(PostgreSQL chiffré)]
+    Queue[(Redis : tâches temporaires)]
+    Audit[Journal d'audit]
+  end
+  subgraph ThirdParty[Zone externe — fournisseurs]
+    KYC[KYC]
+    Provider[Opérateur / banque]
+    Messaging[SMS / push]
+  end
+  PWA -->|TLS, jeton court| Edge
+  Edge --> Auth
+  Edge --> Core
+  Core -->|chiffrement au repos| DB
+  Core --> Queue
+  Core --> Audit
+  Core -->|TLS, données minimisées| KYC
+  Core -->|TLS, référence signée| Provider
+  Core -->|TLS, contenu minimal| Messaging

@@ -1,0 +1,19 @@
+sequenceDiagram
+  actor Maker
+  participant Admin as Console admin
+  participant API
+  participant Audit as Journal d'audit
+  actor Checker
+  Maker->>Admin: Modifier un frais ou un taux
+  Admin->>API: Soumettre proposition
+  API->>Audit: Enregistrer auteur et valeur proposée
+  API-->>Admin: Statut en attente
+  Checker->>Admin: Examiner la modification
+  Admin->>API: Approuver ou rejeter
+  API->>API: Vérifier checker différent du maker
+  alt Approbation autorisée
+    API->>Audit: Enregistrer décision et horodatage
+    API-->>Admin: Appliquée à la date d'effet
+  else Même utilisateur ou refus
+    API-->>Admin: Refus avec motif
+  end

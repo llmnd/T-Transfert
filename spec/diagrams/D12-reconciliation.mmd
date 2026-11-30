@@ -1,0 +1,14 @@
+flowchart LR
+  Schedule[Déclencher rapprochement quotidien]
+  Internal[Extraire transferts et ledger]
+  Provider[Importer relevé opérateur]
+  Match[Apparier par référence et montant]
+  Compare{Écarts ?}
+  Report[Produire rapport rapproché]
+  Queue[Créer file d'exceptions]
+  Review[Revue finance]
+  Schedule --> Internal --> Match
+  Provider --> Match
+  Match --> Compare
+  Compare -->|Non| Report
+  Compare -->|Oui| Queue --> Review --> Report

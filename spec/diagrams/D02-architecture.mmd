@@ -1,0 +1,13 @@
+flowchart LR
+  PWA[Next.js PWA]
+  API[API FastAPI]
+  DB[(PostgreSQL)]
+  Redis[(Redis)]
+  Worker[Workers asynchrones]
+  Providers[Opérateurs et services tiers]
+  PWA -->|HTTPS| API
+  API -->|SQL| DB
+  API -->|Tâches et cache| Redis
+  Redis --> Worker
+  Worker --> DB
+  Worker -->|API sécurisée / webhooks| Providers

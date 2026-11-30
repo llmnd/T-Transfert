@@ -1,0 +1,37 @@
+erDiagram
+  users ||--o{ beneficiaries : owns
+  users ||--o{ quotes : requests
+  users ||--o{ transfers : sends
+  corridors ||--o{ fee_rules : prices
+  corridors ||--o{ exchange_rates : rates
+  corridors ||--o{ quotes : applies
+  quotes ||--o| transfers : confirms
+  beneficiaries ||--o{ transfers : receives
+  transfers ||--|{ ledger_entries : posts
+  ledger_accounts ||--o{ ledger_entries : records
+  transfers ||--o| receipts : issues
+  users {
+    uuid id PK
+    citext email UK
+    text status
+  }
+  beneficiaries {
+    uuid id PK
+    uuid user_id FK
+    text destination_token
+  }
+  corridors {
+    uuid id PK
+    char source_currency
+    char destination_currency
+  }
+  quotes {
+    uuid id PK
+    uuid user_id FK
+    uuid corridor_id FK
+  }
+  transfers {
+    uuid id PK
+    uuid quote_id FK
+    text idempotency_key UK
+  }

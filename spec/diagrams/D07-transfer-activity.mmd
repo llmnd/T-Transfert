@@ -1,0 +1,21 @@
+flowchart TB
+  subgraph Client
+    Amount[Choisir montant et corridor]
+    Recipient[Choisir bénéficiaire]
+    Review[Relire le devis]
+    Confirm[Confirmer avec authentification]
+  end
+  subgraph TTransfert[T Transfert]
+    Quote[Calculer frais et taux]
+    Limits{Limites et contrôles OK ?}
+    Post[Créer transfert et écritures ledger]
+    Dispatch[Envoyer à l'opérateur]
+    Status[Mettre à jour le statut]
+  end
+  subgraph External[Opérateur et notification]
+    Operator[Traiter le paiement]
+    Notify[Notifier le client]
+  end
+  Amount --> Recipient --> Quote --> Review --> Confirm --> Limits
+  Limits -->|Non| End([Afficher le motif])
+  Limits -->|Oui| Post --> Dispatch --> Operator --> Status --> Notify

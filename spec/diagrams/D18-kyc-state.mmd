@@ -1,0 +1,9 @@
+stateDiagram-v2
+  [*] --> NotStarted
+  NotStarted --> Submitted: dossier envoyé
+  Submitted --> InReview: dossier reçu
+  InReview --> Approved: vérification réussie
+  InReview --> Rejected: dossier non conforme
+  InReview --> Submitted: pièces complémentaires
+  Approved --> Expired: échéance atteinte
+  Rejected --> Submitted: nouvelle soumission

@@ -1,0 +1,22 @@
+sequenceDiagram
+  participant Provider as Opérateur
+  participant Gateway as Point d'entrée webhook
+  participant API
+  participant DB as Base de données
+  participant Recon as Rapprochement
+  Provider->>Gateway: Événement signé + identifiant
+  Gateway->>Gateway: Vérifier signature et horodatage
+  alt Signature invalide
+    Gateway-->>Provider: Rejet 401
+  else Événement valide
+    Gateway->>DB: Vérifier clé d'événement unique
+    alt Déjà traité
+      DB-->>Gateway: Doublon détecté
+      Gateway-->>Provider: Accusé idempotent
+    else Nouveau
+      Gateway->>API: Appliquer transition autorisée
+      API->>DB: Enregistrer événement et statut
+      Gateway-->>Provider: Accusé de réception
+    end
+  end
+  Recon->>DB: Comparer événements et écritures

@@ -1,0 +1,19 @@
+flowchart TB
+  subgraph Customer[Client]
+    Start[Créer un compte]
+    Enter[Entrer téléphone et profil]
+    OTP[Confirmer OTP]
+    Identity[Soumettre les justificatifs KYC]
+    PIN[Créer un PIN]
+  end
+  subgraph Platform[Plateforme]
+    Challenge[Créer le défi OTP]
+    Verify[Vérifier le code]
+    KycReview[Transmettre à la revue KYC]
+    Decision{Décision KYC}
+    Activate[Activer le profil]
+  end
+  Start --> Enter --> Challenge --> OTP --> Verify --> Identity --> KycReview --> Decision
+  Decision -->|Validé| PIN --> Activate
+  Decision -->|À compléter| Identity
+  Decision -->|Rejeté| End([Fin / notification])

@@ -1,0 +1,55 @@
+:root {
+  --paper: #f3f5fa;
+  --surface: #f8f9fc;
+  --white: #fff;
+  --ink: #202952;
+  --ink-soft: #404b78;
+  --muted: #858ca2;
+  --line: #e4e8f1;
+  --jade: #405da7;
+  --jade-dark: #242d61;
+  --jade-pale: #e8ecf7;
+  --gold: #ffce00;
+  --danger: #a74d42;
+  --font-sans: "Avenir Next", Avenir, "Segoe UI", sans-serif;
+  --font-editorial: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
+  --shadow-soft: 0 20px 60px rgb(35 45 97 / 9%);
+}
+
+* { box-sizing: border-box; }
+
+html { min-height: 100%; background: var(--paper); scroll-behavior: smooth; }
+
+body {
+  min-height: 100vh;
+  margin: 0;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+button, input, select, textarea { font: inherit; }
+button { color: inherit; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
+  outline: 2px solid var(--jade);
+  outline-offset: 3px;
+}
+button:disabled { cursor: not-allowed; opacity: .48; }
+a { color: inherit; }
+::selection { color: white; background: var(--jade); }
+
+.brandSeal { display: inline-grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; }
+.brandSeal svg { display: block; width: 100%; height: 100%; }
+.chadFlag { display: inline-flex; width: 20px; height: 14px; flex: 0 0 auto; overflow: hidden; border: 1px solid rgb(36 45 97 / 12%); border-radius: 2px; }
+.chadFlag i { height: 100%; flex: 1; }
+.chadFlag i:nth-child(1) { background: #002664; }
+.chadFlag i:nth-child(2) { background: #fecb00; }
+.chadFlag i:nth-child(3) { background: #c60c30; }
+
+@media print {
+  body { background: white; }
+  button, .no-print { display: none !important; }
+  .overlay { position: static !important; overflow: visible !important; }
+}

@@ -1,0 +1,16 @@
+flowchart LR
+  subgraph Client
+    Open[Ouvrir un litige]
+    Evidence[Ajouter des éléments]
+    Reply[Répondre à une demande]
+  end
+  subgraph Support
+    Triage[Qualifier et affecter]
+    Investigate[Analyser le transfert]
+    Decide{Décision}
+    Resolve[Résoudre ou rejeter]
+  end
+  Open --> Triage --> Investigate --> Decide
+  Decide -->|Informations manquantes| Reply --> Investigate
+  Evidence --> Investigate
+  Decide -->|Décision prise| Resolve

@@ -1,0 +1,7 @@
+[
+  { "id": "OPEN-001", "question": "Quels pays et corridors seront proposés au lancement ?", "status": "À VALIDER", "impact": "Les devis, devises, limites et règles de conformité." },
+  { "id": "OPEN-002", "question": "Quels moyens de paiement et de retrait seront disponibles par corridor ?", "status": "À VALIDER", "impact": "Les parcours client, agent et intégrations opérateur." },
+  { "id": "OPEN-003", "question": "Quelle devise de présentation et quel format de reçu sont souhaités ?", "status": "À VALIDER", "impact": "Le formatage monétaire et les exports." },
+  { "id": "OPEN-004", "question": "Quelles durées de conservation et règles de résidence des données s'appliquent ?", "status": "À VALIDER", "impact": "La conformité, les journaux et la sécurité." },
+  { "id": "OPEN-005", "question": "Les taux et frais simulés doivent-ils être configurables depuis l'interface d'administration ?", "status": "HYPOTHÈSE", "impact": "La portée du panneau administrateur." }
+]

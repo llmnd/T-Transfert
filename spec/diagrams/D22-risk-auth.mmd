@@ -1,0 +1,19 @@
+flowchart TD
+  Start[Action sensible demandée]
+  Assess[Évaluer appareil, montant et signaux]
+  Risk{Niveau de risque}
+  Low[Faible : PIN ou biométrie locale]
+  Medium[Moyen : PIN + OTP]
+  High[Élevé : OTP renforcé et revue]
+  Verify{Vérification réussie ?}
+  Allow[Autoriser et journaliser]
+  Deny[Refuser, ralentir ou escalader]
+  Start --> Assess --> Risk
+  Risk -->|Faible| Low
+  Risk -->|Moyen| Medium
+  Risk -->|Élevé| High
+  Low --> Verify
+  Medium --> Verify
+  High --> Verify
+  Verify -->|Oui| Allow
+  Verify -->|Non| Deny

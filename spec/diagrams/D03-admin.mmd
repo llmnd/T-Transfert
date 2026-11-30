@@ -1,0 +1,9 @@
+flowchart LR
+  Admin([Administrateur])
+  Draft[Proposer frais / taux / limites]
+  Review[Consulter la file d'approbation]
+  Approve[Approuver ou rejeter]
+  Audit[Consulter le journal d'audit]
+  Admin --> Draft
+  Admin --> Review --> Approve
+  Admin --> Audit

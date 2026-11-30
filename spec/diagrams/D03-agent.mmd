@@ -1,0 +1,8 @@
+flowchart LR
+  Agent([Agent])
+  Auth[Se connecter]
+  Find[Rechercher le code de retrait]
+  Verify[Vérifier identité et statut]
+  Payout[Confirmer le paiement]
+  Receipt[Remettre une confirmation]
+  Agent --> Auth --> Find --> Verify --> Payout --> Receipt

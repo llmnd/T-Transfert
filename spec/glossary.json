@@ -1,0 +1,8 @@
+[
+  { "term": "Corridor", "definition": "Couple de pays et de devises définissant un parcours d'envoi et de réception." },
+  { "term": "Devis", "definition": "Calcul temporaire des frais, du taux et du montant reçu avant confirmation." },
+  { "term": "Ledger", "definition": "Journal comptable immuable des écritures de débit et de crédit." },
+  { "term": "Maker-checker", "definition": "Séparation entre la personne qui propose une action sensible et celle qui l'approuve." },
+  { "term": "KYC", "definition": "Vérification d'identité du client (Know Your Customer)." },
+  { "term": "Idempotence", "definition": "Propriété qui évite de répéter un effet métier lors d'une demande rejouée." }
+]

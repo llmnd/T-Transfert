@@ -1,0 +1,34 @@
+erDiagram
+  users ||--o| kyc_profiles : verifies
+  users ||--o{ devices : trusts
+  users ||--o{ notifications : receives
+  users ||--o{ disputes : opens
+  transfers ||--o{ disputes : concerns
+  merchants ||--o{ agents : operates
+  users ||--o{ fraud_alerts : flags
+  roles ||--o{ admin_users : grants
+  kyc_profiles {
+    uuid id PK
+    uuid user_id FK,UK
+    text status
+  }
+  devices {
+    uuid id PK
+    uuid user_id FK
+    text device_fingerprint_hash
+  }
+  disputes {
+    uuid id PK
+    uuid transfer_id FK
+    text status
+  }
+  agents {
+    uuid id PK
+    uuid merchant_id FK
+    text status
+  }
+  audit_logs {
+    uuid id PK
+    uuid actor_id
+    text action
+  }

@@ -1,0 +1,58 @@
+classDiagram
+  class KycProfile {
+    +UUID id
+    +KycStatus status
+    +submit()
+    +decide()
+  }
+  class Device {
+    +UUID id
+    +DateTime trustedAt
+    +revoke()
+  }
+  class Notification {
+    +UUID id
+    +String channel
+    +deliver()
+  }
+  class Dispute {
+    +UUID id
+    +DisputeStatus status
+    +assign()
+    +resolve()
+  }
+  class Agent {
+    +UUID id
+    +String status
+    +payOut()
+  }
+  class Merchant {
+    +UUID id
+    +String name
+    +isActive()
+  }
+  class FraudAlert {
+    +UUID id
+    +Decimal riskScore
+    +escalate()
+  }
+  class AdminUser {
+    +UUID id
+    +approve(change)
+  }
+  class Role {
+    +String name
+    +hasPermission(action)
+  }
+  class AuditLog {
+    +UUID id
+    +String action
+    +append()
+  }
+  User "1" --> "0..1" KycProfile
+  User "1" --> "0..*" Device
+  User "1" --> "0..*" Notification
+  User "1" --> "0..*" Dispute
+  Merchant "1" --> "0..*" Agent
+  User "1" --> "0..*" FraudAlert
+  AdminUser "0..*" --> "1" Role
