@@ -8,11 +8,13 @@ import {
   Bell,
   BookOpen,
   Check,
+  ClipboardCheck,
   ChevronRight,
   CircleHelp,
   Clock3,
   FileText,
   Globe2,
+  Headset,
   Home,
   LockKeyhole,
   LogOut,
@@ -32,6 +34,7 @@ import { initialTransfers, isTransferRecord } from "@/lib/mock-data";
 import { requirements } from "@/lib/spec-data";
 import type {
   DemoState,
+  DemoActor,
   DisplayMode,
   DocTab,
   Locale,
@@ -55,11 +58,21 @@ const navigation: { id: ScreenId; icon: typeof Home; labelKey: CopyKey }[] = [
   { id: "support", icon: CircleHelp, labelKey: "navSupport" },
 ];
 
+const demoActors: { id: DemoActor; name: string; labelKey: CopyKey; screen: ScreenId }[] = [
+  { id: "client", name: "Amira Benali", labelKey: "roleClient", screen: "home" },
+  { id: "agent", name: "Mahamat Saleh", labelKey: "roleAgent", screen: "agent" },
+  { id: "admin", name: "Amina Mahamat", labelKey: "roleAdmin", screen: "admin" },
+  { id: "support", name: "Mariam Youssouf", labelKey: "roleSupport", screen: "supportDesk" },
+  { id: "compliance", name: "Fatimé Ali", labelKey: "roleCompliance", screen: "compliance" },
+];
+
 export function AppShell({ initialLocale }: AppShellProps) {
   const router = useRouter();
   const copy = getCopy(initialLocale);
   const [locale, setLocale] = useState(initialLocale);
   const [screen, setScreen] = useState<ScreenId>("home");
+  const [activeActor, setActiveActor] = useState<DemoActor>("client");
+  const [actorMenuOpen, setActorMenuOpen] = useState(false);
   const [displayMode, setDisplayMode] = useState<DisplayMode>("prototype");
   const [demoState, setDemoState] = useState<DemoState>("normal");
   const [docsOpen, setDocsOpen] = useState(false);
@@ -100,6 +113,7 @@ export function AppShell({ initialLocale }: AppShellProps) {
   }, []);
 
   function navigate(target: ScreenId) {
+    setActorMenuOpen(false);
     if (target === "documentation") {
       setDocsOpen(true);
       setDocTab("requirements");
@@ -112,6 +126,11 @@ export function AppShell({ initialLocale }: AppShellProps) {
   function changeLocale(nextLocale: Locale) {
     setLocale(nextLocale);
     router.push(`/${nextLocale}`);
+  }
+
+  function selectActor(actor: (typeof demoActors)[number]) {
+    setActiveActor(actor.id);
+    navigate(actor.screen);
   }
 
   function resetMockData() {
@@ -138,6 +157,16 @@ export function AppShell({ initialLocale }: AppShellProps) {
     [screen],
   );
   const localeName = locale === "fr" ? "Français" : "English";
+  const activeProfile = demoActors.find((actor) => actor.id === activeActor) ?? demoActors[0];
+  const activeScreenLabelKey: CopyKey = screen === "agent"
+    ? "navAgent"
+    : screen === "admin"
+      ? "navAdmin"
+      : screen === "supportDesk"
+        ? "navSupportWorkspace"
+        : screen === "compliance"
+          ? "navCompliance"
+          : navigation.find((item) => item.id === screen)?.labelKey ?? "navHome";
 
   if (docsOpen) {
     return (
@@ -184,10 +213,36 @@ export function AppShell({ initialLocale }: AppShellProps) {
       </div>
       <aside className={`${styles.sidebar} ${mobileMenuOpen ? styles.sidebarOpen : ""}`}>
         <div className={styles.brandArea}><Wordmark onClick={() => navigate("home")} /><span className={styles.brandTag}>L’argent, en mouvement.</span></div>
-        <div className={styles.profile}>
-          <div className={styles.profileAvatar}>A</div>
-          <div><strong>Amira Benali</strong><small>Compte personnel</small></div>
-          <MoreHorizontal size={17} />
+        <div className={styles.profileSwitcher}>
+          <button
+            type="button"
+            className={styles.profile}
+            aria-expanded={actorMenuOpen}
+            aria-haspopup="true"
+            aria-label={`${activeProfile.name}, ${copyForLocale[activeProfile.labelKey]}. ${copyForLocale.switchProfile}`}
+            onClick={() => setActorMenuOpen((open) => !open)}
+          >
+            <span className={styles.profileAvatar}>{activeProfile.name.charAt(0)}</span>
+            <span className={styles.profileName}><strong>{activeProfile.name}</strong><small>{copyForLocale[activeProfile.labelKey]}</small></span>
+            <MoreHorizontal size={17} />
+          </button>
+          {actorMenuOpen ? (
+            <div className={styles.profileMenu} role="group" aria-label={copyForLocale.switchProfile}>
+              {demoActors.map((actor) => (
+                <button
+                  type="button"
+                  key={actor.id}
+                  className={actor.id === activeActor ? styles.profileOptionActive : ""}
+                  aria-current={actor.id === activeActor ? "true" : undefined}
+                  onClick={() => selectActor(actor)}
+                >
+                  <span className={styles.profileAvatar}>{actor.name.charAt(0)}</span>
+                  <span><strong>{actor.name}</strong><small>{copyForLocale[actor.labelKey]}</small></span>
+                  {actor.id === activeActor ? <Check size={15} /> : null}
+                </button>
+              ))}
+            </div>
+          ) : null}
         </div>
         <nav className={styles.navigation} aria-label="Navigation principale">
           <p>VOTRE ESPACE</p>
@@ -198,17 +253,19 @@ export function AppShell({ initialLocale }: AppShellProps) {
           <p className={styles.navSectionLabel}>ESPACE PARTENAIRE</p>
           <button className={screen === "agent" ? styles.navActive : ""} type="button" onClick={() => navigate("agent")}><MapPinIcon /><span>{copyForLocale.navAgent}</span></button>
           <button className={screen === "admin" ? styles.navActive : ""} type="button" onClick={() => navigate("admin")}><LockKeyhole size={18} /><span>{copyForLocale.navAdmin}</span></button>
+          <button className={screen === "supportDesk" ? styles.navActive : ""} type="button" onClick={() => navigate("supportDesk")}><Headset size={18} /><span>{copyForLocale.navSupportWorkspace}</span></button>
+          <button className={screen === "compliance" ? styles.navActive : ""} type="button" onClick={() => navigate("compliance")}><ClipboardCheck size={18} /><span>{copyForLocale.navCompliance}</span></button>
         </nav>
         <div className={styles.sidebarBottom}>
           <button type="button" onClick={() => { setDocsOpen(true); setDocTab("requirements"); }}><BookOpen size={17} /><span>Centre de documentation</span><ArrowUpRight size={14} /></button>
           <div className={styles.sidebarLanguage}><Globe2 size={15} /><span>{localeName}</span><button type="button" onClick={() => changeLocale(locale === "fr" ? "en" : "fr")}>{locale === "fr" ? "EN" : "FR"}</button></div>
-          <div className={styles.sidebarUser}><span className={styles.userAvatar}><UserRound size={17} /></span><span><strong>Amira Benali</strong><small>Profil & préférences</small></span><LogOut size={15} /></div>
+          <div className={styles.sidebarUser}><span className={styles.userAvatar}><UserRound size={17} /></span><span><strong>{activeProfile.name}</strong><small>{copyForLocale[activeProfile.labelKey]}</small></span><LogOut size={15} /></div>
         </div>
       </aside>
       {mobileMenuOpen ? <button className={styles.scrim} aria-label="Fermer le menu" onClick={() => setMobileMenuOpen(false)} /> : null}
       <main className={styles.main}>
         <header className={styles.topbar}>
-          <div className={styles.breadcrumb}><span>Votre espace</span><ChevronRight size={14} /><strong>{copyForLocale[navigation.find((item) => item.id === screen)?.labelKey ?? "navHome"] ?? "T Transfert"}</strong></div>
+          <div className={styles.breadcrumb}><span>{locale === "fr" ? "Votre espace" : "Your space"}</span><ChevronRight size={14} /><strong>{copyForLocale[activeScreenLabelKey]}</strong></div>
           <div className={styles.topbarActions}>
             <div className={styles.modeSwitcher} aria-label="Mode d’affichage">
               <button type="button" className={displayMode === "prototype" ? styles.modeActive : ""} onClick={() => setDisplayMode("prototype")}>{copyForLocale.prototype}</button>

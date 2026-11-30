@@ -1,6 +1,7 @@
 export type Locale = "fr" | "en";
 export type DisplayMode = "prototype" | "requirements" | "split";
 export type DemoState = "normal" | "loading" | "empty" | "error" | "offline";
+export type DemoActor = "client" | "agent" | "admin" | "support" | "compliance";
 export type ScreenId =
   | "home"
   | "send"
@@ -11,6 +12,8 @@ export type ScreenId =
   | "onboarding"
   | "agent"
   | "admin"
+  | "supportDesk"
+  | "compliance"
   | "tracking"
   | "receipt"
   | "dispute"

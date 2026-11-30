@@ -63,6 +63,8 @@ export function PrototypeScreen({
   const [otpStep, setOtpStep] = useState(0);
   const [otp, setOtp] = useState("");
   const [supportMessage, setSupportMessage] = useState("");
+  const [supportDeskNotice, setSupportDeskNotice] = useState("");
+  const [complianceStatus, setComplianceStatus] = useState("");
   const [disputeCreated, setDisputeCreated] = useState(false);
   const [withdrawalCode, setWithdrawalCode] = useState("");
   const [withdrawalStatus, setWithdrawalStatus] = useState("");
@@ -369,6 +371,61 @@ export function PrototypeScreen({
           <section className={styles.adminCard}><span className={styles.fieldLabel}>FRAIS DE TRANSFERT · FCFA</span><label className={styles.formField}>Nouveau montant fixe<input type="number" min="0" step="500" value={newFee} onChange={(event) => setNewFee(event.target.value)} /></label><div className={styles.approval}><span>01</span><p>Maker<br /><small>Proposition préparée</small></p><Check size={16} /></div><div className={styles.approval}><span>02</span><p>Checker<br /><small>Approbation indépendante requise</small></p><button type="button" onClick={() => setMakerChecked((value) => !value)} aria-pressed={makerChecked}>{makerChecked ? "Sélectionné" : "Me désigner"}</button></div><button className={styles.primaryButton} type="button" onClick={() => setFeeStatus(makerChecked ? `Proposition de ${money(Number(newFee), "XAF", localeTag)} enregistrée. En attente d’un checker indépendant.` : "Un maker et un checker distincts sont requis.")}>Proposer la modification <ArrowRight size={16} /></button><p className={styles.simulationNote} role="status">{feeStatus}</p></section>
           <section className={styles.adminCard}><span className={styles.fieldLabel}>PARAMÈTRES MÉTIER SIMULÉS</span><SummaryRow label="Plafond quotidien" value="3 000 000 FCFA" /><SummaryRow label="Frais d’envoi" value="7 %" /><SummaryRow label="Monnaie" value="FCFA (XAF)" /><SummaryRow label="Statut opérateurs" value="Simulation active" /><div className={styles.auditNote}><ShieldCheck size={18} /> Toute modification réelle nécessiterait validation, autorisation et journal d’audit côté serveur.</div></section>
         </div>
+      </div>
+    );
+  }
+
+  if (screen === "supportDesk") {
+    return (
+      <div className={styles.pageWrap}>
+        <PageIntro eyebrow="ESPACE SUPPORT" title="Des dossiers suivis de près." description="Retrouvez les demandes clients et accompagnez leur résolution." />
+        <div className={styles.adminGrid}>
+          <section className={styles.adminCard}>
+            <span className={styles.fieldLabel}>TT-SUP-2049 · LITIGE</span>
+            <SummaryRow label="Cliente" value="Amina Mahamat" />
+            <SummaryRow label="Motif" value="Transfert non reçu" />
+            <SummaryRow label="Statut" value="En cours d’analyse" />
+            <button className={styles.primaryButton} type="button" onClick={() => setSupportDeskNotice("Réponse simulée envoyée à Amina Mahamat.")}>Répondre à la cliente <ArrowRight size={16} /></button>
+            {supportDeskNotice.startsWith("Réponse simulée") ? <p className={styles.successMessage} role="status">{supportDeskNotice}</p> : null}
+          </section>
+          <section className={styles.adminCard}>
+            <span className={styles.fieldLabel}>TT-SUP-2051 · QUESTION</span>
+            <SummaryRow label="Client" value="Moussa Saleh" />
+            <SummaryRow label="Motif" value="Délai de transfert" />
+            <SummaryRow label="Statut" value="Nouveau dossier" />
+            <button className={styles.textButton} type="button" onClick={() => setSupportDeskNotice("Dossier TT-SUP-2051 marqué comme examiné.")}>Marquer comme examiné <Check size={15} /></button>
+            {supportDeskNotice.includes("TT-SUP-2051") ? <p className={styles.successMessage} role="status">{supportDeskNotice}</p> : null}
+          </section>
+        </div>
+        <p className={styles.simulationNote}>Dossiers et réponses fictifs — aucune donnée client réelle n’est consultée.</p>
+      </div>
+    );
+  }
+
+  if (screen === "compliance") {
+    return (
+      <div className={styles.pageWrap}>
+        <PageIntro eyebrow="ESPACE CONFORMITÉ" title="Les contrôles en toute clarté." description="Examinez les dossiers de démonstration signalés pour vérification." />
+        <div className={styles.adminGrid}>
+          <section className={styles.adminCard}>
+            <span className={styles.fieldLabel}>DOSSIER KYC · TT-KYC-1082</span>
+            <SummaryRow label="Cliente" value="Amina Mahamat" />
+            <SummaryRow label="Vérification" value="Pièce d’identité" />
+            <SummaryRow label="Statut" value={complianceStatus || "En attente de revue"} />
+            <div className={styles.buttonRow}>
+              <button className={styles.textButton} type="button" onClick={() => setComplianceStatus("Approuvé (simulation)")}>Approuver</button>
+              <button className={styles.textButton} type="button" onClick={() => setComplianceStatus("Vérification demandée (simulation)")}>Demander une vérification</button>
+            </div>
+          </section>
+          <section className={styles.adminCard}>
+            <span className={styles.fieldLabel}>ALERTE TRANSFERT · TT-2048</span>
+            <SummaryRow label="Motif" value="Contrôle complémentaire" />
+            <SummaryRow label="Montant" value="250 000 FCFA" />
+            <SummaryRow label="Statut" value="En revue" />
+            <div className={styles.auditNote}><ShieldCheck size={18} /> Les contrôles sont fictifs et ne déclenchent aucune action réelle.</div>
+          </section>
+        </div>
+        <p className={styles.simulationNote}>Dossiers fictifs — cette maquette ne réalise aucun contrôle réglementaire.</p>
       </div>
     );
   }

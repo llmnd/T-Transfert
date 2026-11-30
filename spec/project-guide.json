@@ -1,0 +1,124 @@
+{
+  "fr": {
+    "title": "Comprendre T Transfert",
+    "introduction": "Ce guide raconte le projet avec des mots simples. Il explique à qui le service s’adresse, comment un transfert devrait se dérouler et quelles étapes permettront de passer de la maquette à un service réel.",
+    "chapters": [
+      {
+        "id": "pourquoi",
+        "title": "Pourquoi ce service ?",
+        "paragraphs": [
+          "Envoyer de l’argent à un proche ne devrait pas obliger à deviner le prix, le délai ou la marche à suivre. T Transfert vise à réunir ces étapes dans un parcours clair : préparer un envoi, connaître les frais avant de s’engager, puis suivre son évolution jusqu’au bénéficiaire.",
+          "Le but est que chacun sache ce qui va se passer, combien sera envoyé et comment le bénéficiaire pourra récupérer l’argent. Les pays desservis, les devises et les moyens de paiement devront être confirmés avant la mise en service."
+        ]
+      },
+      {
+        "id": "personnes",
+        "title": "Qui utilise le service ?",
+        "paragraphs": [
+          "Le client prépare un transfert, choisit son bénéficiaire et consulte ses opérations. Il doit pouvoir comprendre le montant débité, les frais et le montant attendu par le bénéficiaire avant de confirmer.",
+          "L’agent travaille dans un point de retrait. Il vérifie le code communiqué au bénéficiaire et ne remet les espèces qu’après confirmation de l’opération.",
+          "Le support aide les clients lorsqu’un transfert est en retard ou qu’une question reste sans réponse. Il consulte le dossier concerné et indique les suites données.",
+          "L’équipe conformité examine les dossiers qui demandent une vérification, par exemple une identité ou une opération signalée. Elle consigne une décision et son motif.",
+          "L’administration règle les paramètres du service, comme les frais et les plafonds. Une modification sensible doit être vérifiée par une deuxième personne : celle qui propose le changement ne l’approuve pas seule."
+        ]
+      },
+      {
+        "id": "parcours",
+        "title": "Le parcours d’un transfert",
+        "paragraphs": [
+          "Tout commence lorsque le client choisit un bénéficiaire, indique le montant et précise comment l’argent sera reçu. L’application affiche alors un récapitulatif lisible : montant envoyé, frais et montant prévu à l’arrivée.",
+          "Le client vérifie ces informations puis confirme. Le service enregistre une référence et affiche l’état du transfert. Si un partenaire tarde à répondre, l’opération reste en attente plutôt que d’être présentée comme terminée.",
+          "Lorsque le partenaire confirme le paiement, le transfert passe à l’état effectué et un reçu peut être consulté. En cas de problème, le client peut demander de l’aide et suivre la réponse du support."
+        ]
+      },
+      {
+        "id": "coulisses",
+        "title": "Ce qui se passe en coulisses",
+        "paragraphs": [
+          "L’écran sert à préparer le transfert et à montrer son état. Un service central vérifie les informations, calcule les frais selon les règles approuvées et coordonne les étapes. Un registre conserve l’historique des mouvements et des décisions pour pouvoir expliquer ce qui s’est passé.",
+          "Les banques et opérateurs partenaires exécutent les paiements ou les retraits. T Transfert doit attendre leur confirmation avant d’annoncer qu’un bénéficiaire a reçu l’argent. Les accès sont adaptés au rôle de chacun et les actions sensibles sont enregistrées.",
+          "Ces descriptions représentent la cible à construire. La maquette actuelle ne communique pas avec une banque, un opérateur, un service d’identité ou un serveur de paiement."
+        ]
+      },
+      {
+        "id": "realisation",
+        "title": "Comment nous allons le réaliser",
+        "paragraphs": [
+          "Nous commencerons par confirmer les règles avec les personnes concernées : pays et devises, frais, limites, moyens de paiement, délais, remboursements et responsabilités des partenaires. Les points non décidés resteront visibles comme des questions, plutôt que d’être présentés comme des choix définitifs.",
+          "Ensuite, nous construirons les parcours et les règles qui les accompagnent : création et suivi d’un transfert, vérifications nécessaires, traitement des erreurs, assistance, retraits et approbation des changements administratifs.",
+          "Les connexions aux partenaires seront préparées et testées dans des environnements de test. Avant toute ouverture réelle, nous vérifierons les parcours de bout en bout, les opérations refusées ou retardées, les droits de chaque rôle et la possibilité de retrouver l’historique d’un dossier.",
+          "Le lancement ne viendra qu’après validation des règles, essais avec les partenaires et vérification de la sécurité. Les opérations devront ensuite être surveillées afin de détecter rapidement les retards et les incidents."
+        ]
+      },
+      {
+        "id": "etat-actuel",
+        "title": "Ce qui existe aujourd’hui et ce qui reste à décider",
+        "paragraphs": [
+          "Aujourd’hui, le projet comprend une maquette interactive pour parcourir les espaces client, agent, administration, support et conformité. Les transferts, les validations et les dossiers affichés sont fictifs : aucune somme n’est déplacée et aucune donnée réelle n’est traitée.",
+          "Avant de construire le service réel, il faut notamment confirmer les corridors, les devises, les tarifs et plafonds, les partenaires de paiement, les règles de conformité et de remboursement, ainsi que les délais annoncés aux clients. Le cahier technique situé après ce guide détaille les fonctions attendues et les liens avec les écrans."
+        ]
+      }
+    ]
+  },
+  "en": {
+    "title": "Understanding T Transfert",
+    "introduction": "This guide explains the project in plain language. It describes who the service is for, how a transfer should work, and the steps needed to move from a prototype to a real service.",
+    "chapters": [
+      {
+        "id": "pourquoi",
+        "title": "Why this service?",
+        "paragraphs": [
+          "Sending money to someone should not require guessing the price, the timing, or what to do next. T Transfert aims to bring these steps together: prepare a transfer, see the fees before committing, and follow its progress until the recipient is paid.",
+          "The goal is for everyone to understand what will happen, how much will be sent, and how the recipient can collect the money. Supported countries, currencies, and payment methods must be confirmed before launch."
+        ]
+      },
+      {
+        "id": "personnes",
+        "title": "Who uses the service?",
+        "paragraphs": [
+          "The customer prepares a transfer, chooses a recipient, and reviews activity. Before confirming, they should be able to understand the amount charged, the fees, and the amount the recipient is expected to receive.",
+          "An agent works at a cash-out location. They verify the code given to the recipient and hand over cash only after the transfer is confirmed.",
+          "Support helps customers when a transfer is delayed or a question is unanswered. The team reviews the relevant case and explains what happens next.",
+          "Compliance reviews cases that need additional checks, such as an identity document or a flagged transfer. The team records a decision and its reason.",
+          "Administration manages service settings such as fees and limits. A sensitive change must be checked by a second person: the person proposing it cannot approve it alone."
+        ]
+      },
+      {
+        "id": "parcours",
+        "title": "A transfer, step by step",
+        "paragraphs": [
+          "The customer starts by choosing a recipient, entering an amount, and selecting how the money should be received. The app then shows a clear summary: amount sent, fees, and expected amount on arrival.",
+          "The customer checks the details and confirms. The service records a reference and shows the transfer status. If a partner is slow to respond, the transfer remains pending instead of being shown as complete.",
+          "When the partner confirms payment, the transfer is marked complete and a receipt can be viewed. If something goes wrong, the customer can ask for help and follow the support team's response."
+        ]
+      },
+      {
+        "id": "coulisses",
+        "title": "What happens behind the scenes",
+        "paragraphs": [
+          "The screen helps prepare the transfer and show its status. A central service checks the details, calculates fees from approved rules, and coordinates the steps. A record keeps the history of movements and decisions so the team can explain what happened.",
+          "Bank and payment partners carry out payments or cash-outs. T Transfert must wait for their confirmation before saying that the recipient has received the money. Access depends on each person's role, and sensitive actions are recorded.",
+          "This describes the service we intend to build. The current prototype does not connect to a bank, payment operator, identity provider, or payment server."
+        ]
+      },
+      {
+        "id": "realisation",
+        "title": "How we will build it",
+        "paragraphs": [
+          "First, we will confirm the rules with the people involved: countries and currencies, fees, limits, payment methods, timing, refunds, and partner responsibilities. Unresolved points will remain visible as questions instead of being presented as final decisions.",
+          "Next, we will build the journeys and the rules behind them: creating and tracking a transfer, required checks, error handling, customer support, cash-outs, and approval of administrative changes.",
+          "Partner connections will be prepared and tested in test environments. Before any real launch, we will check the end-to-end journeys, declined or delayed transfers, role permissions, and the ability to find a case history.",
+          "Launch will happen only after the rules are approved, partner tests are complete, and security has been reviewed. The service must then be monitored so delays and incidents can be spotted quickly."
+        ]
+      },
+      {
+        "id": "etat-actuel",
+        "title": "What exists today and what is still undecided",
+        "paragraphs": [
+          "Today, the project includes an interactive prototype for the customer, agent, administration, support, and compliance spaces. Transfers, approvals, and cases are fictional: no money moves and no real customer data is processed.",
+          "Before building the real service, we still need to confirm corridors, currencies, fees and limits, payment partners, compliance and refund rules, and the timing promised to customers. The technical requirements after this guide describe the expected features and their links to screens."
+        ]
+      }
+    ]
+  }
+}

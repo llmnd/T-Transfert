@@ -5,6 +5,7 @@
   { "id": "transfers", "label": { "fr": "Transferts", "en": "Transfers" } },
   { "id": "history", "label": { "fr": "Historique et reçus", "en": "History and receipts" } },
   { "id": "support", "label": { "fr": "Assistance et litiges", "en": "Support and disputes" } },
+  { "id": "compliance", "label": { "fr": "Conformité", "en": "Compliance" } },
   { "id": "agent", "label": { "fr": "Espace agent", "en": "Agent workspace" } },
   { "id": "admin", "label": { "fr": "Espace administrateur", "en": "Admin workspace" } },
   { "id": "documentation", "label": { "fr": "Documentation", "en": "Documentation" } }

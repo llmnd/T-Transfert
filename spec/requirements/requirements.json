@@ -154,6 +154,34 @@
     "updatedAt": "2026-11-30"
   },
   {
+    "id": "SUP-002",
+    "title": { "fr": "Traiter les demandes clients", "en": "Handle customer requests" },
+    "description": { "fr": "Présenter à l’équipe support une file de demandes simulées, avec consultation et réponse aux dossiers.", "en": "Present the support team with a simulated request queue and tools to review and respond to cases." },
+    "actor": "support",
+    "priority": "medium",
+    "status": "validated",
+    "module": "support",
+    "screenIds": ["supportDesk"],
+    "apiIds": [],
+    "tableIds": ["disputes", "transfers"],
+    "diagramIds": ["D03-support", "D09", "D19"],
+    "updatedAt": "2026-11-30"
+  },
+  {
+    "id": "CMP-001",
+    "title": { "fr": "Examiner les dossiers de conformité", "en": "Review compliance cases" },
+    "description": { "fr": "Présenter des dossiers KYC et alertes de transfert fictifs, avec des décisions de revue simulées.", "en": "Present fictional KYC cases and transfer alerts with simulated review decisions." },
+    "actor": "compliance",
+    "priority": "high",
+    "status": "validated",
+    "module": "compliance",
+    "screenIds": ["compliance"],
+    "apiIds": [],
+    "tableIds": ["kyc_profiles", "transfers"],
+    "diagramIds": ["D03-compliance"],
+    "updatedAt": "2026-11-30"
+  },
+  {
     "id": "ADM-001",
     "title": { "fr": "Gérer les paramètres métier", "en": "Manage business settings" },
     "description": { "fr": "Présenter une administration simulée des frais, plafonds et taux avec contrôle maker-checker.", "en": "Present simulated administration of fees, limits, and rates with maker-checker approval." },

@@ -19,6 +19,7 @@ import {
   glossary,
   modules,
   openQuestions,
+  projectGuide,
   requirements,
   roleMatrix,
   securityControls,
@@ -76,6 +77,7 @@ function exportJson() {
     roleMatrix,
     glossary,
     openQuestions,
+    projectGuide,
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
@@ -163,39 +165,68 @@ export function DocumentationCenter({
   }
 
   function renderRequirements() {
+    const guide = projectGuide[locale];
     return (
       <>
-        <div className={styles.filters}>
-          <label className={styles.search}>
-            <Search size={17} />
-            <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une exigence…" />
-          </label>
-          <select aria-label="Filtrer par acteur" value={actor} onChange={(event) => setActor(event.target.value)}>
-            <option value="">Tous les acteurs</option>
-            {actorOptions.map((option) => <option key={option} value={option}>{option}</option>)}
-          </select>
-          <select aria-label="Filtrer par priorité" value={priority} onChange={(event) => setPriority(event.target.value)}>
-            <option value="">Toutes priorités</option>
-            {priorities.map((option) => <option key={option} value={option}>{option}</option>)}
-          </select>
-          <select aria-label="Filtrer par statut" value={status} onChange={(event) => setStatus(event.target.value)}>
-            <option value="">Tous les statuts</option>
-            {statuses.map((option) => <option key={option} value={option}>{option.replace("_", " ")}</option>)}
-          </select>
-          <select aria-label="Filtrer par module" value={moduleId} onChange={(event) => setModuleId(event.target.value)}>
-            <option value="">Tous les modules</option>
-            {modules.map((item) => <option key={item.id} value={item.id}>{localized(item.label, locale)}</option>)}
-          </select>
-        </div>
-        <div className={styles.sectionHeading}>
-          <p>{filteredRequirements.length} exigences</p>
-          <a href="#requirements-list">Sommaire <ChevronDown size={14} /></a>
-        </div>
-        <div className={styles.requirementList} id="requirements-list">
-          {filteredRequirements.length ? filteredRequirements.map((item) => (
-            <RequirementCard key={item.id} item={item} locale={locale} onNavigate={onNavigate} />
-          )) : <div className={styles.empty}>Aucune exigence ne correspond à ces filtres.</div>}
-        </div>
+        <section className={styles.projectGuide} aria-labelledby="project-guide-title">
+          <div className={styles.guideCover}>
+            <span className={styles.guideEyebrow}>{locale === "fr" ? "GUIDE DE LECTURE · 6 CHAPITRES" : "A PLAIN-LANGUAGE GUIDE · 6 CHAPTERS"}</span>
+            <h2 id="project-guide-title">{guide.title}</h2>
+            <p>{guide.introduction}</p>
+            <nav className={styles.guideContents} aria-label={locale === "fr" ? "Sommaire du guide" : "Guide contents"}>
+              {guide.chapters.map((chapter, index) => (
+                <a key={chapter.id} href={`#guide-${chapter.id}`}><span>{String(index + 1).padStart(2, "0")}</span>{chapter.title}</a>
+              ))}
+            </nav>
+          </div>
+          <div className={styles.guideChapters}>
+            {guide.chapters.map((chapter, index) => (
+              <article className={styles.guideChapter} id={`guide-${chapter.id}`} key={chapter.id}>
+                <span>{locale === "fr" ? `CHAPITRE ${String(index + 1).padStart(2, "0")}` : `CHAPTER ${String(index + 1).padStart(2, "0")}`}</span>
+                <h3>{chapter.title}</h3>
+                {chapter.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              </article>
+            ))}
+          </div>
+        </section>
+        <section className={styles.detailedRequirements} id="detailed-requirements" aria-labelledby="detailed-requirements-title">
+          <div className={styles.requirementsIntro}>
+            <span>{locale === "fr" ? "RÉFÉRENCE DÉTAILLÉE" : "DETAILED REFERENCE"}</span>
+            <h3 id="detailed-requirements-title">{locale === "fr" ? "Les exigences du produit" : "Product requirements"}</h3>
+            <p>{locale === "fr" ? "Les fiches ci-dessous précisent les fonctions attendues. Elles complètent le récit du projet et peuvent être recherchées ou filtrées pour retrouver un besoin précis." : "The entries below specify the expected features. They complement the project narrative and can be searched or filtered to find a specific need."}</p>
+          </div>
+          <div className={styles.filters}>
+            <label className={styles.search}>
+              <Search size={17} />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Rechercher une exigence…" />
+            </label>
+            <select aria-label="Filtrer par acteur" value={actor} onChange={(event) => setActor(event.target.value)}>
+              <option value="">Tous les acteurs</option>
+              {actorOptions.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+            <select aria-label="Filtrer par priorité" value={priority} onChange={(event) => setPriority(event.target.value)}>
+              <option value="">Toutes priorités</option>
+              {priorities.map((option) => <option key={option} value={option}>{option}</option>)}
+            </select>
+            <select aria-label="Filtrer par statut" value={status} onChange={(event) => setStatus(event.target.value)}>
+              <option value="">Tous les statuts</option>
+              {statuses.map((option) => <option key={option} value={option}>{option.replace("_", " ")}</option>)}
+            </select>
+            <select aria-label="Filtrer par module" value={moduleId} onChange={(event) => setModuleId(event.target.value)}>
+              <option value="">Tous les modules</option>
+              {modules.map((item) => <option key={item.id} value={item.id}>{localized(item.label, locale)}</option>)}
+            </select>
+          </div>
+          <div className={styles.sectionHeading}>
+            <p>{filteredRequirements.length} exigences</p>
+            <a href="#requirements-list">Sommaire <ChevronDown size={14} /></a>
+          </div>
+          <div className={styles.requirementList} id="requirements-list">
+            {filteredRequirements.length ? filteredRequirements.map((item) => (
+              <RequirementCard key={item.id} item={item} locale={locale} onNavigate={onNavigate} />
+            )) : <div className={styles.empty}>Aucune exigence ne correspond à ces filtres.</div>}
+          </div>
+        </section>
       </>
     );
   }

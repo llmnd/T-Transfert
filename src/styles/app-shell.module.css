@@ -5,10 +5,18 @@
 .wordmark > span { display: inline-flex; width: 32px; height: 32px; align-items: center; justify-content: center; border: 0; border-radius: 50%; }
 .wordmark strong { font-size: 11px; font-weight: 700; letter-spacing: .12em; }
 .brandTag { display: block; margin: 9px 0 0 39px; color: #8a9089; font-size: 10px; letter-spacing: .015em; }
-.profile { display: flex; align-items: center; gap: 11px; padding: 15px 11px; border-top: 1px solid #dfe4f1; border-bottom: 1px solid #dfe4f1; }
+.profileSwitcher { position: relative; z-index: 21; }
+.profile { display: flex; width: 100%; align-items: center; gap: 11px; padding: 15px 11px; border: 0; border-top: 1px solid #dfe4f1; border-bottom: 1px solid #dfe4f1; background: transparent; text-align: left; cursor: pointer; }
+.profile:hover { background: #e7ebf5; }
 .profileAvatar { display: grid; width: 36px; height: 36px; place-items: center; border-radius: 50%; background: #e1e8f7; color: #242d61; font-family: var(--font-editorial); font-size: 18px; }
-.profile div:nth-child(2) { flex: 1; }
+.profileName { flex: 1; min-width: 0; }
 .profile strong, .profile small, .sidebarUser strong, .sidebarUser small { display: block; }
+.profileMenu { position: absolute; top: calc(100% + 7px); left: 0; z-index: 22; width: 100%; min-width: 218px; overflow: hidden; padding: 5px; border: 1px solid #dfe4f1; border-radius: 9px; background: white; box-shadow: 0 12px 30px rgb(34 47 39 / 14%); }
+.profileMenu button { display: flex; width: 100%; align-items: center; gap: 9px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; }
+.profileMenu button:hover, .profileMenu button.profileOptionActive { background: #eef1f8; }
+.profileMenu button > span:nth-child(2) { flex: 1; }
+.profileMenu button > svg { color: var(--jade); }
+.profileMenu .profileAvatar { width: 30px; height: 30px; font-size: 14px; }
 .profile strong { font-size: 12px; font-weight: 600; }
 .profile small { margin-top: 3px; color: var(--muted); font-size: 10px; }
 .profile > svg { color: #969b95; }

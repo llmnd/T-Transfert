@@ -6,6 +6,7 @@ import securityData from "../../spec/security/controls.json";
 import roleData from "../../spec/data/roles.json";
 import glossaryData from "../../spec/glossary.json";
 import questionData from "../../spec/open-questions.json";
+import projectGuideData from "../../spec/project-guide.json";
 import type { DiagramMetadata, Requirement } from "@/lib/types";
 
 export const requirements = requirementData as Requirement[];
@@ -16,3 +17,4 @@ export const securityControls = securityData;
 export const roleMatrix = roleData;
 export const glossary = glossaryData;
 export const openQuestions = questionData;
+export const projectGuide = projectGuideData;
