@@ -8,8 +8,8 @@
 .actions button:hover { border-color: #b7c8b7; color: var(--jade); }
 .viewport { position: relative; display: flex; min-height: 340px; max-height: 55vh; align-items: center; justify-content: center; overflow: hidden; background-color: #fbfaf7; background-image: radial-gradient(#e7e9e3 0.6px, transparent .6px); background-size: 14px 14px; cursor: grab; touch-action: none; }
 .viewport:active { cursor: grabbing; }
-.canvas { display: flex; min-width: max-content; align-items: center; justify-content: center; transform-origin: center; transition: transform .08s ease-out; }
-.canvas svg { display: block; width: auto; max-width: none; height: auto; max-height: 49vh; overflow: visible; font-family: var(--font-sans); }
+.canvas { display: flex; width: 100%; min-width: 0; align-items: center; justify-content: center; transform-origin: center; transition: transform .08s ease-out; }
+.canvas svg { display: block; width: 100%; max-width: 100%; height: auto; max-height: 49vh; overflow: visible; font-family: var(--font-sans); }
 .loading { display: grid; min-height: 280px; place-items: center; color: #8b958c; font-size: 10px; }
 .error { margin: 12px 15px; color: #a34639; font-size: 9px; }
 .footer { display: flex; justify-content: space-between; gap: 12px; padding: 9px 14px; color: #89928a; font-size: 7px; }

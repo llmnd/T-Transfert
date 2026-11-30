@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { DiagramViewer } from "@/components/diagram-viewer";
+import { BrandMark, ChadFlag } from "@/components/brand-logo";
 import {
   dataModel,
   diagrams,
@@ -378,7 +379,7 @@ export function DocumentationCenter({
   return (
     <div className={styles.overlay}>
       <header className={styles.topbar}>
-        <Link className={styles.wordmark} href="/fr" aria-label="T Transfert — accueil"><span>T</span> TRANSFERT</Link>
+        <Link className={styles.wordmark} href="/fr" aria-label="T Transfert — accueil"><BrandMark /><strong>T TRANSFERT</strong><ChadFlag /></Link>
         <div className={styles.topTitle}><span>ESPACE PRODUIT</span><strong>Centre de documentation</strong></div>
         <div className={styles.topActions}>
           <span className={styles.saveState}><span /> Source versionnée</span>

@@ -33,6 +33,7 @@ export function DiagramViewer({ diagram }: DiagramViewerProps) {
         const response = await fetch(`/api/diagrams/${encodeURIComponent(diagram.id)}`);
         if (!response.ok) throw new Error(`Impossible de charger ${diagram.id} (${response.status}).`);
         const code = await response.text();
+        const renderId = `diagram-${generatedId}-${diagram.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;
         const mermaid = await import("mermaid");
         mermaid.default.initialize({
           startOnLoad: false,
@@ -49,17 +50,15 @@ export function DiagramViewer({ diagram }: DiagramViewerProps) {
             fontFamily: "Arial, sans-serif",
           },
         });
-        const result = await mermaid.default.render(
-          `diagram-${generatedId}-${diagram.id.replace(/[^a-zA-Z0-9_-]/g, "")}`,
-          code,
-        );
+        const result = await mermaid.default.render(renderId, code);
         const parsed = new DOMParser().parseFromString(result.svg, "image/svg+xml");
         if (parsed.documentElement.localName !== "svg") {
           throw new Error("Le rendu du diagramme n’a pas produit un SVG valide.");
         }
+        parsed.documentElement.setAttribute("id", renderId);
         if (!active) return;
         setSource(code);
-        setSvg(result.svg);
+        setSvg(new XMLSerializer().serializeToString(parsed.documentElement));
       } catch (renderError) {
         if (active) {
           setError(
@@ -84,7 +83,6 @@ export function DiagramViewer({ diagram }: DiagramViewerProps) {
     if (svgElement.localName !== "svg") return;
     svgElement.setAttribute("role", "img");
     svgElement.setAttribute("aria-label", diagram.title);
-    svgElement.removeAttribute("id");
     viewportRef.current.replaceChildren(document.importNode(svgElement, true));
   }, [diagram.title, svg]);
 
