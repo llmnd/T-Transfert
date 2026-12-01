@@ -1,13 +1,10 @@
 flowchart LR
-  Request[Demande d'annulation ou remboursement]
-  Check[Vérifier statut et éligibilité]
-  Maker[Agent maker propose]
-  Checker[Agent checker indépendant]
-  Decision{Approuver ?}
-  Compensate[Écriture ledger compensatoire]
-  Update[Mettre à jour le transfert]
-  Notify[Notifier et auditer]
-  Reject([Rejeter avec motif])
-  Request --> Check --> Maker --> Checker --> Decision
-  Decision -->|Oui| Compensate --> Update --> Notify
-  Decision -->|Non| Reject
+  Admin[Administrateur ouvre l'opération]
+  Check{Paiement déjà effectué ?}
+  Reason[Saisir le motif obligatoire]
+  Cancel[Passer l'opération en annulée]
+  Audit[Conserver le motif, l'auteur et la date]
+  Refuse[Refuser l'annulation]
+  Admin --> Check
+  Check -->|Non| Reason --> Cancel --> Audit
+  Check -->|Oui| Refuse

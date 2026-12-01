@@ -1,14 +1,9 @@
 flowchart LR
-  Schedule[Déclencher rapprochement quotidien]
-  Internal[Extraire transferts et ledger]
-  Provider[Importer relevé opérateur]
-  Match[Apparier par référence et montant]
-  Compare{Écarts ?}
-  Report[Produire rapport rapproché]
-  Queue[Créer file d'exceptions]
-  Review[Revue finance]
-  Schedule --> Internal --> Match
-  Provider --> Match
-  Match --> Compare
-  Compare -->|Non| Report
-  Compare -->|Oui| Queue --> Review --> Report
+  Admin[Administrateur choisit une période]
+  Operations[Consulter les opérations payées, en attente et annulées]
+  Currency[Afficher les totaux XOF et XAF séparément]
+  Fees[Calculer les frais des opérations non annulées]
+  Salaries[Afficher les commissions par opération : aucune]
+  Admin --> Operations --> Currency
+  Operations --> Fees
+  Admin --> Salaries

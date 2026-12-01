@@ -1,12 +1,10 @@
 [
   { "id": "brand", "label": { "fr": "Identité", "en": "Brand" } },
-  { "id": "pwa", "label": { "fr": "PWA", "en": "PWA" } },
-  { "id": "onboarding", "label": { "fr": "Inscription et KYC", "en": "Onboarding and KYC" } },
-  { "id": "transfers", "label": { "fr": "Transferts", "en": "Transfers" } },
-  { "id": "history", "label": { "fr": "Historique et reçus", "en": "History and receipts" } },
-  { "id": "support", "label": { "fr": "Assistance et litiges", "en": "Support and disputes" } },
-  { "id": "compliance", "label": { "fr": "Conformité", "en": "Compliance" } },
-  { "id": "agent", "label": { "fr": "Espace agent", "en": "Agent workspace" } },
-  { "id": "admin", "label": { "fr": "Espace administrateur", "en": "Admin workspace" } },
+  { "id": "pwa", "label": { "fr": "Maquette installable", "en": "Installable prototype" } },
+  { "id": "operations", "label": { "fr": "Dépôts et paiements", "en": "Deposits and payouts" } },
+  { "id": "receipts", "label": { "fr": "Reçus", "en": "Receipts" } },
+  { "id": "history", "label": { "fr": "Historique", "en": "History" } },
+  { "id": "administration", "label": { "fr": "Administration et points de vente", "en": "Administration and points of sale" } },
+  { "id": "security", "label": { "fr": "Sécurité et traçabilité", "en": "Security and traceability" } },
   { "id": "documentation", "label": { "fr": "Documentation", "en": "Documentation" } }
 ]

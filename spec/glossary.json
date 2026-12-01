@@ -1,8 +1,11 @@
 [
-  { "term": "Corridor", "definition": "Couple de pays et de devises définissant un parcours d'envoi et de réception." },
-  { "term": "Devis", "definition": "Calcul temporaire des frais, du taux et du montant reçu avant confirmation." },
-  { "term": "Ledger", "definition": "Journal comptable immuable des écritures de débit et de crédit." },
-  { "term": "Maker-checker", "definition": "Séparation entre la personne qui propose une action sensible et celle qui l'approuve." },
-  { "term": "KYC", "definition": "Vérification d'identité du client (Know Your Customer)." },
-  { "term": "Idempotence", "definition": "Propriété qui évite de répéter un effet métier lors d'une demande rejouée." }
+  { "term": "Expéditeur", "definition": "Personne qui remet l’argent à l’agent dans le pays de départ. Elle n’a pas de compte dans l’application." },
+  { "term": "Bénéficiaire", "definition": "Personne qui reçoit les espèces auprès de l’agent dans le pays d’arrivée. Elle n’a pas de compte dans l’application." },
+  { "term": "Point de vente", "definition": "Agence où un agent enregistre un dépôt ou remet les espèces." },
+  { "term": "Frais de transfert", "definition": "Somme retenue sur le montant envoyé : 2 % du Sénégal vers le Tchad et 7 % du Tchad vers le Sénégal." },
+  { "term": "Montant net", "definition": "Montant restant après déduction des frais, avant toute règle de conversion entre XOF et XAF." },
+  { "term": "Référence de transaction", "definition": "Numéro unique qui permet de retrouver une opération et son reçu." },
+  { "term": "QR code de démonstration", "definition": "Code visuel contenant une référence dans cette maquette. Il ne prouve pas l’authenticité du reçu." },
+  { "term": "Annulation", "definition": "Arrêt d’une opération non encore payée ; le motif, l’auteur et la date doivent être conservés." },
+  { "term": "XOF et XAF", "definition": "Codes des monnaies utilisées au Sénégal et au Tchad. Leur règle de conversion doit être confirmée et leurs totaux restent séparés." }
 ]

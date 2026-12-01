@@ -1,25 +1,16 @@
 sequenceDiagram
-  actor Client
-  participant API
-  participant Quote as Moteur de devis
-  participant Ledger
-  participant Operator as Opérateur
-  participant Webhook
-  participant Notify as Notifications
-  Client->>API: Demander un devis
-  API->>Quote: Calculer montant, frais, taux
-  Quote-->>API: Devis avec expiration
-  API-->>Client: Afficher le devis
-  Client->>API: Confirmer + clé idempotence
-  API->>Ledger: Réserver / enregistrer atomiquement
-  Ledger-->>API: Transfert créé
-  API->>Operator: Soumettre le paiement
-  alt Accepté
-    Operator-->>Webhook: Statut payé
-    Webhook->>API: Vérifier signature et dédoublonner
-    API->>Ledger: Finaliser les écritures
-    API->>Notify: Émettre reçu et notification
-  else Timeout ou échec
-    API->>API: Rejouer avec même clé idempotence
-    API->>Ledger: Ne pas créer de doublon
-  end
+  actor Expéditeur
+  participant AgentDepart as Agent du pays de départ
+  participant Application
+  participant AgentArrivee as Agent du pays d'arrivée
+  actor Beneficiaire
+  Expéditeur->>AgentDepart: Remet les espèces et donne les informations
+  AgentDepart->>Application: Saisit le montant et le point de retrait
+  Application->>Application: Calcule les frais selon le pays de départ
+  Application-->>AgentDepart: Affiche le montant net et la référence
+  AgentDepart-->>Expéditeur: Remet le reçu
+  AgentArrivee->>Application: Recherche la référence
+  Beneficiaire->>AgentArrivee: Présente ses informations
+  AgentArrivee->>AgentArrivee: Vérifie l'identité
+  AgentArrivee->>Application: Confirme la remise des espèces
+  Application-->>AgentArrivee: Marque l'opération comme payée

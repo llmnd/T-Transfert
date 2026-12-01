@@ -1,9 +1,4 @@
 stateDiagram-v2
-  [*] --> Open
-  Open --> Investigating: dossier affecté
-  Investigating --> AwaitingCustomer: information requise
-  AwaitingCustomer --> Investigating: réponse reçue
-  Investigating --> Resolved: solution appliquée
-  Investigating --> Rejected: demande non fondée
-  Resolved --> Closed: délai de clôture
-  Rejected --> Closed: notification envoyée
+  [*] --> AwaitingPayout: dépôt enregistré
+  AwaitingPayout --> Cancelled: administrateur indique un motif
+  Cancelled --> [*]

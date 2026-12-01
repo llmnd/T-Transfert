@@ -1,7 +1,15 @@
 flowchart LR
-  Support([Support])
-  Search[Rechercher un client ou transfert]
-  Review[Examiner les éléments]
-  Reply[Répondre au client]
-  Resolve[Résoudre ou escalader le litige]
-  Support --> Search --> Review --> Reply --> Resolve
+  Recipient([Bénéficiaire])
+  Account[Compte de démonstration]
+  QR[QR qui identifie le compte]
+  Balance[Montant des transferts en attente]
+  Agent[Agent au point d'arrivée]
+  Cash[Remise des espèces confirmée]
+  Note[Ce n'est pas un portefeuille réel]
+  Recipient -->|Consulte| Account
+  Account --> QR
+  Account --> Balance
+  Recipient -->|Présente le QR| Agent
+  Agent -->|Vérifie l'identité et paie| Cash
+  Cash -->|Transfert marqué payé| Balance
+  Account -.-> Note

@@ -1,22 +1,12 @@
 flowchart LR
-  Client[Client]
-  Agent[Agent]
-  Admin[Administrateur]
-  Compliance[Conformité]
-  Support[Support]
+  Sender[Expéditeur au guichet]
+  OriginAgent[Agent au départ]
   App[T Transfert]
-  Mobile[Opérateurs mobile money]
-  Bank[Banques partenaires]
-  SMS[Passerelle SMS]
-  Push[Service push]
-  KYC[Service KYC]
-  Client --> App
-  Agent --> App
-  Admin --> App
-  Compliance --> App
-  Support --> App
-  App --> Mobile
-  App --> Bank
-  App --> SMS
-  App --> Push
-  App --> KYC
+  Admin[Administrateur]
+  DestinationAgent[Agent à l'arrivée]
+  Recipient[Bénéficiaire au guichet]
+  Sender -->|Remet les espèces| OriginAgent
+  OriginAgent -->|Enregistre le dépôt| App
+  Admin -->|Gère les points et suit l'activité| App
+  App -->|Transmet la référence de l'opération| DestinationAgent
+  DestinationAgent -->|Vérifie puis remet les espèces| Recipient

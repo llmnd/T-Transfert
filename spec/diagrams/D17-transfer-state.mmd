@@ -1,14 +1,6 @@
 stateDiagram-v2
-  [*] --> Initiated
-  Initiated --> PendingPayment: devis confirmé
-  PendingPayment --> Processing: paiement accepté
-  PendingPayment --> Failed: paiement refusé
-  Processing --> Paid: confirmation opérateur
-  Processing --> Failed: échec définitif
-  Initiated --> ComplianceReview: risque détecté
-  PendingPayment --> ComplianceReview: contrôle requis
-  ComplianceReview --> Processing: contrôle validé
-  ComplianceReview --> Failed: contrôle rejeté
-  Failed --> Refunded: compensation confirmée
-  Initiated --> Cancelled: annulation autorisée
-  PendingPayment --> Cancelled: annulation autorisée
+  [*] --> PendingPayout: dépôt enregistré
+  PendingPayout --> Paid: agent d'arrivée confirme la remise
+  PendingPayout --> Cancelled: administrateur annule avec motif
+  Paid --> [*]
+  Cancelled --> [*]

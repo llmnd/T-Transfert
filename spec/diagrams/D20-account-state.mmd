@@ -1,10 +1,5 @@
 stateDiagram-v2
   [*] --> Active
-  Active --> Restricted: contrôle ou limite
-  Restricted --> Active: revue favorable
-  Restricted --> Frozen: suspicion confirmée
-  Active --> Frozen: injonction ou risque élevé
-  Frozen --> Active: dégel approuvé
-  Active --> Closed: fermeture demandée
-  Restricted --> Closed: fermeture autorisée
-  Frozen --> Closed: clôture réglementaire
+  Active --> Disabled: administrateur désactive le compte
+  Disabled --> Active: administrateur réactive le compte
+  Active --> [*]: départ de l'agent

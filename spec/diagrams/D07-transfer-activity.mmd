@@ -1,21 +1,13 @@
 flowchart TB
-  subgraph Client
-    Amount[Choisir montant et corridor]
-    Recipient[Choisir bénéficiaire]
-    Review[Relire le devis]
-    Confirm[Confirmer avec authentification]
+  subgraph Origin[Au point de départ]
+    Sender[Expéditeur remet les espèces]
+    Details[Agent saisit les coordonnées et le point de retrait]
+    Fee[Calculer 2 % Sénégal-Tchad ou 7 % Tchad-Sénégal]
+    Deposit[Enregistrer le dépôt et créer le reçu]
   end
-  subgraph TTransfert[T Transfert]
-    Quote[Calculer frais et taux]
-    Limits{Limites et contrôles OK ?}
-    Post[Créer transfert et écritures ledger]
-    Dispatch[Envoyer à l'opérateur]
-    Status[Mettre à jour le statut]
+  subgraph Destination[Au point d'arrivée]
+    Find[Agent retrouve l'opération]
+    Verify[Vérifier l'identité du bénéficiaire]
+    Payout[Remettre les espèces et confirmer]
   end
-  subgraph External[Opérateur et notification]
-    Operator[Traiter le paiement]
-    Notify[Notifier le client]
-  end
-  Amount --> Recipient --> Quote --> Review --> Confirm --> Limits
-  Limits -->|Non| End([Afficher le motif])
-  Limits -->|Oui| Post --> Dispatch --> Operator --> Status --> Notify
+  Sender --> Details --> Fee --> Deposit --> Find --> Verify --> Payout

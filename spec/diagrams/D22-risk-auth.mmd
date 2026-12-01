@@ -1,19 +1,15 @@
 flowchart TD
-  Start[Action sensible demandée]
-  Assess[Évaluer appareil, montant et signaux]
-  Risk{Niveau de risque}
-  Low[Faible : PIN ou biométrie locale]
-  Medium[Moyen : PIN + OTP]
-  High[Élevé : OTP renforcé et revue]
-  Verify{Vérification réussie ?}
-  Allow[Autoriser et journaliser]
-  Deny[Refuser, ralentir ou escalader]
-  Start --> Assess --> Risk
-  Risk -->|Faible| Low
-  Risk -->|Moyen| Medium
-  Risk -->|Élevé| High
-  Low --> Verify
-  Medium --> Verify
-  High --> Verify
-  Verify -->|Oui| Allow
-  Verify -->|Non| Deny
+  Action[Un membre de l'équipe demande une action]
+  Role{Quel est son rôle ?}
+  Agent[Agent : dépôt, paiement et opérations de son point]
+  Admin[Administrateur : gestion, rapports et annulation autorisée]
+  External[Expéditeur et bénéficiaire : aucun accès à l'application]
+  Check{Action permise pour ce rôle ?}
+  Allow[Autoriser et enregistrer l'action]
+  Deny[Refuser l'action]
+  Action --> Role
+  Role --> Agent --> Check
+  Role --> Admin --> Check
+  Role --> External --> Deny
+  Check -->|Oui| Allow
+  Check -->|Non| Deny

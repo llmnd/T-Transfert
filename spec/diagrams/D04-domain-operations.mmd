@@ -1,58 +1,52 @@
 classDiagram
-  class KycProfile {
+  class AgentAssignment {
     +UUID id
-    +KycStatus status
-    +submit()
-    +decide()
+    +DateTime assignedAt
+    +DateTime endedAt
   }
-  class Device {
+  class FeeRule {
     +UUID id
-    +DateTime trustedAt
-    +revoke()
+    +String sourceCountry
+    +String destinationCountry
+    +Decimal feeRate
   }
-  class Notification {
+  class OperationEvent {
     +UUID id
-    +String channel
-    +deliver()
+    +String eventType
+    +String reason
+    +DateTime createdAt
   }
-  class Dispute {
-    +UUID id
-    +DisputeStatus status
-    +assign()
-    +resolve()
-  }
-  class Agent {
-    +UUID id
-    +String status
-    +payOut()
-  }
-  class Merchant {
+  class Sender {
     +UUID id
     +String name
-    +isActive()
+    +String phone
   }
-  class FraudAlert {
+  class Recipient {
     +UUID id
-    +Decimal riskScore
-    +escalate()
+    +String name
+    +String phone
   }
-  class AdminUser {
+  class StaffUser {
     +UUID id
-    +approve(change)
+    +String fullName
+  }
+  class PointOfSale {
+    +UUID id
+    +String name
+    +String country
+  }
+  class Operation {
+    +UUID id
+    +String status
+    +Decimal feeAmount
   }
   class Role {
     +String name
     +hasPermission(action)
   }
-  class AuditLog {
-    +UUID id
-    +String action
-    +append()
-  }
-  User "1" --> "0..1" KycProfile
-  User "1" --> "0..*" Device
-  User "1" --> "0..*" Notification
-  User "1" --> "0..*" Dispute
-  Merchant "1" --> "0..*" Agent
-  User "1" --> "0..*" FraudAlert
-  AdminUser "0..*" --> "1" Role
+  StaffUser "1" --> "0..*" AgentAssignment
+  PointOfSale "1" --> "0..*" AgentAssignment
+  Operation "1" --> "1" Sender
+  Operation "1" --> "1" Recipient
+  Operation "1" --> "0..*" OperationEvent
+  StaffUser "0..*" --> "1" Role

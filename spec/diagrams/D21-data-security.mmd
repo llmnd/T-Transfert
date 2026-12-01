@@ -1,26 +1,14 @@
 flowchart LR
-  subgraph Public[Zone non fiable — appareil client]
-    PWA[PWA : données minimales]
+  subgraph Public[Appareils des équipes]
+    UI[Écran agent ou administrateur]
   end
-  subgraph Protected[Zone protégée — services T Transfert]
-    Edge[API HTTPS et filtrage]
-    Auth[Auth : secrets et jetons]
-    Core[Services métier]
-    DB[(PostgreSQL chiffré)]
-    Queue[(Redis : tâches temporaires)]
-    Audit[Journal d'audit]
+  subgraph Protected[Service réel à construire]
+    Login[Authentification]
+    Access[Permissions par rôle et point de vente]
+    Store[(Registre protégé des opérations)]
+    History[Historique des actions]
   end
-  subgraph ThirdParty[Zone externe — fournisseurs]
-    KYC[KYC]
-    Provider[Opérateur / banque]
-    Messaging[SMS / push]
-  end
-  PWA -->|TLS, jeton court| Edge
-  Edge --> Auth
-  Edge --> Core
-  Core -->|chiffrement au repos| DB
-  Core --> Queue
-  Core --> Audit
-  Core -->|TLS, données minimisées| KYC
-  Core -->|TLS, référence signée| Provider
-  Core -->|TLS, contenu minimal| Messaging
+  UI -->|Connexion protégée| Login
+  Login --> Access
+  Access -->|Accès autorisé| Store
+  Store --> History

@@ -1,9 +1,10 @@
 flowchart LR
   Admin([Administrateur])
-  Draft[Proposer frais / taux / limites]
-  Review[Consulter la file d'approbation]
-  Approve[Approuver ou rejeter]
-  Audit[Consulter le journal d'audit]
-  Admin --> Draft
-  Admin --> Review --> Approve
-  Admin --> Audit
+  Points[Gérer les points de vente et les agents]
+  Dashboard[Filtrer les opérations et consulter les résultats]
+  Cancel[Annuler une opération non payée avec un motif]
+  History[Consulter les reçus et l'historique]
+  Admin --> Points
+  Admin --> Dashboard
+  Admin --> Cancel
+  Admin --> History

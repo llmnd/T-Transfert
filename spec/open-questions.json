@@ -1,7 +1,32 @@
 [
-  { "id": "OPEN-001", "question": "Quels pays et corridors seront proposés au lancement ?", "status": "À VALIDER", "impact": "Les devis, devises, limites et règles de conformité." },
-  { "id": "OPEN-002", "question": "Quels moyens de paiement et de retrait seront disponibles par corridor ?", "status": "À VALIDER", "impact": "Les parcours client, agent et intégrations opérateur." },
-  { "id": "OPEN-003", "question": "Quelle devise de présentation et quel format de reçu sont souhaités ?", "status": "À VALIDER", "impact": "Le formatage monétaire et les exports." },
-  { "id": "OPEN-004", "question": "Quelles durées de conservation et règles de résidence des données s'appliquent ?", "status": "À VALIDER", "impact": "La conformité, les journaux et la sécurité." },
-  { "id": "OPEN-005", "question": "Les taux et frais simulés doivent-ils être configurables depuis l'interface d'administration ?", "status": "HYPOTHÈSE", "impact": "La portée du panneau administrateur." }
+  {
+    "id": "OPEN-001",
+    "question": "Quelle règle de conversion appliquer entre XOF au Sénégal et XAF au Tchad ?",
+    "status": "À VALIDER",
+    "impact": "Le montant net versé et la comparaison des résultats financiers entre les deux pays."
+  },
+  {
+    "id": "OPEN-002",
+    "question": "Quelles informations et quels justificatifs l’agent doit-il vérifier avant de remettre les espèces ?",
+    "status": "À VALIDER",
+    "impact": "La sécurité du paiement et les informations obligatoires du reçu."
+  },
+  {
+    "id": "OPEN-003",
+    "question": "Quels sont les montants minimum et maximum autorisés pour une opération ?",
+    "status": "À VALIDER",
+    "impact": "Les contrôles au dépôt et les limites de responsabilité des agents."
+  },
+  {
+    "id": "OPEN-004",
+    "question": "Qui peut demander une annulation, et jusqu’à quel moment avant le paiement ?",
+    "status": "À VALIDER",
+    "impact": "Les permissions, la conservation du motif et le traitement des corrections."
+  },
+  {
+    "id": "OPEN-005",
+    "question": "Comment l’entreprise confirmera-t-elle l’authenticité d’un reçu et le solde de caisse de chaque point de vente ?",
+    "status": "À VALIDER",
+    "impact": "La vérification du QR code, la disponibilité des fonds et le rapprochement des opérations."
+  }
 ]

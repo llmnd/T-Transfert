@@ -1,8 +1,11 @@
 flowchart LR
-  Agent([Agent])
-  Auth[Se connecter]
-  Find[Rechercher le code de retrait]
-  Verify[Vérifier identité et statut]
-  Payout[Confirmer le paiement]
-  Receipt[Remettre une confirmation]
-  Agent --> Auth --> Find --> Verify --> Payout --> Receipt
+  OriginAgent([Agent au départ])
+  CashDeposit[Reçoit les espèces et saisit les informations]
+  Calculate[Applique automatiquement le taux de frais]
+  Record[Enregistre le dépôt et remet le reçu]
+  PayoutAgent([Agent à l'arrivée])
+  Find[Retrouve l'opération par sa référence]
+  Verify[Vérifie l'identité du bénéficiaire]
+  Payout[Remet les espèces et confirme le paiement]
+  OriginAgent --> CashDeposit --> Calculate --> Record
+  PayoutAgent --> Find --> Verify --> Payout

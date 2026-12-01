@@ -128,6 +128,76 @@
 .adminCard { padding: 25px; }
 .adminCard > .fieldLabel { margin-bottom: 18px; }
 .adminCard > .primaryButton { width: 100%; margin-top: 10px; }
+.activePointBanner { display: flex; align-items: center; gap: 12px; margin: -13px 0 18px; padding: 13px 16px; border: 1px solid #e6e9e1; border-radius: 9px; background: #fffefa; color: var(--jade); }
+.activePointBanner > span:nth-child(2) { flex: 1; }
+.activePointBanner strong, .activePointBanner small { display: block; }
+.activePointBanner strong { color: var(--ink); font-size: 12px; }
+.activePointBanner small { margin-top: 4px; color: #858e85; font-size: 10px; }
+.pointActive, .pointInactive { padding: 6px 9px; border: 0; border-radius: 99px; background: #e8f0e7; color: #39704b; font-size: 10px; }
+.pointInactive { background: #f5e8e4; color: #9c5145; }
+.actionTabs { display: flex; gap: 8px; margin: 0 0 15px; border-bottom: 1px solid #e5e8e1; }
+.actionTabs button { display: inline-flex; align-items: center; gap: 8px; padding: 10px 12px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #748075; font-size: 12px; cursor: pointer; }
+.actionTabs button.actionTabActive { border-bottom-color: var(--jade); color: var(--jade-dark); font-weight: 600; }
+.actionTabs button span { display: inline-grid; min-width: 20px; height: 20px; place-items: center; border-radius: 99px; background: #edf0e9; font-size: 10px; }
+.operationCorridor { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 12px 0 19px; padding: 12px 14px; border-radius: 7px; background: #f3f4ef; color: #59685d; font-size: 12px; }
+.operationCorridor svg { flex: 0 0 auto; color: var(--jade); }
+.operationFormGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+.formField select { width: 100%; min-height: 43px; padding: 10px 12px; border: 1px solid #e4e6df; border-radius: 6px; background: #fffefa; color: var(--ink); font-size: 12px; }
+.operationQuote { margin: 8px 0 18px; padding: 5px 15px 12px; border-radius: 8px; background: #f4f5ef; }
+.operationQuote > p { margin: 8px 0 0; color: #788278; font-size: 10px; line-height: 1.6; }
+.agentCard form > .primaryButton { width: 100%; }
+.agentCard .primaryButton:disabled { opacity: .5; cursor: not-allowed; }
+.payoutCard { padding: 17px; border: 1px solid #e7e9e2; border-radius: 9px; background: #fffefa; }
+.accountLookup { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 5px 14px; margin: 12px 0 16px; padding: 13px; border: 1px solid #e7e9e2; border-radius: 8px; background: #fffefa; }
+.accountLookup .formField { margin: 0; }
+.accountLookup > .textButton { min-height: 43px; }
+.accountLookup > .fieldError, .accountVerified { grid-column: 1 / -1; margin: 0; }
+.accountVerified { color: #39704b; font-size: 11px; }
+.identityCheck { display: flex; align-items: flex-start; gap: 9px; margin: 15px 0; color: #637067; font-size: 11px; line-height: 1.6; }
+.identityCheck input { margin-top: 2px; accent-color: var(--jade); }
+.payoutCard > .primaryButton { width: 100%; }
+.pendingList { display: flex; flex-direction: column; gap: 7px; margin-top: 15px; }
+.pendingList > strong { color: #657269; font-size: 11px; }
+.pendingList > button { display: flex; justify-content: space-between; gap: 12px; padding: 10px; border: 1px solid #e7e9e2; border-radius: 6px; background: #fffefa; color: #536157; text-align: left; font-size: 10px; cursor: pointer; }
+.dateFilters { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin: 0 0 16px; padding: 12px 14px; border-radius: 8px; background: #fffefa; color: #728075; }
+.dateFilters > label { display: flex; align-items: center; gap: 7px; font-size: 11px; }
+.dateFilters input, .dateFilters select { min-height: 34px; padding: 6px 8px; border: 1px solid #e4e6df; border-radius: 5px; background: white; color: var(--ink); font-size: 11px; }
+.metricsGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+.metricCard { min-width: 0; padding: 17px; border: 1px solid #e9eae4; border-radius: 9px; background: #fffefa; }
+.metricCard > span, .metricCard > small { display: block; color: #778178; font-size: 11px; line-height: 1.5; }
+.metricCard > strong { display: block; margin: 10px 0 5px; color: var(--jade-dark); font-family: var(--font-editorial); font-size: clamp(20px, 2.4vw, 29px); font-weight: 400; overflow-wrap: anywhere; }
+.metricCard > small { color: #969d95; font-size: 10px; }
+.statusSummary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; padding: 7px 16px; border-radius: 8px; background: #edf0e9; }
+.statusSummary .summaryRow { flex-direction: column; align-items: flex-start; gap: 4px; border-bottom: 0; }
+.operationListHeading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.operationListHeading h2 { font-family: var(--font-editorial); font-size: 23px; font-weight: 400; }
+.operationRow { display: grid; width: 100%; grid-template-columns: minmax(0, 2fr) minmax(115px, 1fr) minmax(100px, .7fr) 18px; align-items: center; gap: 12px; padding: 14px 5px; border: 0; border-top: 1px solid #eff0eb; background: transparent; color: #536157; text-align: left; cursor: pointer; }
+.operationRow:hover { background: #fbfbf8; }
+.operationRow > span:first-child { min-width: 0; }
+.operationRow > span:first-child strong, .operationRow > span:first-child small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.operationRow > span:first-child strong { font-size: 11px; }
+.operationRow > span:first-child small { margin-top: 5px; color: #929991; font-size: 9px; }
+.operationRow > strong { font-size: 11px; }
+.operationStatus { width: fit-content; padding: 5px 8px; border-radius: 99px; background: #f4eddd; color: #896f3c; font-size: 9px; white-space: nowrap; }
+.operationStatus_paid { background: #e8f0e7; color: #39704b; }
+.operationStatus_cancelled { background: #f5e8e4; color: #9c5145; }
+.pointCreateForm, .pointCard { margin-bottom: 13px; padding: 18px; border: 1px solid #e7e9e2; border-radius: 9px; background: #fffefa; }
+.pointCreateForm > .primaryButton { margin-top: 5px; }
+.pointList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pointCardHeading { display: flex; align-items: center; gap: 10px; margin-bottom: 13px; color: var(--jade); }
+.pointStats { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 10px 0 16px; padding: 11px 12px; border-radius: 6px; background: #f3f4ef; color: #788278; font-size: 10px; }
+.pointStats strong { color: var(--jade-dark); font-weight: 600; }
+.pointCardHeading > span { flex: 1; }
+.pointCardHeading strong, .pointCardHeading small { display: block; }
+.pointCardHeading strong { color: var(--ink); font-size: 12px; }
+.pointCardHeading small { margin-top: 4px; color: #858e85; font-size: 10px; }
+.pointCardHeading button { cursor: pointer; }
+.pointCard .formField { margin-bottom: 4px; }
+.operationQr { display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 20px auto 10px; padding: 16px; border: 1px dashed #dfe4dc; border-radius: 8px; text-align: center; }
+.cancellationPanel { margin-top: 20px; padding: 4px 16px 14px; border: 1px solid #ead8d3; border-radius: 8px; background: #fffaf8; }
+.cancellationPanel .textButton { color: #a64b3c; }
+.qrImage { display: block; width: 176px; height: 176px; background-position: center; background-repeat: no-repeat; background-size: contain; }
+.operationQr p { max-width: 350px; margin: 0; color: #788278; font-size: 10px; line-height: 1.6; }
 .approval { display: flex; align-items: center; gap: 12px; padding: 13px 0; border-top: 1px solid #eeefe9; }
 .approval > span { display: grid; width: 25px; height: 25px; place-items: center; border-radius: 50%; background: #edf0e9; color: #778278; font-size: 9px; }
 .approval > p { flex: 1; margin: 0; font-size: 10px; font-weight: 600; }
@@ -179,6 +249,7 @@
 .balanceVisibility { position: absolute; top: 24px; left: calc(50% + 118px); display: grid; width: 33px; height: 33px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: white; cursor: pointer; }
 .mobileQrCard { position: absolute; right: 3%; bottom: -57px; left: auto; display: flex; width: min(520px, 62%); min-height: 151px; align-items: center; gap: 14px; overflow: hidden; padding: 10px 15px; border: 0; border-radius: 16px; background: #405da7; color: white; text-align: left; box-shadow: 0 13px 24px rgb(25 37 88 / 17%); cursor: pointer; }
 .qrTile { display: flex; width: 124px; height: 131px; flex: 0 0 auto; flex-direction: column; align-items: center; justify-content: center; gap: 5px; border-radius: 11px; background: #fff; }
+.qrActualTile { display: block; width: 83px; height: 83px; background-position: center; background-repeat: no-repeat; background-size: contain; }
 .qrPattern { display: grid; width: 83px; height: 83px; grid-template-columns: repeat(17, 1fr); grid-template-rows: repeat(17, 1fr); gap: 1px; padding: 4px; background: white; }
 .qrPattern i { display: block; background: transparent; }
 .qrPattern i.qrPixel { background: #111; }
@@ -202,7 +273,19 @@
 .tone_purple { background: #eef0f7; color: #405da7; }
 .tone_sand { background: #fff6cf; color: #92720b; }
 .tone_gray { background: #f0f1f5; color: #5e6783; }
-.mobileSectionTitle, .qrDialogBackdrop { display: none; }
+.mobileSectionTitle { display: none; }
+.qrDialogBackdrop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgb(19 22 48 / 56%); }
+.qrDialog { position: relative; display: flex; width: min(340px, 100%); flex-direction: column; align-items: center; padding: 27px 22px 23px; border-radius: 20px; background: #fff; text-align: center; box-shadow: 0 22px 70px rgb(25 37 88 / 19%); }
+.qrDialogClose { position: absolute; top: 13px; right: 13px; display: grid; width: 33px; height: 33px; place-items: center; transform: rotate(45deg); border: 0; border-radius: 50%; background: #f2f3f2; color: #525a54; cursor: pointer; }
+.qrDialogIcon { display: grid; width: 43px; height: 43px; place-items: center; border-radius: 50%; background: #e8ecf7; color: #405da7; }
+.qrDialog h2 { margin: 12px 0 5px; font-family: var(--font-editorial); font-size: 25px; font-weight: 400; }
+.qrDialog > p { margin: 0; color: #79827b; font-size: 10px; line-height: 1.5; }
+.qrDialogPattern { display: grid; width: 180px; height: 180px; grid-template-columns: repeat(17, 1fr); grid-template-rows: repeat(17, 1fr); gap: 1px; margin: 18px 0 13px; padding: 9px; border: 1px solid #e8e9e7; border-radius: 8px; background: white; }
+.qrDialogPattern i { background: transparent; }
+.qrDialogPattern i.qrPixel { background: #111; }
+.qrDialogActual { display: block; width: 180px; height: 180px; margin: 18px 0 13px; border: 1px solid #e8e9e7; border-radius: 8px; background-color: white; background-position: center; background-repeat: no-repeat; background-size: contain; }
+.qrDialog > strong { font-size: 10px; letter-spacing: .13em; }
+.qrDialog > small { margin-top: 9px; color: #929a93; font-size: 8px; }
 .mobileBrand :global(.brandSeal) { width: 32px; height: 32px; }
 .mobileBrand .chadFlag { margin-left: 1px; }
 .hero { position: relative; display: grid; min-height: 390px; grid-template-columns: 1.1fr .9fr; overflow: hidden; border-radius: 12px; background: #eaece3; }
@@ -283,6 +366,8 @@
   .heroArt { min-height: 330px; }
   .listHead, .transferRow { grid-template-columns: 1.7fr .8fr .9fr 20px; }
   .listHead > span:nth-child(4), .transferRow > .statusTag { display: none; }
+  .metricsGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pointList { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .pageIntro { margin-bottom: 23px; }
@@ -300,6 +385,15 @@
   .transferRow { min-height: 66px; }
   .transferRow > span:nth-child(3) { font-size: 9px; }
   .adminGrid, .supportGrid { grid-template-columns: 1fr; }
+  .operationFormGrid, .metricsGrid { grid-template-columns: 1fr; }
+  .dateFilters { align-items: flex-start; }
+  .dateFilters > label { width: 100%; justify-content: space-between; }
+  .dateFilters input, .dateFilters select { flex: 1; }
+  .statusSummary { grid-template-columns: 1fr; gap: 0; }
+  .operationRow { grid-template-columns: minmax(0, 1.4fr) minmax(95px, 1fr) 18px; gap: 7px; }
+  .operationRow > .operationStatus { display: none; }
+  .pointCardHeading { flex-wrap: wrap; }
+  .pointCardHeading button { margin-left: auto; }
   .hero { min-height: 565px; grid-template-columns: 1fr; }
   .heroCopy { min-height: 325px; padding: 34px 26px 20px; }
   .heroCopy > h1 { font-size: 55px; }
@@ -353,15 +447,4 @@
   .mobileHomeContent .homeTransferAmount { color: #282e2a; font-size: 10px; }
   .mobileHomeContent .homeTransferAmount small { color: #828b85; font-size: 8px; }
   .mobileHomeContent .homeTransfer > svg { color: #9ca39e; }
-  .qrDialogBackdrop { position: fixed; inset: 0; z-index: 70; display: grid; place-items: center; padding: 20px; background: rgb(19 22 48 / 56%); }
-  .qrDialog { position: relative; display: flex; width: min(340px, 100%); flex-direction: column; align-items: center; padding: 27px 22px 23px; border-radius: 20px; background: #fff; text-align: center; box-shadow: 0 22px 70px rgb(0 0 0 / 19%); }
-  .qrDialogClose { position: absolute; top: 13px; right: 13px; display: grid; width: 33px; height: 33px; place-items: center; transform: rotate(45deg); border: 0; border-radius: 50%; background: #f2f3f2; color: #525a54; cursor: pointer; }
-  .qrDialogIcon { display: grid; width: 43px; height: 43px; place-items: center; border-radius: 50%; background: #e8ecf7; color: #405da7; }
-  .qrDialog h2 { margin: 12px 0 5px; font-family: var(--font-editorial); font-size: 25px; font-weight: 400; }
-  .qrDialog > p { margin: 0; color: #79827b; font-size: 10px; line-height: 1.5; }
-  .qrDialogPattern { display: grid; width: 180px; height: 180px; grid-template-columns: repeat(17, 1fr); grid-template-rows: repeat(17, 1fr); gap: 1px; margin: 18px 0 13px; padding: 9px; border: 1px solid #e8e9e7; border-radius: 8px; background: white; }
-  .qrDialogPattern i { background: transparent; }
-  .qrDialogPattern i.qrPixel { background: #111; }
-  .qrDialog > strong { font-size: 10px; letter-spacing: .13em; }
-  .qrDialog > small { margin-top: 9px; color: #929a93; font-size: 8px; }
 }

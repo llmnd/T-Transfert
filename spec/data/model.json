@@ -2,27 +2,62 @@
   "database": "PostgreSQL",
   "status": "Documentation cible uniquement — aucune base de données connectée.",
   "tables": [
-    { "id": "users", "columns": ["id UUID PK", "email CITEXT UNIQUE", "phone_e164 TEXT UNIQUE", "full_name TEXT", "status user_status", "created_at TIMESTAMPTZ"], "indexes": ["UNIQUE(email)", "UNIQUE(phone_e164)"], "relations": ["1:1 kyc_profiles", "1:N devices", "1:N beneficiaries", "1:N transfers"] },
-    { "id": "kyc_profiles", "columns": ["id UUID PK", "user_id UUID FK users.id UNIQUE", "status kyc_status", "provider_reference TEXT", "expires_at TIMESTAMPTZ"], "indexes": ["UNIQUE(user_id)"], "relations": ["N:1 users"] },
-    { "id": "devices", "columns": ["id UUID PK", "user_id UUID FK users.id", "device_fingerprint_hash TEXT", "trusted_at TIMESTAMPTZ NULL"], "indexes": ["(user_id, trusted_at)"], "relations": ["N:1 users"] },
-    { "id": "beneficiaries", "columns": ["id UUID PK", "user_id UUID FK users.id", "display_name TEXT", "country_code CHAR(2)", "payout_method TEXT", "destination_token TEXT"], "indexes": ["(user_id, created_at DESC)"], "relations": ["N:1 users"] },
-    { "id": "corridors", "columns": ["id UUID PK", "source_currency CHAR(3)", "destination_currency CHAR(3)", "source_country CHAR(2)", "destination_country CHAR(2)", "active BOOLEAN"], "indexes": ["UNIQUE(source_country, destination_country, source_currency, destination_currency)"], "relations": ["1:N fee_rules", "1:N exchange_rates"] },
-    { "id": "fee_rules", "columns": ["id UUID PK", "corridor_id UUID FK corridors.id", "fixed_fee NUMERIC(18,2)", "percentage NUMERIC(8,5)", "effective_from TIMESTAMPTZ", "maker_id UUID FK admin_users.id", "checker_id UUID FK admin_users.id NULL"], "indexes": ["(corridor_id, effective_from DESC)"], "relations": ["N:1 corridors", "maker-checker admin_users"] },
-    { "id": "limits", "columns": ["id UUID PK", "country_code CHAR(2)", "kyc_tier TEXT", "currency CHAR(3)", "per_transfer NUMERIC(18,2)", "daily NUMERIC(18,2)"], "indexes": ["UNIQUE(country_code, kyc_tier, currency)"], "relations": [] },
-    { "id": "exchange_rates", "columns": ["id UUID PK", "corridor_id UUID FK corridors.id", "rate NUMERIC(18,8)", "source TEXT", "effective_at TIMESTAMPTZ"], "indexes": ["(corridor_id, effective_at DESC)"], "relations": ["N:1 corridors"] },
-    { "id": "quotes", "columns": ["id UUID PK", "user_id UUID FK users.id", "corridor_id UUID FK corridors.id", "send_amount NUMERIC(18,2)", "receive_amount NUMERIC(18,2)", "fee NUMERIC(18,2)", "rate NUMERIC(18,8)", "expires_at TIMESTAMPTZ"], "indexes": ["(user_id, created_at DESC)", "INDEX(expires_at)"], "relations": ["N:1 users", "N:1 corridors", "1:0..1 transfers"] },
-    { "id": "transfers", "columns": ["id UUID PK", "user_id UUID FK users.id", "quote_id UUID FK quotes.id UNIQUE", "beneficiary_id UUID FK beneficiaries.id", "status transfer_status", "idempotency_key TEXT UNIQUE", "created_at TIMESTAMPTZ"], "indexes": ["UNIQUE(idempotency_key)", "(user_id, created_at DESC)", "(status, created_at)"], "relations": ["N:1 users", "N:1 beneficiaries", "1:N ledger_entries", "1:1 receipts"] },
-    { "id": "ledger_accounts", "columns": ["id UUID PK", "owner_type TEXT", "owner_id UUID", "currency CHAR(3)", "balance NUMERIC(18,2)"], "indexes": ["(owner_type, owner_id, currency)"], "relations": ["1:N ledger_entries"] },
-    { "id": "ledger_entries", "columns": ["id UUID PK", "transfer_id UUID FK transfers.id", "account_id UUID FK ledger_accounts.id", "direction TEXT CHECK debit/credit", "amount NUMERIC(18,2)", "created_at TIMESTAMPTZ"], "indexes": ["(transfer_id)", "(account_id, created_at)"], "relations": ["N:1 transfers", "N:1 ledger_accounts"] },
-    { "id": "receipts", "columns": ["id UUID PK", "transfer_id UUID FK transfers.id UNIQUE", "receipt_number TEXT UNIQUE", "issued_at TIMESTAMPTZ"], "indexes": ["UNIQUE(transfer_id)", "UNIQUE(receipt_number)"], "relations": ["1:1 transfers"] },
-    { "id": "notifications", "columns": ["id UUID PK", "user_id UUID FK users.id", "channel TEXT", "status TEXT", "payload JSONB", "created_at TIMESTAMPTZ"], "indexes": ["(user_id, created_at DESC)"], "relations": ["N:1 users"] },
-    { "id": "disputes", "columns": ["id UUID PK", "transfer_id UUID FK transfers.id", "user_id UUID FK users.id", "status dispute_status", "reason TEXT", "created_at TIMESTAMPTZ"], "indexes": ["(status, created_at)", "(user_id, created_at DESC)"], "relations": ["N:1 transfers", "N:1 users"] },
-    { "id": "agents", "columns": ["id UUID PK", "user_id UUID FK users.id UNIQUE", "merchant_id UUID FK merchants.id", "status TEXT"], "indexes": ["UNIQUE(user_id)", "(merchant_id, status)"], "relations": ["N:1 merchants"] },
-    { "id": "merchants", "columns": ["id UUID PK", "name TEXT", "country_code CHAR(2)", "status TEXT"], "indexes": ["(country_code, status)"], "relations": ["1:N agents"] },
-    { "id": "fraud_alerts", "columns": ["id UUID PK", "user_id UUID FK users.id", "transfer_id UUID FK transfers.id NULL", "risk_score NUMERIC(5,2)", "status TEXT", "created_at TIMESTAMPTZ"], "indexes": ["(status, created_at)", "(user_id, created_at DESC)"], "relations": ["N:1 users", "N:0..1 transfers"] },
-    { "id": "admin_users", "columns": ["id UUID PK", "user_id UUID FK users.id UNIQUE", "role_id UUID FK roles.id", "status TEXT"], "indexes": ["UNIQUE(user_id)"], "relations": ["N:1 roles"] },
-    { "id": "roles", "columns": ["id UUID PK", "name TEXT UNIQUE", "permissions JSONB"], "indexes": ["UNIQUE(name)"], "relations": ["1:N admin_users"] },
-    { "id": "audit_logs", "columns": ["id UUID PK", "actor_id UUID", "action TEXT", "entity_type TEXT", "entity_id UUID", "metadata JSONB", "created_at TIMESTAMPTZ"], "indexes": ["(entity_type, entity_id, created_at DESC)", "(actor_id, created_at DESC)"], "relations": [] }
+    {
+      "id": "staff_users",
+      "columns": ["id UUID PK", "full_name TEXT", "phone TEXT NULL", "role_id UUID FK roles.id", "status TEXT", "created_at TIMESTAMPTZ"],
+      "indexes": ["(role_id, status)"],
+      "relations": ["N:1 roles", "1:N point_agents", "1:N operations as recorder or payout agent"]
+    },
+    {
+      "id": "roles",
+      "columns": ["id UUID PK", "name TEXT UNIQUE", "permissions JSONB"],
+      "indexes": ["UNIQUE(name)"],
+      "relations": ["1:N staff_users"]
+    },
+    {
+      "id": "points_of_sale",
+      "columns": ["id UUID PK", "name TEXT", "city TEXT", "country_code CHAR(2)", "active BOOLEAN"],
+      "indexes": ["(country_code, active)"],
+      "relations": ["1:N point_agents", "1:N operations as source or destination"]
+    },
+    {
+      "id": "point_agents",
+      "columns": ["point_id UUID FK points_of_sale.id", "agent_id UUID FK staff_users.id", "assigned_at TIMESTAMPTZ", "ended_at TIMESTAMPTZ NULL"],
+      "indexes": ["(point_id, ended_at)", "(agent_id, ended_at)"],
+      "relations": ["N:1 points_of_sale", "N:1 staff_users"]
+    },
+    {
+      "id": "fee_rules",
+      "columns": ["id UUID PK", "source_country CHAR(2)", "destination_country CHAR(2)", "fee_rate NUMERIC(5,4)", "active BOOLEAN"],
+      "indexes": ["UNIQUE(source_country, destination_country)"],
+      "relations": ["1:N operations"]
+    },
+    {
+      "id": "operations",
+      "columns": ["id UUID PK", "receipt_number TEXT UNIQUE", "sender_name TEXT", "sender_phone TEXT NULL", "recipient_name TEXT", "recipient_phone TEXT NULL", "source_country CHAR(2)", "destination_country CHAR(2)", "source_currency CHAR(3)", "destination_currency CHAR(3)", "amount_sent NUMERIC(18,2)", "fee_rate NUMERIC(5,4)", "fee_amount NUMERIC(18,2)", "amount_to_receive NUMERIC(18,2)", "source_point_id UUID FK points_of_sale.id", "destination_point_id UUID FK points_of_sale.id", "recorded_by UUID FK staff_users.id", "paid_by UUID FK staff_users.id NULL", "status TEXT", "created_at TIMESTAMPTZ", "paid_at TIMESTAMPTZ NULL"],
+      "indexes": ["UNIQUE(receipt_number)", "(status, created_at)", "(source_point_id, created_at DESC)", "(destination_point_id, created_at DESC)"],
+      "relations": ["N:1 source and destination points_of_sale", "N:1 staff_users as recorder", "N:0..1 staff_users as payout agent", "1:0..1 receipts", "1:N operation_events"]
+    },
+    {
+      "id": "receipts",
+      "columns": ["id UUID PK", "operation_id UUID FK operations.id UNIQUE", "receipt_number TEXT UNIQUE", "qr_reference TEXT", "issued_at TIMESTAMPTZ"],
+      "indexes": ["UNIQUE(operation_id)", "UNIQUE(receipt_number)"],
+      "relations": ["1:1 operations"]
+    },
+    {
+      "id": "operation_events",
+      "columns": ["id UUID PK", "operation_id UUID FK operations.id", "actor_id UUID FK staff_users.id", "event_type TEXT", "reason TEXT NULL", "created_at TIMESTAMPTZ"],
+      "indexes": ["(operation_id, created_at)", "(actor_id, created_at DESC)"],
+      "relations": ["N:1 operations", "N:1 staff_users"]
+    }
   ],
-  "constraints": ["Montants NUMERIC positifs et en devise explicite.", "Écritures ledger immuables; toute correction est une écriture compensatoire.", "Les transitions de statut sont validées côté API.", "Toute modification sensible requiert un auteur et un validateur distincts."]
+  "constraints": [
+    "Les expéditeurs et les bénéficiaires restent des personnes physiques, non des comptes bancaires. Le profil de bénéficiaire avec QR est une fonction de démonstration ; le service réel devra confirmer la gestion des comptes clients.",
+    "Le solde visible dans le profil client de démonstration est la somme des transferts en attente de paiement destinés au bénéficiaire. Il ne représente pas de l’argent détenu par l’application et revient à zéro lorsque ces transferts sont payés.",
+    "Chaque opération a un point de départ, un point d’arrivée et un agent qui l’a enregistrée.",
+    "Une opération payée ne peut pas être payée une deuxième fois.",
+    "Une annulation concerne uniquement une opération non payée et conserve son motif, son auteur et sa date.",
+    "Les montants conservent leur devise ; XOF et XAF ne sont pas additionnés sans règle de conversion confirmée.",
+    "La maquette locale n’est pas une base de données de production."
+  ]
 }

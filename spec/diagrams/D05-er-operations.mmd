@@ -1,34 +1,36 @@
 erDiagram
-  users ||--o| kyc_profiles : verifies
-  users ||--o{ devices : trusts
-  users ||--o{ notifications : receives
-  users ||--o{ disputes : opens
-  transfers ||--o{ disputes : concerns
-  merchants ||--o{ agents : operates
-  users ||--o{ fraud_alerts : flags
-  roles ||--o{ admin_users : grants
-  kyc_profiles {
+  staff_users ||--o{ point_agents : assigned
+  points_of_sale ||--o{ point_agents : has
+  roles ||--o{ staff_users : grants
+  operations ||--o{ operation_events : records
+  fee_rules ||--o{ operations : calculates
+  point_agents {
     uuid id PK
-    uuid user_id FK,UK
-    text status
+    uuid point_id FK
+    uuid agent_id FK
+    timestamp assigned_at
   }
-  devices {
+  roles {
     uuid id PK
-    uuid user_id FK
-    text device_fingerprint_hash
+    text name UK
+    json permissions
   }
-  disputes {
+  points_of_sale {
     uuid id PK
-    uuid transfer_id FK
-    text status
+    text name
+    text city
+    char country_code
   }
-  agents {
+  fee_rules {
     uuid id PK
-    uuid merchant_id FK
-    text status
+    char source_country
+    char destination_country
+    numeric fee_rate
   }
-  audit_logs {
+  operation_events {
     uuid id PK
-    uuid actor_id
-    text action
+    uuid operation_id FK
+    uuid actor_id FK
+    text event_type
+    text reason
   }

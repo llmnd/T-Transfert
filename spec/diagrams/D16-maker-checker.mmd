@@ -1,19 +1,10 @@
 sequenceDiagram
-  actor Maker
-  participant Admin as Console admin
-  participant API
-  participant Audit as Journal d'audit
-  actor Checker
-  Maker->>Admin: Modifier un frais ou un taux
-  Admin->>API: Soumettre proposition
-  API->>Audit: Enregistrer auteur et valeur proposée
-  API-->>Admin: Statut en attente
-  Checker->>Admin: Examiner la modification
-  Admin->>API: Approuver ou rejeter
-  API->>API: Vérifier checker différent du maker
-  alt Approbation autorisée
-    API->>Audit: Enregistrer décision et horodatage
-    API-->>Admin: Appliquée à la date d'effet
-  else Même utilisateur ou refus
-    API-->>Admin: Refus avec motif
-  end
+  actor Admin
+  participant App as Application
+  participant Points as Gestion des points de vente
+  participant Agents as Liste des agents affectés
+  Admin->>App: Créer ou modifier un point de vente
+  App->>Points: Enregistrer le nom, la ville et le pays
+  Admin->>App: Affecter un agent au point de vente
+  App->>Agents: Enregistrer l'affectation
+  App-->>Admin: Afficher le point et ses agents

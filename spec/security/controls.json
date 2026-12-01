@@ -1,8 +1,32 @@
 [
-  { "threat": "Vol de compte / rejeu de jetons", "control": "JWT court, refresh token rotatif et révocable, MFA par risque", "requirementIds": ["AUTH-001"], "status": "documented-future" },
-  { "threat": "Double débit ou rejeu d'une demande de transfert", "control": "Clé d'idempotence persistée et transaction ledger atomique", "requirementIds": ["TRF-001", "TRF-002"], "status": "documented-future" },
-  { "threat": "Fraude interne sur frais et taux", "control": "Séparation maker-checker, journal d'audit append-only", "requirementIds": ["ADM-001"], "status": "documented-future" },
-  { "threat": "Exposition de données personnelles", "control": "Minimisation, chiffrement en transit et au repos, masquage UI", "requirementIds": ["AUTH-001", "DOC-004"], "status": "documented-future" },
-  { "threat": "Falsification de webhook opérateur", "control": "Signature HMAC, horodatage, idempotence et rapprochement", "requirementIds": ["TRF-002"], "status": "documented-future" },
-  { "threat": "Abus de privilèges", "control": "RBAC, moindre privilège et approbation indépendante", "requirementIds": ["ADM-001", "DOC-004"], "status": "documented-future" }
+  {
+    "threat": "Une personne non autorisée enregistre ou paie une opération",
+    "control": "Authentifier chaque agent et limiter ses droits à son pays et à ses points de vente.",
+    "requirementIds": ["SEC-001", "OP-003"],
+    "status": "documented-future"
+  },
+  {
+    "threat": "Une même opération est payée ou validée plusieurs fois",
+    "control": "Refuser les transitions déjà effectuées et conserver un historique immuable de chaque action.",
+    "requirementIds": ["OP-003", "SEC-001"],
+    "status": "documented-future"
+  },
+  {
+    "threat": "Une opération en attente est annulée sans explication",
+    "control": "Réserver l’annulation à l’administration et enregistrer obligatoirement son motif, son auteur et sa date.",
+    "requirementIds": ["ADM-003"],
+    "status": "documented-future"
+  },
+  {
+    "threat": "Un reçu ou son QR code est falsifié",
+    "control": "Faire vérifier la référence par un service sécurisé avant de présenter un reçu comme authentique.",
+    "requirementIds": ["OP-004"],
+    "status": "documented-future"
+  },
+  {
+    "threat": "Les coordonnées personnelles sont consultées ou divulguées sans autorisation",
+    "control": "Limiter les données collectées, protéger leur stockage et leur transmission, et journaliser les accès sensibles.",
+    "requirementIds": ["SEC-001", "OP-001"],
+    "status": "documented-future"
+  }
 ]

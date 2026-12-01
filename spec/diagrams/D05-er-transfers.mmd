@@ -1,37 +1,41 @@
 erDiagram
-  users ||--o{ beneficiaries : owns
-  users ||--o{ quotes : requests
-  users ||--o{ transfers : sends
-  corridors ||--o{ fee_rules : prices
-  corridors ||--o{ exchange_rates : rates
-  corridors ||--o{ quotes : applies
-  quotes ||--o| transfers : confirms
-  beneficiaries ||--o{ transfers : receives
-  transfers ||--|{ ledger_entries : posts
-  ledger_accounts ||--o{ ledger_entries : records
-  transfers ||--o| receipts : issues
-  users {
+  points_of_sale ||--o{ operations : source_or_destination
+  staff_users ||--o{ operations : records_or_pays
+  operations ||--o| receipts : issues
+  operations ||--o{ operation_events : tracks
+  points_of_sale {
     uuid id PK
-    citext email UK
+    text name
+    text city
+    char country_code
+    boolean active
+  }
+  staff_users {
+    uuid id PK
+    text full_name
+    uuid role_id FK
+  }
+  operations {
+    uuid id PK
+    text receipt_number UK
+    uuid source_point_id FK
+    uuid destination_point_id FK
+    uuid recorded_by FK
     text status
+    numeric amount_sent
+    numeric fee_amount
+    numeric amount_to_receive
   }
-  beneficiaries {
+  receipts {
     uuid id PK
-    uuid user_id FK
-    text destination_token
+    uuid operation_id FK
+    text receipt_number UK
+    text qr_reference
   }
-  corridors {
+  operation_events {
     uuid id PK
-    char source_currency
-    char destination_currency
-  }
-  quotes {
-    uuid id PK
-    uuid user_id FK
-    uuid corridor_id FK
-  }
-  transfers {
-    uuid id PK
-    uuid quote_id FK
-    text idempotency_key UK
+    uuid operation_id FK
+    uuid actor_id FK
+    text event_type
+    text reason
   }

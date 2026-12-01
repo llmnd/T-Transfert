@@ -63,7 +63,7 @@ const tabs: { id: DocTab; label: string }[] = [
   { id: "export", label: "Export" },
 ];
 
-const actorOptions = ["client", "agent", "admin", "compliance", "support", "all"];
+const actorOptions = ["agent", "admin", "all"];
 const priorities = ["critical", "high", "medium", "low"] as const;
 const statuses = ["proposed", "validated", "in_progress", "done", "blocked"] as const;
 
@@ -240,7 +240,7 @@ export function DocumentationCenter({
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Chercher un diagramme…" />
           </label>
           <button className={styles.showAll} type="button" onClick={() => setShowAllDiagrams((value) => !value)}>
-            {showAllDiagrams ? "Afficher les prioritaires" : "Afficher les 22 diagrammes"}
+            {showAllDiagrams ? "Afficher les prioritaires" : `Afficher les ${diagrams.length} diagrammes`}
           </button>
           {visibleDiagrams.map((diagram) => (
             <button
@@ -424,7 +424,7 @@ export function DocumentationCenter({
           <p className={styles.sideDescription}>La référence commune pour concevoir, construire et faire évoluer le service.</p>
           <div className={styles.sidebarStats}>
             <div><strong>{requirements.length.toString().padStart(2, "0")}</strong><span>Exigences</span></div>
-            <div><strong>22</strong><span>Diagrammes</span></div>
+            <div><strong>{diagrams.length}</strong><span>Diagrammes</span></div>
           </div>
           <div className={styles.sidebarFoot}>VERSION 0.1 · MIS À JOUR LE 30 NOV. 2026</div>
         </aside>

@@ -1,13 +1,19 @@
 flowchart LR
-  Client([Client])
-  Signup[Créer un compte]
-  KYC[Soumettre le KYC]
-  Quote[Obtenir un devis]
-  Send[Confirmer un transfert]
-  Track[Suivre un transfert]
-  Receipt[Consulter un reçu]
-  Dispute[Ouvrir un litige]
-  Client --> Signup
-  Client --> KYC
-  Client --> Quote --> Send --> Track --> Receipt
-  Client --> Dispute
+  Sender([Expéditeur])
+  StartAgent[Agent au départ]
+  Operation[Transfert enregistré et en attente]
+  Recipient([Bénéficiaire · Amira])
+  ClientQR[QR de son compte de démonstration]
+  Balance[Solde égal aux transferts non payés]
+  PayoutAgent[Agent au point d'arrivée]
+  Cash[Remet les espèces et confirme le paiement]
+  Sender -->|Remet l'argent| StartAgent
+  StartAgent -->|Enregistre le transfert| Operation
+  Recipient -->|Montre son QR| PayoutAgent
+  PayoutAgent -->|Retrouve les transferts de ce compte| Operation
+  PayoutAgent -->|Vérifie son identité| Recipient
+  Operation -->|Montant encore à payer| Balance
+  PayoutAgent -->|Paie puis confirme| Cash
+  Cash -->|Le transfert est payé| Operation
+  Operation -->|Le solde d'attente baisse| Balance
+  Recipient -->|Consulte| Balance

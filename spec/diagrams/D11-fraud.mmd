@@ -1,15 +1,10 @@
 flowchart LR
-  Event[Événement de compte ou transfert]
-  Rules[Évaluer règles de risque]
-  Score[Calculer score de risque]
-  Threshold{Seuil dépassé ?}
-  Alert[Créer alerte et restreindre si nécessaire]
-  Review[Revue conformité]
-  Decision{Fraude confirmée ?}
-  Release[Lever la restriction]
-  Escalate[Escalader et documenter]
-  Event --> Rules --> Score --> Threshold
-  Threshold -->|Non| Continue([Continuer avec surveillance])
-  Threshold -->|Oui| Alert --> Review --> Decision
-  Decision -->|Non| Release
-  Decision -->|Oui| Escalate
+  SourceOffice[Point de vente au départ]
+  Deposit[Agent enregistre un dépôt]
+  Register[T Transfert conserve la référence et le statut]
+  CashAtDestination[Espèces disponibles au point d'arrivée]
+  Check[Agent vérifie le bénéficiaire et l'opération]
+  Payout[Agent remet les espèces et enregistre le paiement]
+  SourceOffice --> Deposit --> Register
+  CashAtDestination --> Check
+  Register --> Check --> Payout

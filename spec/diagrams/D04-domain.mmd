@@ -1,65 +1,29 @@
 classDiagram
-  class User {
+  class StaffUser {
     +UUID id
+    +String fullName
+    +String role
+  }
+  class PointOfSale {
+    +UUID id
+    +String country
+    +String city
+    +Boolean active
+  }
+  class Operation {
+    +UUID id
+    +String receiptNumber
+    +String sourceCountry
+    +String destinationCountry
+    +Decimal amountSent
+    +Decimal feeAmount
+    +Decimal amountToReceive
     +String status
-    +verifyIdentity()
-    +requestTransfer()
-  }
-  class Beneficiary {
-    +UUID id
-    +String displayName
-    +validateDestination()
-  }
-  class Corridor {
-    +String sourceCurrency
-    +String destinationCurrency
-    +isActive()
-  }
-  class FeeRule {
-    +Decimal fixedFee
-    +Decimal percentage
-    +calculate(amount)
-  }
-  class ExchangeRate {
-    +Decimal rate
-    +DateTime effectiveAt
-    +isCurrent()
-  }
-  class Quote {
-    +UUID id
-    +Decimal sendAmount
-    +Decimal receiveAmount
-    +isExpired()
-  }
-  class Transfer {
-    +UUID id
-    +TransferStatus status
-    +confirm()
-    +transitionTo(status)
-  }
-  class LedgerAccount {
-    +UUID id
-    +String currency
-    +post(entry)
-  }
-  class LedgerEntry {
-    +UUID id
-    +Decimal amount
-    +Direction direction
-    +reverse()
   }
   class Receipt {
     +String receiptNumber
-    +DateTime issuedAt
-    +render()
+    +String qrReference
   }
-  User "1" --> "0..*" Beneficiary
-  User "1" --> "0..*" Quote
-  User "1" --> "0..*" Transfer
-  Corridor "1" --> "0..*" FeeRule
-  Corridor "1" --> "0..*" ExchangeRate
-  Quote "1" --> "0..1" Transfer
-  Beneficiary "1" --> "0..*" Transfer
-  Transfer "1" --> "1..*" LedgerEntry
-  LedgerAccount "1" --> "0..*" LedgerEntry
-  Transfer "1" --> "0..1" Receipt
+  StaffUser "1" --> "0..*" Operation : records or pays
+  PointOfSale "1" --> "0..*" Operation : source or destination
+  Operation "1" --> "0..1" Receipt : has
