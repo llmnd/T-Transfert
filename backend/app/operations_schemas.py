@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
@@ -179,3 +179,30 @@ class OperationReceiptSummary(OperationSummary):
 
 class OperationsResponse(BaseModel):
     items: list[OperationSummary]
+
+
+class AdminDashboardDay(BaseModel):
+    day: date
+    total: int
+    paid: int
+
+
+class AdminDashboardSummary(BaseModel):
+    clients: int
+    agents: int
+    active_points: int
+    active_assignments: int
+    total_operations: int
+    awaiting_payout: int
+    paid_operations: int
+    cancelled_operations: int
+    last_seven_days: list[AdminDashboardDay]
+
+
+class AgentDashboardSummary(BaseModel):
+    assigned_points: int
+    total_operations: int
+    awaiting_payout: int
+    paid_operations: int
+    cancelled_operations: int
+    last_seven_days: list[AdminDashboardDay]

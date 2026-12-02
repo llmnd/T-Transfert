@@ -1,15 +1,17 @@
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import Date, case, cast, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from ..auth_schemas import UserSummary
 from ..database import DatabaseSession
-from ..models import FeeRule, PointAgent, PointOfSale, Role, User
+from ..models import FeeRule, Operation, PointAgent, PointOfSale, Role, User
 from ..operations_schemas import (
+    AdminDashboardDay,
+    AdminDashboardSummary,
     AgentAssignmentRequest,
     AgentAssignmentSummary,
     FeeRuleRequest,
@@ -29,6 +31,67 @@ def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
         fee_percent=rule.fee_rate * Decimal("100"),
         exchange_rate=rule.exchange_rate,
         active=rule.active,
+    )
+
+
+@router.get(
+    "/dashboard",
+    response_model=AdminDashboardSummary,
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSummary:
+    today = datetime.now(timezone.utc).date()
+    first_day = today - timedelta(days=6)
+    window_start = datetime.combine(first_day, time.min, tzinfo=timezone.utc)
+
+    clients, agents, active_points, active_assignments, total_operations, awaiting, paid, cancelled = (
+        await session.scalar(select(func.count(User.id)).join(User.role).where(Role.name == "client")),
+        await session.scalar(
+            select(func.count(User.id)).join(User.role).where(Role.name == "agent", User.status == "active")
+        ),
+        await session.scalar(
+            select(func.count(PointOfSale.id)).where(PointOfSale.active.is_(True))
+        ),
+        await session.scalar(
+            select(func.count()).select_from(PointAgent).where(PointAgent.ended_at.is_(None))
+        ),
+        await session.scalar(select(func.count(Operation.id))),
+        await session.scalar(
+            select(func.count(Operation.id)).where(Operation.status == "awaiting_payout")
+        ),
+        await session.scalar(select(func.count(Operation.id)).where(Operation.status == "paid")),
+        await session.scalar(select(func.count(Operation.id)).where(Operation.status == "cancelled")),
+    )
+    day_column = cast(Operation.created_at, Date)
+    daily_rows = await session.execute(
+        select(
+            day_column.label("day"),
+            func.count(Operation.id).label("total"),
+            func.count(case((Operation.status == "paid", Operation.id))).label("paid"),
+        )
+        .where(Operation.created_at >= window_start)
+        .group_by(day_column)
+        .order_by(day_column)
+    )
+    daily_by_date = {
+        row.day: AdminDashboardDay(day=row.day, total=row.total, paid=row.paid)
+        for row in daily_rows.all()
+    }
+
+    last_seven_days = [
+        daily_by_date.get(day, AdminDashboardDay(day=day, total=0, paid=0))
+        for day in (first_day + timedelta(days=offset) for offset in range(7))
+    ]
+    return AdminDashboardSummary(
+        clients=clients or 0,
+        agents=agents or 0,
+        active_points=active_points or 0,
+        active_assignments=active_assignments or 0,
+        total_operations=total_operations or 0,
+        awaiting_payout=awaiting or 0,
+        paid_operations=paid or 0,
+        cancelled_operations=cancelled or 0,
+        last_seven_days=last_seven_days,
     )
 
 

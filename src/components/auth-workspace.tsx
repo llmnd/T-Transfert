@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Image from "next/image";
 import {
   ArrowRight,
@@ -14,13 +14,20 @@ import {
   EyeOff,
   Globe2,
   Home,
+  LayoutDashboard,
   LogOut,
+  MapPin,
   Plus,
   Printer,
   QrCode,
+  RefreshCw,
+  ReceiptText,
+  Search,
   Settings,
   ShieldCheck,
   Trash2,
+  TrendingUp,
+  UsersRound,
   UserRound,
   X,
 } from "lucide-react";
@@ -41,7 +48,7 @@ type SessionResponse = {
   user: WorkspaceUser;
   csrf_token: string;
 };
-type WorkspacePage = "overview" | "accounts" | "points" | "agents" | "pricing" | "operations" | "payouts" | "transfers" | "security";
+type WorkspacePage = "dashboard" | "overview" | "accounts" | "clients" | "points" | "agents" | "pricing" | "operations" | "payouts" | "transfers" | "security";
 type ClientPage = "overview" | "transfers" | "pricing" | "security";
 type CountryCode = "SN" | "TD";
 type CurrencyCode = "XOF" | "XAF";
@@ -83,6 +90,25 @@ type PayoutMethod = "cash" | "wave";
 type AgentPoints = {
   assigned_points: PointSummary[];
   available_destinations: PointSummary[];
+};
+type AdminDashboardStats = {
+  clients: number;
+  agents: number;
+  active_points: number;
+  active_assignments: number;
+  total_operations: number;
+  awaiting_payout: number;
+  paid_operations: number;
+  cancelled_operations: number;
+  last_seven_days: { day: string; total: number; paid: number }[];
+};
+type AgentDashboardStats = {
+  assigned_points: number;
+  total_operations: number;
+  awaiting_payout: number;
+  paid_operations: number;
+  cancelled_operations: number;
+  last_seven_days: { day: string; total: number; paid: number }[];
 };
 type TransferOperation = {
   id: string;
@@ -248,8 +274,33 @@ function calculatePreview(
   };
 }
 
+function formatDayLabel(day: string): string {
+  return new Intl.DateTimeFormat("fr-FR", { weekday: "short" })
+    .format(new Date(`${day}T12:00:00`))
+    .replace(".", "");
+}
+
 function countryName(code: CountryCode): string {
   return code === "SN" ? "Sénégal" : "Tchad";
+}
+
+const phoneCountryDetails: Record<CountryCode, { callingCode: string; nationalDigits: number; placeholder: string }> = {
+  SN: { callingCode: "+221", nationalDigits: 9, placeholder: "77 000 00 00" },
+  TD: { callingCode: "+235", nationalDigits: 8, placeholder: "66 00 00 00" },
+};
+
+function loginPhoneNumber(value: string, country: CountryCode): string {
+  const compact = value.trim().replace(/[\s().-]/g, "");
+  if (compact.startsWith("+")) return compact;
+
+  const digits = compact.replace(/\D/g, "");
+  if (digits.startsWith("00")) return `+${digits.slice(2)}`;
+
+  const callingCodeDigits = phoneCountryDetails[country].callingCode.slice(1);
+  if (digits.startsWith(callingCodeDigits) && digits.length > phoneCountryDetails[country].nationalDigits) {
+    return `+${digits}`;
+  }
+  return `${phoneCountryDetails[country].callingCode}${digits}`;
 }
 
 function currencyForCountry(code: CountryCode): CurrencyCode {
@@ -334,6 +385,7 @@ function SignIn({
   onSignedIn: (session: SessionResponse) => void;
 }) {
   const [phone, setPhone] = useState("");
+  const [phoneCountry, setPhoneCountry] = useState<CountryCode>("SN");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
@@ -348,7 +400,7 @@ function SignIn({
       const response = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone, password }),
+        body: JSON.stringify({ phone: loginPhoneNumber(phone, phoneCountry), password }),
       });
       if (!response.ok) {
         if (response.status === 401 || response.status === 422) {
@@ -369,60 +421,168 @@ function SignIn({
 
   return (
     <main className={styles.authPage}>
-      <section className={styles.authCard}>
-        <div className={styles.brandMark}><Building2 size={21} /></div>
-        <p className={styles.eyebrow}>T TRANSFERT · ESPACE SÉCURISÉ</p>
-        <h1>{locale === "fr" ? "Connectez-vous à votre espace." : "Sign in to your account."}</h1>
-        <p className={styles.intro}>Utilisez le numéro de téléphone associé à votre compte.</p>
-        {serviceError ? <p className={styles.alert} role="alert">{serviceError}</p> : null}
-        {error ? <p className={styles.alert} role="alert">{error}</p> : null}
-        <form className={styles.form} onSubmit={submit}>
-          <label>
-            Téléphone au format international
-            <input
-              autoComplete="tel"
-              inputMode="tel"
-              maxLength={32}
-              onChange={(event) => setPhone(event.target.value)}
-              placeholder="+221 77 000 00 00"
-              required
-              value={phone}
-            />
-          </label>
-          <label>
-            Mot de passe
-            <span className={styles.passwordInput}>
-              <input
-                autoComplete="current-password"
-                maxLength={128}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-                type={showPassword ? "text" : "password"}
-                value={password}
-              />
-              <button
-                aria-label={locale === "fr"
-                  ? showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"
-                  : showPassword ? "Hide password" : "Show password"}
-                aria-pressed={showPassword}
-                className={styles.passwordToggle}
-                onClick={() => setShowPassword((visible) => !visible)}
-                type="button"
-              >
-                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
-              </button>
-            </span>
-          </label>
-          <button className={styles.primaryButton} disabled={submitting} type="submit">
-            {submitting ? "Connexion…" : "Se connecter"} <ArrowRight size={17} />
-          </button>
-        </form>
-        <div className={styles.signupNotice}>
-          <ShieldCheck size={17} />
-          <p>L’inscription publique client reste fermée en attendant les SMS. Un administrateur peut créer un compte client de test.</p>
+      <section className={styles.authStory} aria-label={locale === "fr" ? "À propos de T Transfert" : "About T Transfert"}>
+        <div className={styles.authStoryTop}>
+          <div className={styles.authStoryBrand}>
+            <span className={styles.authStoryMark}>T</span>
+            <span><strong>T TRANSFERT</strong><small>{locale === "fr" ? "L’argent, en mouvement." : "Money in motion."}</small></span>
+          </div>
+          <div className={styles.authStoryRegion}>
+            <span className={`${styles.authStoryFlag} ${styles.chadFlag}`} aria-hidden="true" />
+            <span>TD</span>
+            <span className={styles.authStoryRegionDivider}>↔</span>
+            <span className={`${styles.authStoryFlag} ${styles.senegalFlag}`} aria-hidden="true" />
+            <span>SN</span>
+          </div>
         </div>
-        <p className={styles.securityNote}>Un compte client créé manuellement n’a pas de vérification SMS.</p>
+
+        <div className={styles.authStoryCopy}>
+          <p className={styles.authStoryEyebrow}>
+            <span aria-hidden="true" />
+            {locale === "fr" ? "TRANSFERTS ENTRE LE TCHAD ET LE SÉNÉGAL" : "TRANSFERS BETWEEN CHAD AND SENEGAL"}
+          </p>
+          <h2>
+            {locale === "fr"
+              ? "L’argent circule. Les liens restent."
+              : "Money moves. Connections stay close."}
+          </h2>
+          <p className={styles.authStoryIntro}>
+            {locale === "fr"
+              ? "Les transferts sont enregistrés en agence. Suivez leur parcours et retrouvez vos reçus dans un espace unique."
+              : "Transfers are recorded at an agency. Follow their progress and find your receipts in one secure place."}
+          </p>
+
+          <div className={styles.authRouteCard}>
+            <div className={styles.authRouteLocation}>
+              <span className={`${styles.authRouteFlag} ${styles.chadFlag}`} aria-hidden="true" />
+              <span><small>{locale === "fr" ? "DÉPART" : "FROM"}</small><strong>Tchad</strong><em>N’Djamena</em></span>
+            </div>
+            <div className={styles.authRouteLine} aria-hidden="true"><span /><ArrowRight size={17} /></div>
+            <div className={styles.authRouteLocation}>
+              <span className={`${styles.authRouteFlag} ${styles.senegalFlag}`} aria-hidden="true" />
+              <span><small>{locale === "fr" ? "DESTINATION" : "TO"}</small><strong>Sénégal</strong><em>Dakar</em></span>
+            </div>
+          </div>
+
+          <div className={styles.authStoryFeatures}>
+            <div><span><QrCode size={17} /></span><strong>{locale === "fr" ? "Retrait par QR" : "QR withdrawals"}</strong></div>
+            <div><span><Clock3 size={17} /></span><strong>{locale === "fr" ? "Suivi du transfert" : "Transfer tracking"}</strong></div>
+            <div><span><ShieldCheck size={17} /></span><strong>{locale === "fr" ? "Espace sécurisé" : "Secure account"}</strong></div>
+          </div>
+        </div>
+
+        <p className={styles.authStoryFooter}>
+          {locale === "fr" ? "Une expérience conçue pour rapprocher les familles." : "A service designed to bring families closer."}
+        </p>
       </section>
+
+      <div className={styles.authLoginColumn}>
+        <section className={styles.authCard}>
+          <div className={styles.authMobileBrand}>
+            <div className={styles.authStoryBrand}>
+              <span className={styles.authStoryMark}>T</span>
+              <span>
+                <strong>T TRANSFERT</strong>
+                <small>{locale === "fr" ? "L’argent, en mouvement." : "Money in motion."}</small>
+              </span>
+            </div>
+            <div className={styles.authStoryRegion}>
+              <span className={`${styles.authStoryFlag} ${styles.chadFlag}`} aria-hidden="true" />
+              <span>TD</span>
+              <span className={styles.authStoryRegionDivider}>↔</span>
+              <span className={`${styles.authStoryFlag} ${styles.senegalFlag}`} aria-hidden="true" />
+              <span>SN</span>
+            </div>
+          </div>
+          <div className={styles.authCardBadge}><ShieldCheck size={15} />{locale === "fr" ? "CONNEXION SÉCURISÉE" : "SECURE SIGN IN"}</div>
+          <h1>{locale === "fr" ? "Connectez-vous à votre espace." : "Sign in to your account."}</h1>
+          <p className={styles.intro}>
+            {locale === "fr"
+              ? "Utilisez votre numéro pour accéder à votre espace T Transfert."
+              : "Sign in with your phone number to access your T Transfert workspace."}
+          </p>
+          {serviceError ? <p className={styles.alert} role="alert">{serviceError}</p> : null}
+          {error ? <p className={styles.alert} role="alert">{error}</p> : null}
+          <form className={styles.form} onSubmit={submit}>
+            <label>
+              {locale === "fr" ? "Numéro de téléphone" : "Phone number"}
+              <span className={styles.phoneEntry}>
+                <span className={styles.phoneCountryPicker}>
+                  <span
+                    aria-hidden="true"
+                    className={`${styles.phoneFlag} ${phoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                  />
+                  <select
+                    aria-label={locale === "fr" ? "Pays et indicatif téléphonique" : "Country calling code"}
+                    onChange={(event) => setPhoneCountry(event.target.value === "TD" ? "TD" : "SN")}
+                    value={phoneCountry}
+                  >
+                    <option value="TD">+235 Tchad</option>
+                    <option value="SN">+221 Sénégal</option>
+                  </select>
+                </span>
+                <input
+                  autoComplete="tel-national"
+                  inputMode="tel"
+                  maxLength={32}
+                  onChange={(event) => setPhone(event.target.value)}
+                  placeholder={phoneCountryDetails[phoneCountry].placeholder}
+                  required
+                  value={phone}
+                />
+              </span>
+              <small className={styles.phoneHint}>
+                {locale === "fr"
+                  ? "L’indicatif du pays sélectionné sera ajouté automatiquement."
+                  : "The selected country code will be added automatically."}
+              </small>
+            </label>
+            <label>
+              {locale === "fr" ? "Mot de passe" : "Password"}
+              <span className={styles.passwordInput}>
+                <input
+                  autoComplete="current-password"
+                  maxLength={128}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                />
+                <button
+                  aria-label={locale === "fr"
+                    ? showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"
+                    : showPassword ? "Hide password" : "Show password"}
+                  aria-pressed={showPassword}
+                  className={styles.passwordToggle}
+                  onClick={() => setShowPassword((visible) => !visible)}
+                  type="button"
+                >
+                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </span>
+            </label>
+            <button className={styles.primaryButton} disabled={submitting} type="submit">
+              {submitting
+                ? (locale === "fr" ? "Connexion…" : "Signing in…")
+                : (locale === "fr" ? "Se connecter" : "Sign in")}
+              <ArrowRight size={17} />
+            </button>
+          </form>
+          <div className={styles.signupNotice}>
+            <ShieldCheck size={17} />
+            <p>
+              {locale === "fr"
+                ? "L’inscription publique client est momentanément fermée. Contactez un administrateur pour créer votre compte."
+                : "Public client registration is currently closed. Contact an administrator to create your account."}
+            </p>
+          </div>
+          <p className={styles.securityNote}>
+            {locale === "fr"
+              ? "Votre numéro sécurise la connexion et permet de retrouver les transferts associés à votre compte."
+              : "Your phone number secures sign-in and helps find transfers linked to your account."}
+          </p>
+        </section>
+      </div>
     </main>
   );
 }
@@ -438,7 +598,7 @@ function SecureWorkspace({
 }) {
   const isAdmin = user.role === "admin";
   const [page, setPage] = useState<WorkspacePage>(
-    isAdmin ? "accounts" : user.role === "agent" ? "operations" : "overview",
+    isAdmin ? "dashboard" : user.role === "agent" ? "dashboard" : "overview",
   );
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -452,6 +612,8 @@ function SecureWorkspace({
   const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
   const [agentPoints, setAgentPoints] = useState<AgentPoints | null>(null);
   const [operations, setOperations] = useState<TransferOperation[]>([]);
+  const [adminStats, setAdminStats] = useState<AdminDashboardStats | null>(null);
+  const [agentStats, setAgentStats] = useState<AgentDashboardStats | null>(null);
   const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
   const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
@@ -462,24 +624,28 @@ function SecureWorkspace({
   const [selectedDestinationPointId, setSelectedDestinationPointId] = useState("");
   const [amountInput, setAmountInput] = useState("");
   const [senderPaysFee, setSenderPaysFee] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
 
-  const navigation: { id: WorkspacePage; label: string }[] = user.role === "admin"
+  const navigation: { id: WorkspacePage; label: string; icon: typeof Home }[] = user.role === "admin"
     ? [
-        { id: "accounts", label: "Comptes" },
-        { id: "points", label: "Points de vente" },
-        { id: "agents", label: "Agents" },
-        { id: "pricing", label: "Frais et taux" },
+        { id: "dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
+        { id: "clients", label: "Clients", icon: UsersRound },
+        { id: "accounts", label: "Comptes équipe", icon: UserRound },
+        { id: "points", label: "Points de vente", icon: MapPin },
+        { id: "agents", label: "Affectations", icon: UsersRound },
+        { id: "pricing", label: "Frais et taux", icon: BadgePercent },
       ]
     : user.role === "agent"
       ? [
-          { id: "operations", label: "Opérations" },
-          { id: "payouts", label: "Paiements" },
+          { id: "dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
+          { id: "operations", label: "Nouveau dépôt", icon: Plus },
+          { id: "payouts", label: "Retraits", icon: ReceiptText },
         ]
       : [
-          { id: "overview", label: "Mon espace" },
-          { id: "transfers", label: "Mes transferts" },
-          { id: "pricing", label: "Tarifs" },
-          { id: "security", label: "Sécurité" },
+          { id: "overview", label: "Mon espace", icon: Home },
+          { id: "transfers", label: "Mes transferts", icon: ReceiptText },
+          { id: "pricing", label: "Tarifs", icon: BadgePercent },
+          { id: "security", label: "Sécurité", icon: ShieldCheck },
         ];
 
   useEffect(() => {
@@ -488,12 +654,13 @@ function SecureWorkspace({
     async function loadWorkspace() {
       try {
         if (user.role === "admin") {
-          const [loadedPoints, loadedAgents, loadedClients, loadedAssignments, loadedFeeRules] = await Promise.all([
+          const [loadedPoints, loadedAgents, loadedClients, loadedAssignments, loadedFeeRules, loadedStats] = await Promise.all([
             fetchJson<PointSummary[]>("/api/admin/points", "Chargement des points impossible."),
             fetchJson<AgentSummary[]>("/api/admin/agents", "Chargement des agents impossible."),
             fetchJson<ClientSummary[]>("/api/admin/clients", "Chargement des clients impossible."),
             fetchJson<AgentAssignment[]>("/api/admin/point-agents", "Chargement des affectations impossible."),
             fetchJson<FeeRule[]>("/api/admin/fee-rules", "Chargement des tarifs impossible."),
+            fetchJson<AdminDashboardStats>("/api/admin/dashboard", "Chargement des statistiques impossible."),
           ]);
           if (active) {
             setPoints(loadedPoints);
@@ -501,17 +668,20 @@ function SecureWorkspace({
             setClients(loadedClients);
             setAssignments(loadedAssignments);
             setFeeRules(loadedFeeRules);
+            setAdminStats(loadedStats);
           }
         } else if (user.role === "agent") {
-          const [loadedPoints, loadedOperations, loadedFees] = await Promise.all([
+          const [loadedPoints, loadedOperations, loadedFees, loadedStats] = await Promise.all([
             fetchJson<AgentPoints>("/api/agent/points", "Chargement des points de vente impossible."),
             fetchJson<{ items: TransferOperation[] }>("/api/agent/operations", "Chargement des opérations impossible."),
             fetchJson<FeeRule[]>("/api/fees", "Chargement des tarifs impossible."),
+            fetchJson<AgentDashboardStats>("/api/agent/dashboard", "Chargement des statistiques impossible."),
           ]);
           if (active) {
             setAgentPoints(loadedPoints);
             setOperations(loadedOperations.items);
             setFeeRules(loadedFees);
+            setAgentStats(loadedStats);
           }
         } else {
           const [loadedTransfers, loadedFees] = await Promise.all([
@@ -556,7 +726,7 @@ function SecureWorkspace({
     }
   }
 
-  async function createAccount(event: FormEvent<HTMLFormElement>) {
+  async function createAccount(event: FormEvent<HTMLFormElement>, fixedRole?: "admin" | "agent" | "client") {
     event.preventDefault();
     setSubmitting(true);
     setError("");
@@ -567,7 +737,7 @@ function SecureWorkspace({
       full_name: String(formData.get("full_name") ?? ""),
       phone: String(formData.get("phone") ?? ""),
       password: String(formData.get("password") ?? ""),
-      role: String(formData.get("role") ?? ""),
+      role: fixedRole ?? String(formData.get("role") ?? ""),
     };
 
     try {
@@ -830,6 +1000,12 @@ function SecureWorkspace({
   const pageTitle = navigation.find((item) => item.id === page)?.label ?? "Mon espace";
   const activePoints = points.filter((point) => point.active);
   const activeAgents = agents.filter((agent) => agent.role === "agent");
+  const filteredClients = clients.filter((client) => {
+    const query = clientSearch.trim().toLocaleLowerCase("fr");
+    return !query
+      || client.full_name.toLocaleLowerCase("fr").includes(query)
+      || client.phone.includes(query);
+  });
   const assignedPointIds = new Set(agentPoints?.assigned_points.map((point) => point.id) ?? []);
   const otherPendingPayouts = operations.filter((operation) =>
     operation.status === "awaiting_payout"
@@ -913,7 +1089,8 @@ function SecureWorkspace({
               onClick={() => { setPage(item.id); setNotice(""); setError(""); }}
               type="button"
             >
-              {item.label}
+              <item.icon size={16} aria-hidden="true" />
+              <span>{item.label}</span>
             </button>
           ))}
         </nav>
@@ -928,17 +1105,47 @@ function SecureWorkspace({
       <section className={styles.main}>
         <header className={styles.header}>
           <div><p className={styles.eyebrow}>VOTRE ESPACE</p><h1>{pageTitle}</h1></div>
-          <span className={styles.roleBadge}>{user.role}</span>
+          <div className={styles.headerActions}>
+            <span className={styles.roleBadge}>{user.role}</span>
+            <button
+              aria-label="Actualiser les données"
+              className={styles.refreshButton}
+              disabled={loading}
+              onClick={() => {
+                setError("");
+                setLoading(true);
+                setReloadVersion((version) => version + 1);
+              }}
+              type="button"
+            >
+              <RefreshCw size={16} />
+              <span>Actualiser</span>
+            </button>
+          </div>
         </header>
         {error ? <p className={styles.alert} role="alert">{error}</p> : null}
         {notice ? <p className={styles.success} role="status">{notice}</p> : null}
         {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
+        {page === "dashboard" && isAdmin ? (
+          <AdminDashboard
+            loading={loading}
+            onNavigate={setPage}
+            stats={adminStats}
+          />
+        ) : null}
+        {page === "dashboard" && user.role === "agent" ? (
+          <AgentDashboard
+            loading={loading}
+            onNavigate={setPage}
+            stats={agentStats}
+          />
+        ) : null}
         {page === "accounts" && isAdmin ? (
           <div className={styles.contentGrid}>
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
-                <h2>Créer un compte</h2>
-                <p>Vous pouvez créer un compte client pour les tests sans OTP SMS. L’inscription publique reste désactivée; ce compte n’aura pas de numéro vérifié.</p>
+                <h2>Créer un compte d’équipe</h2>
+                <p>Créez un accès pour un agent ou un autre administrateur. Les clients se gèrent dans l’onglet dédié.</p>
               </div>
               <form className={styles.form} onSubmit={(event) => void createAccount(event)}>
                 <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
@@ -947,30 +1154,72 @@ function SecureWorkspace({
                   <select defaultValue="agent" name="role">
                     <option value="agent">Agent</option>
                     <option value="admin">Administrateur</option>
-                    <option value="client">Client</option>
                   </select>
                 </label>
                 <label>Mot de passe temporaire (12 caractères minimum)
                   <input autoComplete="new-password" maxLength={128} minLength={12} name="password" required type="password" />
                 </label>
                 <button className={styles.primaryButton} disabled={submitting} type="submit">
-                  {submitting ? "Création…" : "Créer le compte"} <ArrowRight size={17} />
+                  {submitting ? "Création…" : "Créer le compte équipe"} <ArrowRight size={17} />
+                </button>
+              </form>
+            </section>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}>
+                <h2>À configurer</h2>
+                <p>Suivez ces étapes pour que l’équipe puisse traiter les transferts.</p>
+              </div>
+              <ol className={styles.setupChecklist}>
+                <li className={points.length ? styles.setupComplete : ""}><span>{points.length ? "✓" : "1"}</span><div><strong>Créer les points de vente</strong><small>{points.length} point(s) configuré(s)</small></div></li>
+                <li className={assignments.length ? styles.setupComplete : ""}><span>{assignments.length ? "✓" : "2"}</span><div><strong>Affecter les agents</strong><small>{assignments.length} affectation(s) active(s)</small></div></li>
+                <li className={feeRules.filter((rule) => rule.active && rule.exchange_rate).length >= 2 ? styles.setupComplete : ""}><span>{feeRules.filter((rule) => rule.active && rule.exchange_rate).length >= 2 ? "✓" : "3"}</span><div><strong>Configurer les frais et taux</strong><small>{feeRules.filter((rule) => rule.active && rule.exchange_rate).length}/2 trajets prêts</small></div></li>
+              </ol>
+              <button className={styles.secondaryButton} onClick={() => setPage("points")} type="button">Configurer les points <ArrowRight size={15} /></button>
+            </section>
+          </div>
+        ) : null}
+        {page === "clients" && isAdmin ? (
+          <div className={styles.contentGrid}>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}>
+                <h2>Ajouter un client</h2>
+                <p>Création manuelle sans OTP SMS. Le numéro ne sera pas vérifié tant que la vérification SMS n’est pas intégrée.</p>
+              </div>
+              <form className={styles.form} onSubmit={(event) => void createAccount(event, "client")}>
+                <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
+                <label>Téléphone international<input autoComplete="tel" maxLength={32} name="phone" placeholder="+235 66 00 00 00" required /></label>
+                <label>Mot de passe initial (12 caractères minimum)
+                  <input autoComplete="new-password" maxLength={128} minLength={12} name="password" required type="password" />
+                </label>
+                <button className={styles.primaryButton} disabled={submitting} type="submit">
+                  {submitting ? "Création…" : "Créer le client"} <ArrowRight size={17} />
                 </button>
               </form>
             </section>
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Clients enregistrés</h2>
-                <p>{clients.length} client(s) · noms et numéros de téléphone</p>
+                <p>{filteredClients.length} sur {clients.length} client(s) · coordonnées visibles uniquement par l’administration</p>
               </div>
+              <label className={styles.searchField}>
+                <Search size={16} aria-hidden="true" />
+                <input
+                  autoComplete="off"
+                  onChange={(event) => setClientSearch(event.target.value)}
+                  placeholder="Rechercher par nom ou téléphone"
+                  type="search"
+                  value={clientSearch}
+                />
+              </label>
               <div className={styles.list}>
-                {clients.map((client) => (
+                {filteredClients.map((client) => (
                   <article className={styles.listRow} key={client.id}>
                     <div><strong>{client.full_name}</strong><span>{client.phone}</span></div>
                     <span className={styles.statusBadge}>Client</span>
                   </article>
                 ))}
-                {!clients.length ? <p className={styles.muted}>Aucun compte client n’a été créé.</p> : null}
+                {!clients.length ? <p className={styles.muted}>Aucun client enregistré. Utilisez le formulaire pour en ajouter un.</p> : null}
+                {clients.length > 0 && !filteredClients.length ? <p className={styles.muted}>Aucun client ne correspond à cette recherche.</p> : null}
               </div>
             </section>
           </div>
@@ -1268,6 +1517,207 @@ function SecureWorkspace({
         />
       ) : null}
     </main>
+  );
+}
+
+function AdminDashboard({
+  stats,
+  loading,
+  onNavigate,
+}: {
+  stats: AdminDashboardStats | null;
+  loading: boolean;
+  onNavigate: (page: WorkspacePage) => void;
+}) {
+  if (!stats && loading) return null;
+  if (!stats) {
+    return <p className={styles.muted}>Les statistiques ne sont pas disponibles. Actualisez pour réessayer.</p>;
+  }
+
+  const statusItems = [
+    { label: "En attente de retrait", value: stats.awaiting_payout, tone: "pending" },
+    { label: "Payés", value: stats.paid_operations, tone: "paid" },
+    { label: "Annulés", value: stats.cancelled_operations, tone: "cancelled" },
+  ];
+
+  return (
+    <div className={styles.dashboardStack}>
+      <section className={styles.dashboardWelcome}>
+        <div>
+          <p>TABLEAU DE BORD ADMINISTRATEUR</p>
+          <h2>Vue claire sur votre réseau</h2>
+          <span>Indicateurs calculés à partir des données enregistrées dans T‑Transfert.</span>
+        </div>
+        <div className={styles.dashboardWelcomeMeta}>
+          <span>{stats.active_assignments} affectation(s) active(s)</span>
+          <span>{stats.active_points} point(s) actif(s)</span>
+        </div>
+      </section>
+      <div className={styles.dashboardMetrics}>
+        <DashboardMetric label="Clients" value={stats.clients} icon={<UsersRound size={18} />} onClick={() => onNavigate("clients")} />
+        <DashboardMetric label="Agents actifs" value={stats.agents} icon={<UserRound size={18} />} onClick={() => onNavigate("agents")} />
+        <DashboardMetric label="Points actifs" value={stats.active_points} icon={<MapPin size={18} />} onClick={() => onNavigate("points")} />
+        <DashboardMetric label="Transferts enregistrés" value={stats.total_operations} icon={<ReceiptText size={18} />} onClick={() => onNavigate("pricing")} />
+      </div>
+      <div className={styles.dashboardCharts}>
+        <DailyOperationsChart data={stats.last_seven_days} />
+        <OperationStatusChart total={stats.total_operations} items={statusItems} />
+      </div>
+      <section className={styles.dashboardShortcuts}>
+        <div><strong>Accès rapide</strong><span>Gérez les éléments essentiels de votre réseau.</span></div>
+        <button className={styles.secondaryButton} onClick={() => onNavigate("clients")} type="button"><UsersRound size={16} /> Clients</button>
+        <button className={styles.secondaryButton} onClick={() => onNavigate("agents")} type="button"><MapPin size={16} /> Affectations</button>
+        <button className={styles.secondaryButton} onClick={() => onNavigate("pricing")} type="button"><BadgePercent size={16} /> Tarifs</button>
+      </section>
+    </div>
+  );
+}
+
+function AgentDashboard({
+  stats,
+  loading,
+  onNavigate,
+}: {
+  stats: AgentDashboardStats | null;
+  loading: boolean;
+  onNavigate: (page: WorkspacePage) => void;
+}) {
+  if (!stats && loading) return null;
+  if (!stats) {
+    return <p className={styles.muted}>Les statistiques de votre espace ne sont pas disponibles. Actualisez pour réessayer.</p>;
+  }
+  const statusItems = [
+    { label: "En attente de retrait", value: stats.awaiting_payout, tone: "pending" },
+    { label: "Payés", value: stats.paid_operations, tone: "paid" },
+    { label: "Annulés", value: stats.cancelled_operations, tone: "cancelled" },
+  ];
+
+  return (
+    <div className={styles.dashboardStack}>
+      <section className={`${styles.dashboardWelcome} ${styles.agentWelcome}`}>
+        <div>
+          <p>ESPACE AGENT</p>
+          <h2>Votre activité, en un coup d’œil</h2>
+          <span>Statistiques complètes des opérations liées à vos points de vente actifs.</span>
+        </div>
+        <div className={styles.agentDashboardActions}>
+          <button className={styles.dashboardPrimaryAction} onClick={() => onNavigate("operations")} type="button"><Plus size={17} /> Nouveau dépôt</button>
+          <button className={styles.dashboardLightAction} onClick={() => onNavigate("payouts")} type="button"><QrCode size={17} /> Scanner un retrait</button>
+        </div>
+      </section>
+      <div className={styles.dashboardMetrics}>
+        <DashboardMetric label="Opérations totales" value={stats.total_operations} icon={<ReceiptText size={18} />} />
+        <DashboardMetric label="À traiter" value={stats.awaiting_payout} icon={<Clock3 size={18} />} onClick={() => onNavigate("payouts")} />
+        <DashboardMetric label="Paiements confirmés" value={stats.paid_operations} icon={<TrendingUp size={18} />} />
+        <DashboardMetric label="Points affectés" value={stats.assigned_points} icon={<MapPin size={18} />} />
+      </div>
+      <div className={styles.dashboardCharts}>
+        <DailyOperationsChart data={stats.last_seven_days} />
+        <OperationStatusChart total={stats.total_operations} items={statusItems} />
+      </div>
+      <p className={styles.dashboardNote}>
+        Les paiements Wave s’effectuent dans l’application Wave. Après l’envoi, enregistrez la référence ici pour garder une trace vérifiable.
+      </p>
+    </div>
+  );
+}
+
+function DashboardMetric({
+  label,
+  value,
+  icon,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  icon: ReactNode;
+  onClick?: () => void;
+}) {
+  const content = (
+    <>
+      <span className={styles.dashboardMetricIcon}>{icon}</span>
+      <span className={styles.dashboardMetricLabel}>{label}</span>
+      <strong>{value.toLocaleString("fr-FR")}</strong>
+      {onClick ? <span className={styles.dashboardMetricLink}>Voir le détail <ChevronRight size={14} /></span> : null}
+    </>
+  );
+  return onClick ? (
+    <button className={styles.dashboardMetric} onClick={onClick} type="button">{content}</button>
+  ) : (
+    <article className={styles.dashboardMetric}>{content}</article>
+  );
+}
+
+function DailyOperationsChart({
+  data,
+}: {
+  data: AdminDashboardStats["last_seven_days"];
+}) {
+  const maximum = Math.max(1, ...data.map((point) => point.total));
+  const plotHeight = 136;
+  const baseline = 174;
+  return (
+    <section className={styles.dashboardChartCard}>
+      <div className={styles.dashboardChartHeading}>
+        <div><h3>Activité récente</h3><p>Nombre de transferts sur les 7 derniers jours</p></div>
+        <span className={styles.chartPeriod}>7 jours</span>
+      </div>
+      <div className={styles.chartLegend}>
+        <span><i className={styles.legendPaid} /> Payés</span>
+        <span><i className={styles.legendPending} /> Autres statuts</span>
+      </div>
+      <svg aria-label="Graphique des transferts des sept derniers jours" className={styles.dailyChart} role="img" viewBox="0 0 680 220">
+        <title>Transferts créés et payés par jour</title>
+        {[0, 1, 2, 3].map((line) => {
+          const y = baseline - (plotHeight / 3) * line;
+          return <line key={line} x1="30" x2="660" y1={y} y2={y} className={styles.chartGridLine} />;
+        })}
+        {data.map((point, index) => {
+          const x = 49 + index * 89;
+          const totalHeight = (point.total / maximum) * plotHeight;
+          const paidHeight = (point.paid / maximum) * plotHeight;
+          const otherHeight = totalHeight - paidHeight;
+          return (
+            <g key={point.day}>
+              {otherHeight > 0 ? <rect className={styles.chartOtherBar} height={otherHeight} rx="5" width="38" x={x} y={baseline - totalHeight} /> : null}
+              {paidHeight > 0 ? <rect className={styles.chartPaidBar} height={paidHeight} rx="5" width="38" x={x} y={baseline - paidHeight} /> : null}
+              <text className={styles.chartValue} textAnchor="middle" x={x + 19} y={Math.max(20, baseline - totalHeight - 8)}>{point.total || ""}</text>
+              <text className={styles.chartDay} textAnchor="middle" x={x + 19} y="202">{formatDayLabel(point.day)}</text>
+            </g>
+          );
+        })}
+      </svg>
+    </section>
+  );
+}
+
+function OperationStatusChart({
+  total,
+  items,
+}: {
+  total: number;
+  items: { label: string; value: number; tone: string }[];
+}) {
+  return (
+    <section className={styles.dashboardChartCard}>
+      <div className={styles.dashboardChartHeading}>
+        <div><h3>État des opérations</h3><p>Répartition selon le statut courant</p></div>
+      </div>
+      <div className={styles.statusChartTotal}><strong>{total.toLocaleString("fr-FR")}</strong><span>opérations au total</span></div>
+      <div className={styles.statusChartRows}>
+        {items.map((item) => {
+          const percentage = total ? (item.value / total) * 100 : 0;
+          return (
+            <div className={styles.statusChartRow} key={item.label}>
+              <div><span>{item.label}</span><strong>{item.value.toLocaleString("fr-FR")}</strong></div>
+              <div aria-label={`${Math.round(percentage)} %`} className={styles.statusTrack}>
+                <span className={styles[`statusFill_${item.tone}`]} style={{ width: `${percentage}%` }} />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 

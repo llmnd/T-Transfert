@@ -1,10 +1,10 @@
 import secrets
-from datetime import datetime, timezone
+from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, status
-from sqlalchemy import or_, select
+from sqlalchemy import Date, case, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -18,7 +18,9 @@ from ..models import (
     Receipt,
 )
 from ..operations_schemas import (
+    AgentDashboardSummary,
     AgentPointsResponse,
+    AdminDashboardDay,
     FeeRuleSummary,
     OperationCreateRequest,
     OperationQrScanRequest,
@@ -34,6 +36,76 @@ from ..transfer_pricing import calculate_payout_amounts
 router = APIRouter(prefix="/api")
 COUNTRY_CURRENCIES = {"SN": "XOF", "TD": "XAF"}
 WAVE_PAYOUT_FEE_RATE = Decimal("0.01")
+
+
+@router.get(
+    "/agent/dashboard",
+    response_model=AgentDashboardSummary,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def get_agent_dashboard_summary(
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> AgentDashboardSummary:
+    today = datetime.now(timezone.utc).date()
+    first_day = today - timedelta(days=6)
+    window_start = datetime.combine(first_day, time.min, tzinfo=timezone.utc)
+    assigned_point_ids = select(PointAgent.point_id).where(
+        PointAgent.agent_id == user.id,
+        PointAgent.ended_at.is_(None),
+    )
+    operation_scope = or_(
+        Operation.source_point_id.in_(assigned_point_ids),
+        Operation.destination_point_id.in_(assigned_point_ids),
+    )
+    assigned_points, total, awaiting, paid, cancelled = (
+        await session.scalar(
+            select(func.count(func.distinct(PointAgent.point_id))).where(
+                PointAgent.agent_id == user.id,
+                PointAgent.ended_at.is_(None),
+            )
+        ),
+        await session.scalar(select(func.count(Operation.id)).where(operation_scope)),
+        await session.scalar(
+            select(func.count(Operation.id)).where(
+                operation_scope,
+                Operation.status == "awaiting_payout",
+            )
+        ),
+        await session.scalar(
+            select(func.count(Operation.id)).where(operation_scope, Operation.status == "paid")
+        ),
+        await session.scalar(
+            select(func.count(Operation.id)).where(operation_scope, Operation.status == "cancelled")
+        ),
+    )
+    day_column = cast(Operation.created_at, Date)
+    daily_rows = await session.execute(
+        select(
+            day_column.label("day"),
+            func.count(Operation.id).label("total"),
+            func.count(case((Operation.status == "paid", Operation.id))).label("paid"),
+        )
+        .where(operation_scope, Operation.created_at >= window_start)
+        .group_by(day_column)
+        .order_by(day_column)
+    )
+    daily_by_date = {
+        row.day: AdminDashboardDay(day=row.day, total=row.total, paid=row.paid)
+        for row in daily_rows.all()
+    }
+
+    return AgentDashboardSummary(
+        assigned_points=assigned_points or 0,
+        total_operations=total or 0,
+        awaiting_payout=awaiting or 0,
+        paid_operations=paid or 0,
+        cancelled_operations=cancelled or 0,
+        last_seven_days=[
+            daily_by_date.get(day, AdminDashboardDay(day=day, total=0, paid=0))
+            for day in (first_day + timedelta(days=offset) for offset in range(7))
+        ],
+    )
 
 
 def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
