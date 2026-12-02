@@ -29,6 +29,19 @@ class FakeSession:
         return None
 
 
+class ClientListSession:
+    def __init__(self, current_user, clients) -> None:
+        self.current_user = current_user
+        self.clients = clients
+
+    async def scalar(self, statement):
+        return self.current_user
+
+    async def scalars(self, statement):
+        assert "client" in statement.compile().params.values()
+        return self.clients
+
+
 @pytest.fixture
 def auth_client(
     monkeypatch: pytest.MonkeyPatch,
@@ -138,6 +151,87 @@ def test_admin_can_create_a_client_account(auth_client: TestClient) -> None:
     assert response.status_code == 201
     assert response.json()["role"] == "client"
     assert response.json()["phone"] == "+235660000002"
+
+
+def test_admin_can_list_clients_with_phone_numbers(auth_client: TestClient) -> None:
+    from app.database import get_db
+    from app.main import app
+    from app.models import Role, User
+
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    admin = User(
+        id=uuid4(),
+        full_name="Test Admin",
+        phone="+221770000010",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+    )
+    client = User(
+        id=uuid4(),
+        full_name="Client de test",
+        phone="+235660000010",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="client", permissions=[]),
+        status="active",
+    )
+    session = ClientListSession(admin, [client])
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_db] = override_session
+    try:
+        response = auth_client.get("/api/admin/clients")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert response.status_code == 200
+    assert response.json() == [
+        {
+            "id": str(client.id),
+            "full_name": "Client de test",
+            "phone": "+235660000010",
+            "role": "client",
+        }
+    ]
+
+
+def test_agent_cannot_list_client_phone_numbers(auth_client: TestClient) -> None:
+    from app.database import get_db
+    from app.main import app
+    from app.models import Role, User
+    from app.security import hash_password
+
+    agent_role = Role(id=uuid4(), name="agent", permissions=[])
+    agent = User(
+        id=uuid4(),
+        full_name="Test Agent",
+        phone="+221770000011",
+        password_hash=hash_password("Secure-test-password-123"),
+        role=agent_role,
+        status="active",
+    )
+    session = FakeSession(agent, {"agent": agent_role})
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_db] = override_session
+    try:
+        login = auth_client.post(
+            "/api/auth/login",
+            json={"phone": "+221770000011", "password": "Secure-test-password-123"},
+        )
+        response = auth_client.get("/api/admin/clients")
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert login.status_code == 200
+    assert response.status_code == 403
 
 
 def test_agent_cannot_create_accounts(auth_client: TestClient) -> None:

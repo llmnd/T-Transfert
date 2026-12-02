@@ -84,6 +84,24 @@ async def list_agents(session: DatabaseSession) -> list[UserSummary]:
 
 
 @router.get(
+    "/clients",
+    response_model=list[UserSummary],
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def list_clients(session: DatabaseSession) -> list[UserSummary]:
+    clients = await session.scalars(
+        select(User)
+        .join(User.role)
+        .where(Role.name == "client")
+        .order_by(User.full_name, User.phone)
+    )
+    return [
+        UserSummary(id=client.id, full_name=client.full_name, phone=client.phone, role="client")
+        for client in clients
+    ]
+
+
+@router.get(
     "/point-agents",
     response_model=list[AgentAssignmentSummary],
     dependencies=[Depends(require_roles("admin"))],

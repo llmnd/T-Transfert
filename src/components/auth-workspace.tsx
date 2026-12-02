@@ -56,6 +56,12 @@ type AgentSummary = {
   phone: string;
   role: "agent";
 };
+type ClientSummary = {
+  id: string;
+  full_name: string;
+  phone: string;
+  role: "client";
+};
 type AgentAssignment = {
   point_id: string;
   agent_id: string;
@@ -399,6 +405,7 @@ function SecureWorkspace({
   const [reloadVersion, setReloadVersion] = useState(0);
   const [points, setPoints] = useState<PointSummary[]>([]);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [clients, setClients] = useState<ClientSummary[]>([]);
   const [assignments, setAssignments] = useState<AgentAssignment[]>([]);
   const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
   const [agentPoints, setAgentPoints] = useState<AgentPoints | null>(null);
@@ -437,15 +444,17 @@ function SecureWorkspace({
     async function loadWorkspace() {
       try {
         if (user.role === "admin") {
-          const [loadedPoints, loadedAgents, loadedAssignments, loadedFeeRules] = await Promise.all([
+          const [loadedPoints, loadedAgents, loadedClients, loadedAssignments, loadedFeeRules] = await Promise.all([
             fetchJson<PointSummary[]>("/api/admin/points", "Chargement des points impossible."),
             fetchJson<AgentSummary[]>("/api/admin/agents", "Chargement des agents impossible."),
+            fetchJson<ClientSummary[]>("/api/admin/clients", "Chargement des clients impossible."),
             fetchJson<AgentAssignment[]>("/api/admin/point-agents", "Chargement des affectations impossible."),
             fetchJson<FeeRule[]>("/api/admin/fee-rules", "Chargement des tarifs impossible."),
           ]);
           if (active) {
             setPoints(loadedPoints);
             setAgents(loadedAgents);
+            setClients(loadedClients);
             setAssignments(loadedAssignments);
             setFeeRules(loadedFeeRules);
           }
@@ -530,6 +539,7 @@ function SecureWorkspace({
       if (!response.ok) throw new Error(responseMessage(payload, "Création du compte impossible."));
       setNotice("Le compte a été créé. Communiquez ses identifiants à la personne de manière sécurisée.");
       form.reset();
+      setReloadVersion((version) => version + 1);
     } catch (createError: unknown) {
       setError(createError instanceof Error ? createError.message : "Création du compte impossible.");
     } finally {
@@ -851,29 +861,46 @@ function SecureWorkspace({
         {notice ? <p className={styles.success} role="status">{notice}</p> : null}
         {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
         {page === "accounts" && isAdmin ? (
-          <section className={styles.panel}>
-            <div className={styles.panelHeading}>
-              <h2>Créer un compte</h2>
-              <p>Vous pouvez créer un compte client pour les tests sans OTP SMS. L’inscription publique reste désactivée; ce compte n’aura pas de numéro vérifié.</p>
-            </div>
-            <form className={styles.form} onSubmit={(event) => void createAccount(event)}>
-              <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
-              <label>Téléphone international<input autoComplete="tel" maxLength={32} name="phone" placeholder="+221 77 000 00 00" required /></label>
-              <label>Rôle
-                <select defaultValue="agent" name="role">
-                  <option value="agent">Agent</option>
-                  <option value="admin">Administrateur</option>
-                  <option value="client">Client</option>
-                </select>
-              </label>
-              <label>Mot de passe temporaire (12 caractères minimum)
-                <input autoComplete="new-password" maxLength={128} minLength={12} name="password" required type="password" />
-              </label>
-              <button className={styles.primaryButton} disabled={submitting} type="submit">
-                {submitting ? "Création…" : "Créer le compte"} <ArrowRight size={17} />
-              </button>
-            </form>
-          </section>
+          <div className={styles.contentGrid}>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}>
+                <h2>Créer un compte</h2>
+                <p>Vous pouvez créer un compte client pour les tests sans OTP SMS. L’inscription publique reste désactivée; ce compte n’aura pas de numéro vérifié.</p>
+              </div>
+              <form className={styles.form} onSubmit={(event) => void createAccount(event)}>
+                <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
+                <label>Téléphone international<input autoComplete="tel" maxLength={32} name="phone" placeholder="+221 77 000 00 00" required /></label>
+                <label>Rôle
+                  <select defaultValue="agent" name="role">
+                    <option value="agent">Agent</option>
+                    <option value="admin">Administrateur</option>
+                    <option value="client">Client</option>
+                  </select>
+                </label>
+                <label>Mot de passe temporaire (12 caractères minimum)
+                  <input autoComplete="new-password" maxLength={128} minLength={12} name="password" required type="password" />
+                </label>
+                <button className={styles.primaryButton} disabled={submitting} type="submit">
+                  {submitting ? "Création…" : "Créer le compte"} <ArrowRight size={17} />
+                </button>
+              </form>
+            </section>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}>
+                <h2>Clients enregistrés</h2>
+                <p>{clients.length} client(s) · noms et numéros de téléphone</p>
+              </div>
+              <div className={styles.list}>
+                {clients.map((client) => (
+                  <article className={styles.listRow} key={client.id}>
+                    <div><strong>{client.full_name}</strong><span>{client.phone}</span></div>
+                    <span className={styles.statusBadge}>Client</span>
+                  </article>
+                ))}
+                {!clients.length ? <p className={styles.muted}>Aucun compte client n’a été créé.</p> : null}
+              </div>
+            </section>
+          </div>
         ) : null}
         {page === "points" && isAdmin ? (
           <div className={styles.contentGrid}>
