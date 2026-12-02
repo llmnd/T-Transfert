@@ -2,9 +2,15 @@ flowchart LR
   Admin[Administrateur ouvre l'opération]
   Check{Paiement déjà effectué ?}
   Reason[Saisir le motif obligatoire]
-  Cancel[Passer l'opération en annulée]
-  Audit[Conserver le motif, l'auteur et la date]
+  Pending[Annuler : remboursement en attente]
+  Hold[Montant encaissé maintenu en caisse]
+  Agent[Agent du point de dépôt confirme le remboursement physique]
+  Amount{Montant remis exact ?}
+  Refund[Passer à remboursé et enregistrer agent, montant, date]
+  Audit[Débiter la caisse et conserver la piste d'audit]
   Refuse[Refuser l'annulation]
   Admin --> Check
-  Check -->|Non| Reason --> Cancel --> Audit
+  Check -->|Non| Reason --> Pending --> Hold --> Agent --> Amount
+  Amount -->|Oui| Refund --> Audit
+  Amount -->|Non| Hold
   Check -->|Oui| Refuse

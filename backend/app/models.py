@@ -1,12 +1,13 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
 from sqlalchemy import (
     CHAR,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -175,7 +176,8 @@ class Operation(Base):
     __tablename__ = "operations"
     __table_args__ = (
         CheckConstraint(
-            "status IN ('awaiting_payout', 'paid', 'cancelled')",
+            "status IN ('awaiting_payout', 'paid', 'cancelled', "
+            "'cancelled_pending_refund', 'cancelled_refunded')",
             name="ck_operations_status",
         ),
         CheckConstraint("amount_sent > 0", name="ck_operations_amount_sent_positive"),
@@ -218,11 +220,27 @@ class Operation(Base):
             name="ck_operations_payout_consistency",
         ),
         CheckConstraint(
-            "(status = 'cancelled' AND cancelled_by IS NOT NULL "
+            "(status IN ('cancelled', 'cancelled_pending_refund', 'cancelled_refunded') "
+            "AND cancelled_by IS NOT NULL "
             "AND cancelled_at IS NOT NULL AND cancellation_reason IS NOT NULL) "
-            "OR (status <> 'cancelled' AND cancelled_by IS NULL "
+            "OR (status NOT IN ('cancelled', 'cancelled_pending_refund', 'cancelled_refunded') "
+            "AND cancelled_by IS NULL "
             "AND cancelled_at IS NULL AND cancellation_reason IS NULL)",
             name="ck_operations_cancellation_consistency",
+        ),
+        CheckConstraint(
+            "(status IN ('cancelled_pending_refund', 'cancelled_refunded') "
+            "AND refund_amount IS NOT NULL AND refund_amount > 0) "
+            "OR (status IN ('awaiting_payout', 'paid', 'cancelled') "
+            "AND refund_amount IS NULL)",
+            name="ck_operations_refund_amount_consistency",
+        ),
+        CheckConstraint(
+            "(status = 'cancelled_refunded' AND refunded_by IS NOT NULL "
+            "AND refunded_at IS NOT NULL) "
+            "OR (status <> 'cancelled_refunded' AND refunded_by IS NULL "
+            "AND refunded_at IS NULL)",
+            name="ck_operations_refund_confirmation_consistency",
         ),
         Index("ix_operations_status_created", "status", "created_at"),
         Index("ix_operations_source_created", "source_point_id", text("created_at DESC")),
@@ -283,7 +301,7 @@ class Operation(Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
     )
     status: Mapped[str] = mapped_column(
-        String(20),
+        String(30),
         nullable=False,
         default="awaiting_payout",
         server_default="awaiting_payout",
@@ -300,6 +318,12 @@ class Operation(Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
     )
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    refund_amount: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    refunded_by: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+    )
+    refunded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     source_point: Mapped[PointOfSale] = relationship(
         back_populates="source_operations",
@@ -318,6 +342,7 @@ class Operation(Base):
         foreign_keys=[paid_by],
     )
     cancellation_agent: Mapped[User | None] = relationship(foreign_keys=[cancelled_by])
+    refund_agent: Mapped[User | None] = relationship(foreign_keys=[refunded_by])
     receipt: Mapped[Receipt | None] = relationship(
         back_populates="operation",
         uselist=False,
@@ -374,3 +399,119 @@ class OperationEvent(Base):
 
     operation: Mapped[Operation] = relationship(back_populates="events")
     actor: Mapped[User] = relationship(back_populates="operation_events")
+
+
+class CashClosing(Base):
+    __tablename__ = "cash_closings"
+    __table_args__ = (
+        CheckConstraint("currency IN ('XOF', 'XAF')", name="ck_cash_closings_currency"),
+        CheckConstraint("opening_balance >= 0", name="ck_cash_closings_opening_nonnegative"),
+        CheckConstraint("cash_deposits >= 0", name="ck_cash_closings_deposits_nonnegative"),
+        CheckConstraint("cash_payouts >= 0", name="ck_cash_closings_payouts_nonnegative"),
+        CheckConstraint("counted_balance >= 0", name="ck_cash_closings_counted_nonnegative"),
+        UniqueConstraint(
+            "point_id",
+            "business_date",
+            "currency",
+            name="uq_cash_closings_point_day_currency",
+        ),
+        Index("ix_cash_closings_point_date", "point_id", text("business_date DESC")),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    point_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("points_of_sale.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    business_date: Mapped[date] = mapped_column(Date, nullable=False)
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
+    opening_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    cash_deposits: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    cash_payouts: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    adjustment_total: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    theoretical_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    counted_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    variance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    closed_by: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    closed_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    point: Mapped[PointOfSale] = relationship()
+    agent: Mapped[User] = relationship()
+    adjustments: Mapped[list[CashClosingAdjustment]] = relationship(
+        back_populates="closing",
+        cascade="all, delete-orphan",
+        order_by="CashClosingAdjustment.created_at",
+    )
+
+
+class CashClosingAdjustment(Base):
+    __tablename__ = "cash_closing_adjustments"
+    __table_args__ = (
+        CheckConstraint("direction IN ('in', 'out')", name="ck_cash_adjustments_direction"),
+        CheckConstraint("amount > 0", name="ck_cash_adjustments_amount_positive"),
+        Index("ix_cash_closing_adjustments_closing", "closing_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    closing_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("cash_closings.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    direction: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    closing: Mapped[CashClosing] = relationship(back_populates="adjustments")
+    agent: Mapped[User] = relationship()
+
+
+class AuditEvent(Base):
+    __tablename__ = "audit_events"
+    __table_args__ = (
+        Index("ix_audit_events_created", text("created_at DESC")),
+        Index("ix_audit_events_actor_created", "actor_id", text("created_at DESC")),
+        Index("ix_audit_events_entity", "entity_type", "entity_id"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    actor_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    action: Mapped[str] = mapped_column(String(100), nullable=False)
+    entity_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    entity_id: Mapped[UUID | None] = mapped_column(Uuid)
+    details: Mapped[dict[str, object]] = mapped_column(
+        JSONB,
+        nullable=False,
+        default=dict,
+        server_default=text("'{}'::jsonb"),
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    actor: Mapped[User] = relationship()

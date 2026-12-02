@@ -1,6 +1,6 @@
 erDiagram
   points_of_sale ||--o{ operations : source_or_destination
-  staff_users ||--o{ operations : records_or_pays
+  users ||--o{ operations : records_or_pays
   operations ||--o| receipts : issues
   operations ||--o{ operation_events : tracks
   points_of_sale {
@@ -10,7 +10,7 @@ erDiagram
     char country_code
     boolean active
   }
-  staff_users {
+  users {
     uuid id PK
     text full_name
     uuid role_id FK

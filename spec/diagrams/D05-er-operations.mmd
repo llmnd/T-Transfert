@@ -1,31 +1,61 @@
 erDiagram
-  staff_users ||--o{ point_agents : assigned
+  users ||--o{ point_agents : assigned
   points_of_sale ||--o{ point_agents : has
-  roles ||--o{ staff_users : grants
+  roles ||--o{ users : grants
+  users ||--o{ operations : records
+  users o|--o{ operations : pays
+  users o|--o{ operations : cancels
+  users o|--o{ operations : refunds
+  points_of_sale ||--o{ operations : source
+  points_of_sale ||--o{ operations : destination
+  operations ||--o| receipts : issues
   operations ||--o{ operation_events : records
-  fee_rules ||--o{ operations : calculates
+  users ||--o{ operation_events : acts
+  points_of_sale ||--o{ cash_closings : reconciles
+  users ||--o{ cash_closings : closes
+  cash_closings ||--o{ cash_closing_adjustments : includes
+  users ||--o{ cash_closing_adjustments : records
+  users ||--o{ audit_events : acts
   point_agents {
-    uuid id PK
-    uuid point_id FK
-    uuid agent_id FK
-    timestamp assigned_at
+    uuid point_id PK, FK
+    uuid agent_id PK, FK
+    timestamp assigned_at PK
+    timestamp ended_at
   }
   roles {
     uuid id PK
     text name UK
     json permissions
   }
+  users {
+    uuid id PK
+    text full_name
+    uuid role_id FK
+    text status
+  }
   points_of_sale {
     uuid id PK
     text name
     text city
     char country_code
+    boolean active
   }
-  fee_rules {
+  operations {
     uuid id PK
-    char source_country
-    char destination_country
-    numeric fee_rate
+    uuid source_point_id FK
+    uuid destination_point_id FK
+    uuid recorded_by FK
+    uuid paid_by FK
+    uuid cancelled_by FK
+    uuid refunded_by FK
+    text status
+    numeric refund_amount
+  }
+  receipts {
+    uuid id PK
+    uuid operation_id FK, UK
+    text receipt_number UK
+    text qr_reference UK
   }
   operation_events {
     uuid id PK
@@ -33,4 +63,29 @@ erDiagram
     uuid actor_id FK
     text event_type
     text reason
+  }
+  cash_closings {
+    uuid id PK
+    uuid point_id FK
+    uuid closed_by FK
+    date business_date
+    char currency
+    numeric theoretical_balance
+    numeric counted_balance
+    numeric variance
+  }
+  cash_closing_adjustments {
+    uuid id PK
+    uuid closing_id FK
+    uuid recorded_by FK
+    text direction
+    numeric amount
+    text reason
+  }
+  audit_events {
+    uuid id PK
+    uuid actor_id FK
+    uuid entity_id
+    text action
+    json details
   }

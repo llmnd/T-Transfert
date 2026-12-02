@@ -16,15 +16,29 @@ classDiagram
     +String reason
     +DateTime createdAt
   }
-  class Sender {
+  class CashClosingAdjustment {
     +UUID id
-    +String name
-    +String phone
+    +String direction
+    +Decimal amount
+    +String reason
+    +DateTime createdAt
   }
-  class Recipient {
+  class CashClosing {
     +UUID id
-    +String name
-    +String phone
+    +Date businessDate
+    +String currency
+    +Decimal openingBalance
+    +Decimal cashDeposits
+    +Decimal cashPayouts
+    +Decimal adjustmentTotal
+    +Decimal variance
+  }
+  class AuditEvent {
+    +UUID id
+    +String action
+    +String entityType
+    +JSON details
+    +DateTime createdAt
   }
   class StaffUser {
     +UUID id
@@ -46,7 +60,9 @@ classDiagram
   }
   StaffUser "1" --> "0..*" AgentAssignment
   PointOfSale "1" --> "0..*" AgentAssignment
-  Operation "1" --> "1" Sender
-  Operation "1" --> "1" Recipient
   Operation "1" --> "0..*" OperationEvent
+  CashClosing "1" --> "0..*" CashClosingAdjustment
+  PointOfSale "1" --> "0..*" CashClosing
+  StaffUser "1" --> "0..*" CashClosing : closes
   StaffUser "0..*" --> "1" Role
+  StaffUser "1" --> "0..*" AuditEvent : acts

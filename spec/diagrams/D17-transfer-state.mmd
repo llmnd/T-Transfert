@@ -1,6 +1,8 @@
 stateDiagram-v2
   [*] --> PendingPayout: dépôt enregistré
   PendingPayout --> Paid: agent d'arrivée confirme la remise
-  PendingPayout --> Cancelled: administrateur annule avec motif
+  PendingPayout --> CancelledPendingRefund: admin annule avec motif
+  CancelledPendingRefund --> CancelledRefunded: agent confirme le remboursement physique
   Paid --> [*]
-  Cancelled --> [*]
+  CancelledPendingRefund --> [*]
+  CancelledRefunded --> [*]

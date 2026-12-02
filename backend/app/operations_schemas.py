@@ -70,12 +70,19 @@ class FeeRuleRequest(BaseModel):
             raise ValueError("Les pays de départ et d’arrivée doivent être différents.")
         return self
 
+    @field_validator("exchange_rate")
+    @classmethod
+    def enforce_parity(cls, value: Decimal) -> Decimal:
+        if value != Decimal("1"):
+            raise ValueError("Le taux XOF/XAF est fixé à 1:1.")
+        return value
+
 
 class FeeRuleSummary(BaseModel):
     source_country: CountryCode
     destination_country: CountryCode
     fee_percent: Decimal
-    exchange_rate: Decimal | None
+    exchange_rate: Decimal
     active: bool
 
 
@@ -146,6 +153,140 @@ class OperationQrScanRequest(BaseModel):
         return normalized
 
 
+class OperationCancellationRequest(BaseModel):
+    reason: Annotated[str, Field(min_length=3, max_length=1000)]
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_cancellation_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("Le motif d’annulation doit contenir au moins trois caractères.")
+        return normalized
+
+
+class RefundConfirmation(BaseModel):
+    amount: Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=2)]
+    refund_confirmed: bool
+
+
+class CashClosingActorSummary(BaseModel):
+    id: UUID
+    full_name: str
+    phone: str
+
+
+class CashClosingAdjustmentRequest(BaseModel):
+    direction: Literal["in", "out"]
+    amount: Annotated[Decimal, Field(gt=0, max_digits=18, decimal_places=2)]
+    reason: Annotated[str, Field(min_length=3, max_length=500)]
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_adjustment_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("Le motif de l’ajustement doit contenir au moins trois caractères.")
+        return normalized
+
+
+class CashClosingCreateRequest(BaseModel):
+    point_id: UUID
+    business_date: date
+    opening_balance: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+    counted_balance: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+    adjustments: list[CashClosingAdjustmentRequest] = Field(default_factory=list, max_length=50)
+
+
+class CashClosingAdjustmentSummary(BaseModel):
+    id: UUID
+    direction: Literal["in", "out"]
+    amount: Decimal
+    reason: str
+    created_at: datetime
+
+
+class CashClosingSummary(BaseModel):
+    id: UUID
+    point: PointSummary
+    business_date: date
+    currency: Literal["XOF", "XAF"]
+    opening_balance: Decimal
+    cash_deposits: Decimal
+    cash_payouts: Decimal
+    adjustment_total: Decimal
+    theoretical_balance: Decimal
+    counted_balance: Decimal
+    variance: Decimal
+    closed_by: CashClosingActorSummary
+    closed_at: datetime
+    adjustments: list[CashClosingAdjustmentSummary]
+
+
+class CashClosingPreview(BaseModel):
+    point: PointSummary
+    business_date: date
+    currency: Literal["XOF", "XAF"]
+    previous_closing_balance: Decimal | None
+    cash_deposits: Decimal
+    cash_payouts: Decimal
+
+
+class CashClosingsResponse(BaseModel):
+    items: list[CashClosingSummary]
+
+
+class FinancialReportOperationRow(BaseModel):
+    point_id: UUID
+    point_name: str
+    city: str
+    currency: Literal["XOF", "XAF"]
+    agent_id: UUID
+    agent_name: str
+    operations: int
+    paid: int
+    pending: int
+    cancelled: int
+    refunded: int
+    cash_collected: Decimal
+    fees: Decimal
+
+
+class FinancialReportPayoutRow(BaseModel):
+    point_id: UUID
+    point_name: str
+    city: str
+    currency: Literal["XOF", "XAF"]
+    payout_method: Literal["cash", "wave"]
+    operations: int
+    paid_amount: Decimal
+
+
+class AdminFinancialReportResponse(BaseModel):
+    start_date: date
+    end_date: date
+    operations: list[FinancialReportOperationRow]
+    payouts: list[FinancialReportPayoutRow]
+    cash_closings: list[CashClosingSummary]
+
+
+class AuditEventSummary(BaseModel):
+    id: UUID
+    action: str
+    entity_type: str
+    entity_id: UUID | None
+    details: dict[str, object]
+    created_at: datetime
+    actor: CashClosingActorSummary
+
+
+class AuditEventsResponse(BaseModel):
+    items: list[AuditEventSummary]
+    total: int
+    limit: int
+    offset: int
+
+
 class OperationSummary(BaseModel):
     id: UUID
     receipt_number: str
@@ -166,10 +307,19 @@ class OperationSummary(BaseModel):
     payout_fee_amount: Decimal
     source_point: PointSummary
     destination_point: PointSummary
-    status: Literal["awaiting_payout", "paid", "cancelled"]
+    status: Literal[
+        "awaiting_payout",
+        "paid",
+        "cancelled",
+        "cancelled_pending_refund",
+        "cancelled_refunded",
+    ]
     created_at: datetime
     paid_at: datetime | None
     qr_reference: str | None
+    refund_amount: Decimal | None
+    refunded_by: CashClosingActorSummary | None
+    refunded_at: datetime | None
 
 
 class AdminOperationActorSummary(BaseModel):

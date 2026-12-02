@@ -1,9 +1,14 @@
 flowchart LR
   Admin[Administrateur choisit une période]
-  Operations[Consulter les opérations payées, en attente et annulées]
-  Currency[Afficher les totaux XOF et XAF séparément]
-  Fees[Calculer les frais des opérations non annulées]
+  Operations[Consulter dépôts, paiements, annulations, remboursements et attentes]
+  Groups[Regrouper par point, agent et devise]
+  Currency[Afficher XOF et XAF séparément]
+  Fees[Calculer les frais réalisés sur les transferts payés]
+  Closings[Consulter comptages et écarts de clôture]
+  Export[Exporter CSV]
   Salaries[Afficher les commissions par opération : aucune]
-  Admin --> Operations --> Currency
+  Admin --> Operations --> Groups --> Currency
   Operations --> Fees
+  Admin --> Closings
+  Admin --> Export
   Admin --> Salaries

@@ -2,7 +2,7 @@
 
 Ces dessins expliquent le fonctionnement simple des transferts en espèces entre le Sénégal et le Tchad. Ils montrent qui intervient, ce qui se passe au guichet et quelles informations doivent être conservées.
 
-> **Important :** la connexion par téléphone et mot de passe et les espaces admin/agent/client sont en place. Un administrateur peut créer un compte client de test sans OTP SMS; l’inscription publique reste fermée. Les opérations, reçus et QR métier ne sont pas encore disponibles.
+> **Important :** la connexion, les espaces admin/agent/client, les opérations et les reçus sont disponibles. L’inscription publique reste fermée jusqu’à l’intégration OTP SMS. Le QR du reçu permet à l’agent d’arrivée de retrouver un transfert.
 
 ## Lire les liens entre les données
 
@@ -29,13 +29,13 @@ L’expéditeur remet l’argent à l’agent du pays de départ. L’agent enre
 
 [Voir le diagramme source](./D02-architecture.mmd)
 
-Les sessions sont gérées par le backend FastAPI. Le schéma PostgreSQL et sa migration initiale sont prêts, mais les opérations métier ne sont pas encore connectées à la base. La migration reste à exécuter sur le VPS.
+Les sessions et opérations sont gérées par FastAPI et PostgreSQL. La migration 0004 ajoute notamment les états de remboursement, les clôtures de caisse et les événements d’audit. Le VPS était à jour selon l’utilisateur avant les changements locaux; la migration 0004 n’a pas été déployée dans cette tâche.
 
 ### D03-client — Que font l’expéditeur et le bénéficiaire ?
 
 [Voir le diagramme source](./D03-client.mmd)
 
-Le parcours visé est que l’expéditeur remette les espèces à l’agent, puis que l’agent d’arrivée vérifie le bénéficiaire et confirme la remise. Ces opérations ne sont pas encore disponibles dans l’application.
+L’expéditeur remet les espèces à l’agent de départ. Le bénéficiaire suit l’opération et son reçu; à l’arrivée, l’agent vérifie visuellement son identité puis confirme la remise.
 
 ### D03-agent — Quel est le rôle de l’agent ?
 
@@ -47,7 +47,7 @@ L’agent de départ saisit les informations, calcule les frais et enregistre le
 
 [Voir le diagramme source](./D03-admin.mmd)
 
-L’administrateur gère les points de vente et les agents, suit l’activité et les frais, et peut annuler une opération qui n’a pas encore été payée en indiquant un motif.
+L’administrateur gère les points de vente, tarifs, rapports et événements d’audit. Il peut annuler avant paiement avec motif; le remboursement reste en attente jusqu’à confirmation physique par l’agent.
 
 ### D03-compliance — Qui sont les personnes externes ?
 
@@ -59,7 +59,7 @@ L’expéditeur interagit avec l’agent au guichet. Un administrateur peut cré
 
 [Voir le diagramme source](./D03-support.mmd)
 
-Le bénéficiaire peut montrer son QR pour aider l’agent à retrouver ses transferts non payés. Le solde visible correspond uniquement au montant encore à remettre. Il baisse après chaque paiement et atteint zéro lorsque tous les transferts sont payés. Ce n’est ni un compte bancaire ni un portefeuille électronique.
+Le client consulte les transferts associés à son numéro de téléphone, comme expéditeur ou bénéficiaire, et peut télécharger leur reçu. Le QR est propre au reçu d’un transfert et sert à l’agent pour retrouver celui-ci; il n’existe pas de QR de compte ni de portefeuille ou solde électronique.
 
 ## Les données et leurs liens
 
@@ -79,7 +79,7 @@ Le schéma ajoute les affectations d’agents aux points de vente, les règles d
 
 [Voir le diagramme source](./D05-er-transfers.mmd)
 
-Le registre futur aura une fiche opération et un reçu associé. **Une opération peut avoir zéro ou un reçu dans le registre ; un reçu ne peut concerner qu’une seule opération.** Une opération est rattachée à un point de départ, un point d’arrivée et un agent qui l’a enregistrée.
+Le registre PostgreSQL contient une fiche opération et zéro ou un reçu associé. **Une opération peut avoir zéro ou un reçu ; un reçu ne concerne qu’une seule opération.** Une opération est rattachée à un point de départ, un point d’arrivée et un agent qui l’a enregistrée.
 
 ### D05b — Comment ranger les agents et les points de vente ?
 
@@ -93,7 +93,7 @@ Un point de vente peut avoir plusieurs agents et un agent peut travailler dans d
 
 [Voir le diagramme source](./D06-onboarding.mmd)
 
-L’administration autorise un compte agent. Lorsqu’il se connecte, le système vérifie que son compte est actif et lui montre seulement les opérations permises par son rôle et son point de vente. Cette connexion sécurisée reste à construire.
+L’administration autorise un compte agent et l’affecte à un point. À la connexion, le backend vérifie le compte, le rôle et les affectations avant d’autoriser les opérations correspondantes.
 
 ### D07 — Comment enregistrer un dépôt ?
 
@@ -111,13 +111,13 @@ L’agent du pays d’arrivée retrouve l’opération. Il vérifie l’identit�
 
 [Voir le diagramme source](./D09-dispute.mmd)
 
-L’administrateur vérifie le statut. Si l’opération n’est pas encore payée, il saisit un motif et l’annule. Si elle est déjà payée, cette annulation est refusée.
+Seul l’administrateur peut annuler avant paiement et doit indiquer un motif. Les espèces encaissées restent en caisse; aucun remboursement automatique n’est effectué. Un agent du point de dépôt confirme ensuite la remise physique du montant exact.
 
 ### D10 — Quelles traces garder pour une annulation ?
 
 [Voir le diagramme source](./D10-refund.mmd)
 
-Le dossier conserve le motif de l’annulation, la personne qui l’a faite et la date. Cela permet de comprendre plus tard pourquoi l’opération a été arrêtée.
+Le dossier conserve le motif, l’administrateur, la date d’annulation, puis l’agent, le montant et la date du remboursement. L’état passe de « remboursement en attente » à « remboursé » seulement après confirmation de l’agent.
 
 ### D11 — D’où viennent les espèces remises ?
 
@@ -129,13 +129,13 @@ L’application enregistre et suit les opérations, mais ne transporte pas l’a
 
 [Voir le diagramme source](./D12-reconciliation.mmd)
 
-L’administrateur choisit une période et consulte les opérations, les frais et leur statut. Les sommes en XOF et en XAF restent séparées : le tableau de bord ne suppose pas de conversion entre les deux.
+L’administrateur choisit une période, un point ou un agent et consulte dépôts, frais réalisés, paiements, annulations, remboursements et opérations en attente. Les devises restent séparées; un export CSV est disponible.
 
 ### D13 — Comment les droits d’accès sont-ils vérifiés ?
 
 [Voir le diagramme source](./D13-auth-sequence.mmd)
 
-À la connexion, le futur service vérifiera le compte, le rôle et le point de vente. Il autorisera les actions prévues pour cette personne ou refusera l’accès si le compte est inactif.
+À chaque requête, le backend vérifie la session, le rôle et, pour les opérations d’agent, l’affectation au point concerné. Les accès non autorisés sont refusés.
 
 ### D14 — Comment les deux agences se coordonnent-elles ?
 
@@ -147,7 +147,7 @@ L’agent de départ crée une opération et remet un reçu à l’expéditeur. 
 
 [Voir le diagramme source](./D15-webhook.mmd)
 
-Dans la maquette, le QR code contient seulement la référence de l’opération. Pour prouver qu’un reçu est authentique, il faudra un service sécurisé qui vérifie cette référence. Le QR de démonstration ne suffit pas.
+Le QR du reçu contient une référence non prévisible. L’agent authentifié du point de destination peut la scanner pour retrouver l’opération et son état; le backend vérifie son affectation avant d’afficher les informations.
 
 ### D16 — Comment affecter un agent à une agence ?
 
@@ -173,7 +173,7 @@ Oui. L’administrateur peut désactiver un point de vente, puis le réactiver. 
 
 [Voir le diagramme source](./D19-dispute-state.mmd)
 
-Une opération en attente passe à l’état « annulée » après une décision de l’administrateur. Son motif et sa trace doivent rester consultables ; elle ne revient pas automatiquement à l’état en attente.
+Une opération en attente passe à « annulation — remboursement en attente » après décision de l’administrateur. Après remboursement physique confirmé, elle passe à « annulation — remboursé ». Elle ne revient pas à l’état en attente.
 
 ### D20 — Le compte d’un agent peut-il être désactivé ?
 
@@ -185,14 +185,14 @@ L’administrateur peut créer manuellement des comptes admin, agent et client; 
 
 [Voir le diagramme source](./D21-data-security.mmd)
 
-Les connexions utilisent des mots de passe hachés, des cookies de session HttpOnly et une protection CSRF; les routes d’administration vérifient le rôle. Les permissions des opérations métier, la limitation des tentatives de connexion et leur journalisation restent à compléter.
+Les connexions utilisent des mots de passe hachés, des cookies HttpOnly et une protection CSRF; les routes vérifient le rôle et les points affectés. Annulations, remboursements, vérifications visuelles, clôtures et changements de tarifs sont journalisés. La limitation de tentatives de connexion et le durcissement de production restent à finaliser.
 
 ### D22 — Quelles actions sont réservées à chaque rôle ?
 
 [Voir le diagramme source](./D22-risk-auth.mmd)
 
-Les espaces sont séparés selon les rôles client, agent et admin. Un administrateur peut provisionner un client manuellement pour les tests, sans vérification SMS. L’inscription publique reste désactivée et les opérations métier ne sont pas encore reliées à ces espaces.
+Les espaces sont séparés selon les rôles client, agent et admin. Les opérations et reçus sont reliés aux espaces; l’inscription publique reste désactivée jusqu’à l’intégration SMS OTP. Un compte client créé manuellement n’a pas de vérification SMS.
 
 ## À retenir
 
-Le processus visé est un échange d’espèces organisé entre deux agences. La connexion et les rôles sont en place, mais l’enregistrement des dépôts, les paiements, les frais et les rapports restent à connecter aux routes métier. Le schéma est préparé; la migration doit être appliquée sur le VPS après sauvegarde.
+Le MVP permet les dépôts, paiements, reçus, annulations avec remboursement confirmé par l’agent, clôtures quotidiennes et rapports CSV. La parité est fixe à 1:1, sans limite métier additionnelle de montant; la vérification d’identité est visuelle et aucune donnée de pièce n’est conservée. Le VPS était à jour selon l’utilisateur avant les changements locaux; migration 0004 et changements locaux restent à déployer séparément après validation.

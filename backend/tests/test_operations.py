@@ -282,9 +282,9 @@ def test_reverse_route_net_amount_reflects_fee_payer_and_wave_choice(
 
 @pytest.mark.parametrize(
     ("sender_pays_fee", "expected_receive"),
-    [(False, "1470.00"), (True, "1500.00")],
+    [(False, "980.00"), (True, "1000.00")],
 )
-def test_agent_records_cash_deposit_using_configured_fee_and_rate(
+def test_agent_records_cash_deposit_using_fixed_exchange_parity(
     api_for_user: tuple[TestClient, object],
     sender_pays_fee: bool,
     expected_receive: str,
@@ -354,11 +354,12 @@ def test_agent_records_cash_deposit_using_configured_fee_and_rate(
     assert response.json()["sender_pays_fee"] is sender_pays_fee
     assert response.json()["source_currency"] == "XOF"
     assert response.json()["destination_currency"] == "XAF"
+    assert response.json()["exchange_rate"] == "1"
     assert response.json()["qr_reference"]
     assert session.committed
 
 
-def test_agent_cannot_record_transfer_without_configured_exchange_rate(
+def test_agent_cannot_record_transfer_without_configured_fee_rule(
     api_for_user: tuple[TestClient, object],
 ) -> None:
     from app.models import PointAgent, PointOfSale, Role, User
@@ -410,7 +411,7 @@ def test_agent_cannot_record_transfer_without_configured_exchange_rate(
     )
 
     assert response.status_code == 409
-    assert "taux de change" in response.json()["detail"]
+    assert "frais" in response.json()["detail"]
     assert session.added == []
     assert not session.committed
 
@@ -854,7 +855,7 @@ def test_sender_can_generate_transfer_receipt(
 def test_destination_agent_can_confirm_payout_after_verification(
     api_for_user: tuple[TestClient, object],
 ) -> None:
-    from app.models import OperationEvent, PointAgent, Role, User
+    from app.models import AuditEvent, OperationEvent, PointAgent, Role, User
 
     client, state = api_for_user
     operation = build_test_operation()
@@ -887,14 +888,106 @@ def test_destination_agent_can_confirm_payout_after_verification(
     assert response.json()["status"] == "paid"
     assert operation.paid_by == agent.id
     assert session.committed
-    assert len(session.added) == 1
-    event = session.added[0]
+    assert len(session.added) == 2
+    event = next(item for item in session.added if isinstance(item, OperationEvent))
     assert isinstance(event, OperationEvent)
     assert event.operation_id == operation.id
     assert event.actor_id == agent.id
     assert event.event_type == "payout_confirmed"
+    audit_event = next(item for item in session.added if isinstance(item, AuditEvent))
+    assert audit_event.action == "identity_visually_verified"
+    assert audit_event.details["identity_visually_verified"] is True
     assert operation.payout_method == "cash"
     assert operation.payout_fee_amount == Decimal("0.00")
+
+
+def test_source_agent_confirms_physical_refund_and_debits_cash(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import AuditEvent, OperationEvent, PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    operation.status = "cancelled_pending_refund"
+    operation.cancelled_by = uuid4()
+    operation.cancelled_at = datetime.now(timezone.utc)
+    operation.cancellation_reason = "Demande du client"
+    operation.refund_amount = Decimal("1000.00")
+    agent = User(
+        id=uuid4(),
+        full_name="Source Agent",
+        phone="+221770000002",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.source_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([operation, assignment])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/refund",
+        json={"amount": "1000.00", "refund_confirmed": True},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled_refunded"
+    assert response.json()["refunded_by"]["id"] == str(agent.id)
+    assert response.json()["refund_amount"] == "1000.00"
+    assert operation.refunded_by == agent.id
+    assert operation.refunded_at is not None
+    assert session.committed
+    event = next(item for item in session.added if isinstance(item, OperationEvent))
+    audit = next(item for item in session.added if isinstance(item, AuditEvent))
+    assert event.event_type == "refund_confirmed"
+    assert audit.details["amount"] == "1000.00"
+
+
+def test_agent_cannot_confirm_a_refund_without_physical_confirmation_or_exact_amount(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    operation.status = "cancelled_pending_refund"
+    operation.refund_amount = Decimal("1000.00")
+    agent = User(
+        id=uuid4(),
+        full_name="Source Agent",
+        phone="+221770000002",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.source_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([operation, assignment])
+    state["user"] = agent
+    state["session"] = session
+
+    unconfirmed = client.post(
+        f"/api/agent/operations/{operation.id}/refund",
+        json={"amount": "1000.00", "refund_confirmed": False},
+    )
+    wrong_amount = client.post(
+        f"/api/agent/operations/{operation.id}/refund",
+        json={"amount": "999.00", "refund_confirmed": True},
+    )
+
+    assert unconfirmed.status_code == 422
+    assert wrong_amount.status_code == 409
+    assert operation.status == "cancelled_pending_refund"
+    assert not session.committed
+    assert session.added == []
 
 
 def test_destination_agent_records_manual_wave_payout_and_net_amount(

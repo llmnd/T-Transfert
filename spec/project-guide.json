@@ -1,7 +1,7 @@
 {
   "fr": {
     "title": "Comprendre T Transfert",
-    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. La connexion, les espaces par rôle et un MVP de transferts sont reliés à l’API; les taux de change et contrôles métier restent à valider avant tout usage réel.",
+    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. La connexion, les espaces par rôle, les opérations, reçus, annulations avec remboursements contrôlés, clôtures de caisse et rapports financiers sont reliés à l’API FastAPI et PostgreSQL.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -26,16 +26,16 @@
         "title": "Un transfert, étape par étape",
         "paragraphs": [
           "1. L’expéditeur remet les espèces à l’agent du pays de départ. L’agent saisit les noms et coordonnées disponibles de l’expéditeur et du bénéficiaire, le montant et le point de retrait.",
-          "2. L’application déduit les frais du montant remis : 2 % du Sénégal vers le Tchad, ou 7 % du Tchad vers le Sénégal. Le taux de change doit aussi être configuré par l’administrateur; aucun taux fictif n’est utilisé.",
+          "2. L’application déduit les frais du montant remis : 2 % du Sénégal vers le Tchad, ou 7 % du Tchad vers le Sénégal. La parité est fixée à 1 XOF = 1 XAF; les frais restent configurables et aucune limite métier additionnelle de montant n’est appliquée.",
           "3. L’opération reçoit une référence unique et un reçu. Au guichet du pays d’arrivée, l’agent vérifie le bénéficiaire, lui remet le montant prévu et marque l’opération comme payée.",
-          "4. Si l’opération doit être annulée avant le paiement, l’administration enregistre le motif. Une opération déjà payée ne peut pas être annulée par ce parcours."
+          "4. Seul un administrateur peut annuler avant paiement, avec motif obligatoire. L’argent encaissé reste dans la caisse du point de départ; le transfert est en remboursement en attente jusqu’à ce qu’un agent confirme la remise physique du montant exact. Le remboursement et l’annulation sont tracés."
         ]
       },
       {
         "id": "coulisses",
         "title": "Ce que l’application enregistre",
         "paragraphs": [
-          "Le backend FastAPI enregistre les dépôts, les paiements, les frais, les taux appliqués, les reçus et les événements dans PostgreSQL après application de la migration correspondante.",
+          "Le backend FastAPI enregistre les dépôts, paiements, remboursements, frais, taux historiques, reçus, clôtures, ajustements motivés et événements d’audit dans PostgreSQL après application de la migration correspondante.",
           "Les espaces affichent les devises séparément. Le client voit ses transferts entrants et les montants en attente de retrait, jamais un solde de portefeuille.",
           "L’application n’est connectée ni à une banque, ni à Wave, ni à un autre opérateur. Elle consigne les opérations et ne déplace pas elle-même les fonds."
         ]
@@ -44,10 +44,10 @@
         "id": "realisation",
         "title": "Comment le service réel sera préparé",
         "paragraphs": [
-          "Les taux de frais (2 % et 7 %) et leur déduction sur le montant remis sont confirmés. L’entreprise doit encore fournir les taux de change réels, les limites d’opération et les informations d’identité exigées.",
-          "Ensuite, nous relierons les comptes des agents à leurs points de vente et mettrons en place un registre centralisé des opérations. Les permissions devront empêcher un agent non autorisé d’enregistrer ou de payer une opération.",
-          "Aucun QR client ou QR de reçu n’est actuellement proposé. Leur usage et la vérification sécurisée des reçus devront être définis avant leur implémentation.",
-          "Avant toute utilisation réelle, l’entreprise devra tester les dépôts dans les deux sens, les paiements, les annulations, les reçus, les rapports financiers et la traçabilité des actions."
+          "Les frais de 2 % et 7 %, la parité fixe 1:1, l’absence de limites métier additionnelles et la vérification visuelle sans conservation des données de pièce sont les règles retenues.",
+          "L’annulation admin avant paiement crée un remboursement en attente; seul un agent affecté confirme la remise physique. Les remboursements confirmés sont débités de la caisse et inclus dans sa clôture.",
+          "Les agents peuvent finaliser une clôture quotidienne par point et devise. L’administration consulte les rapports par période, point, agent et devise, les écarts de caisse et peut exporter les résultats en CSV.",
+          "Avant toute utilisation réelle, l’entreprise devra valider les parcours opérationnels, les procédures de caisse, la sécurité, les sauvegardes et la conformité applicable. Le VPS était à jour selon l’utilisateur avant les nouveaux changements locaux; ceux-ci restent à déployer."
         ]
       },
       {
@@ -55,14 +55,14 @@
         "title": "Ce qui existe et ce qui reste à confirmer",
         "paragraphs": [
           "La connexion par téléphone et mot de passe, les sessions, les espaces par rôle et les routes MVP de transfert sont en place. L’inscription client attend l’OTP SMS; les anciennes données de démonstration ont été retirées.",
-          "La migration 0002 n’est pas appliquée sur le VPS. Avant tout transfert réel, il faut valider les taux de change, les contrôles d’identité, les plafonds, les annulations, la sécurité, les sauvegardes et la conformité applicable."
+          "Le VPS était déjà déployé et à jour selon l’utilisateur avant les changements locaux de cette session. La migration 0004 et les nouveaux changements ne sont pas déployés ici. L’inscription publique attend toujours un fournisseur OTP SMS; les tests opérationnels, sauvegardes, sécurité et conformité restent à valider."
         ]
       }
     ]
   },
   "en": {
     "title": "Understanding T Transfert",
-    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. Phone login, role-based workspaces, and an MVP transfer flow are connected to the API; exchange rates and business controls still need validation before real use.",
+    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. Phone login, role-based workspaces, operations, receipts, controlled cancellations/refunds, cash closings, and financial reports are connected to the FastAPI and PostgreSQL backend.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -87,16 +87,16 @@
         "title": "A transfer, step by step",
         "paragraphs": [
           "1. The sender gives cash to the agent in the sending country. The agent enters the available sender and recipient names and contact details, the amount, and the payout location.",
-          "2. The application deducts the fee from the cash handed over: 2% from Senegal to Chad, or 7% from Chad to Senegal. An administrator must configure the exchange rate; no fictional rate is used.",
+          "2. The application deducts the fee from the cash handed over: 2% from Senegal to Chad, or 7% from Chad to Senegal. The exchange parity is fixed at 1 XOF = 1 XAF; fees remain configurable and no additional business amount limits apply.",
           "3. The operation receives a unique reference and receipt. At the destination counter, the agent checks the recipient, hands over the expected amount, and marks the operation as paid.",
-          "4. If the operation must be cancelled before payout, the administrator records a reason. This flow cannot cancel an operation that has already been paid."
+          "4. Only an administrator can cancel before payout, and a reason is required. Collected cash stays at the sending point; the transfer remains pending refund until an assigned agent confirms physically returning the exact amount. The cancellation and refund are audited."
         ]
       },
       {
         "id": "coulisses",
         "title": "What the application records",
         "paragraphs": [
-          "The FastAPI backend stores deposits, payouts, fees, applied exchange rates, receipts, and events in PostgreSQL after the corresponding migration is applied.",
+          "The FastAPI backend stores deposits, payouts, refunds, fees, historical rates, receipts, cash closings, motivated adjustments, and audit events in PostgreSQL after the corresponding migration is applied.",
           "The workspaces show currencies separately. Clients see incoming transfers and amounts waiting for payout, never a wallet balance.",
           "The application is not connected to a bank, Wave, or another operator. It records operations and does not move funds itself."
         ]
@@ -105,10 +105,10 @@
         "id": "realisation",
         "title": "How the real service will be prepared",
         "paragraphs": [
-          "The 2% and 7% fees and their deduction from the amount handed over are confirmed. The business must still provide actual exchange rates, transaction limits, and required identity checks.",
-          "Next, agent accounts will be linked to their points of sale and operations will be stored in a central register. Permissions must prevent unauthorized agents from recording or paying an operation.",
-          "No client or receipt QR is currently provided. Their use and secure receipt verification must be defined before implementation.",
-          "Before real use, the business must test deposits in both directions, payouts, cancellations, receipts, financial reports, and action traceability."
+          "The 2% and 7% fees, fixed 1:1 parity, no additional business amount limits, and visual identity check without retaining document data are the selected rules.",
+          "An admin cancellation before payout creates a pending refund; only an assigned agent confirms the physical return. Confirmed refunds are deducted from the cash drawer and included in closing.",
+          "Agents can finalize daily cash closings per point and currency. Admins can review period, point, agent, and currency reports, cash variances, and export CSV.",
+          "Before real use, the business must validate operational procedures, cash handling, security, backups, and applicable compliance. The user said the VPS was up to date before these new local changes; they still need deployment."
         ]
       },
       {
@@ -116,7 +116,7 @@
         "title": "What exists and what still needs confirmation",
         "paragraphs": [
           "Phone/password login, sessions, role workspaces, and MVP transfer routes are in place. Public client registration awaits SMS OTP, and manually created client accounts have no SMS verification. Old demo data has been removed.",
-          "Migration 0002 has not been applied to the VPS. Before any real transfer, exchange rates, identity checks, limits, cancellations, security, backups, and applicable compliance must be validated."
+          "The user said the VPS was already deployed and up to date before this session’s local changes. Migration 0004 and these new changes have not been deployed here. Public registration still awaits SMS OTP; operational testing, backups, security, and compliance remain to be validated."
         ]
       }
     ]

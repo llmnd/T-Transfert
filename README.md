@@ -1,6 +1,6 @@
 # T Transfert
 
-Application T Transfert avec accès authentifié et espaces séparés par rôle. Un MVP de transfert en espèces relie les espaces admin, agent et client à l’API FastAPI.
+Application T Transfert avec accès authentifié et espaces séparés par rôle. Le MVP relie les espaces admin, agent et client à une API FastAPI et PostgreSQL; il inclut les dépôts, retraits, remboursements contrôlés, clôtures de caisse et rapports financiers.
 
 ## Démarrer l’interface
 
@@ -31,13 +31,13 @@ Le backend est dans `backend/`. Il remplace les anciennes routes API Next.js, se
 4. Toujours depuis `backend/`, lancer `uvicorn app.main:app --reload`. La documentation interactive est disponible sur `http://localhost:8000/docs`.
 5. Dans un autre terminal, démarrer l’interface avec `npm run dev`. Par défaut, elle appelle `http://localhost:8000`. Pour une autre adresse, définir `NEXT_PUBLIC_API_URL` avant de lancer/build l’interface.
 
-Le backend fournit la connexion par téléphone/mot de passe, les sessions HttpOnly et la création admin des comptes de chaque rôle. Le tableau de bord admin expose des statistiques agrégées protégées par rôle; le menu Clients est distinct de la création des comptes d’équipe. L’admin gère les points de vente, les affectations et les tarifs; l’agent dispose d’une vue d’ensemble, enregistre un dépôt idempotent et confirme le retrait en espèces ou un envoi Wave manuel avec sa référence. Les clients retrouvent l’historique des transferts envoyés et reçus liés à leur numéro. Clients, agents et administrateurs peuvent générer et imprimer le reçu de dépôt ou de paiement depuis leurs pages d’historique; l’accès aux reçus est limité au client concerné, à l’agent autorisé ou à l’administration. L’expéditeur peut régler les frais au dépôt ou les laisser déduire à destination. Pour le trajet Tchad → Sénégal, le retrait Wave ajoute 1 % déduit du montant remis; aucun transfert Wave n’est déclenché par l’application. Aucun solde de portefeuille ni donnée de démonstration n’est utilisé.
+Le backend fournit la connexion par téléphone/mot de passe, les sessions HttpOnly et la création admin des comptes de chaque rôle. L’admin gère les points de vente, les affectations et les frais; la parité est fixée à 1 XOF = 1 XAF, sans modifier les taux historiques des opérations existantes. Aucune limite métier additionnelle de montant n’est appliquée. L’agent enregistre un dépôt idempotent, vérifie visuellement la pièce du bénéficiaire avant paiement sans conserver son numéro ni sa photo, et peut confirmer un remboursement physique au point de dépôt. L’annulation est réservée à l’admin avant paiement et exige un motif; elle laisse les espèces en caisse et passe en « remboursement en attente » jusqu’à confirmation de l’agent. La clôture quotidienne calcule les dépôts encaissés, paiements en espèces, remboursements et ajustements motivés; l’agent enregistre le comptage et finalise. Les rapports admin sont filtrables par période et exportables en CSV, avec les montants regroupés par point, agent et devise. Les clients retrouvent l’historique des transferts envoyés et reçus liés à leur numéro. Clients, agents et administrateurs peuvent générer et imprimer les reçus autorisés. Pour le trajet Tchad → Sénégal, le retrait Wave ajoute 1 % déduit du montant remis; aucun transfert Wave n’est déclenché par l’application. Aucun solde de portefeuille ni donnée de démonstration n’est utilisé.
 
 ### Schéma et migrations
 
-Les modèles SQLAlchemy et les migrations Alembic sont dans `backend/app/models.py` et `backend/alembic/versions/`. La migration `0001_initial_schema` crée le schéma initial; `0002_cash_transfer_pricing` ajoute le taux de change et la clé d’idempotence; `0003_manual_wave_payouts` enregistre le choix du payeur des frais et les détails du retrait espèces/Wave. Les rôles `agent`, `admin` et `client` sont initialisés par la migration; aucun compte utilisateur, point de vente ou tarif n’est créé automatiquement. Les tables ne sont pas créées au démarrage de l’API.
+Les modèles SQLAlchemy et les migrations Alembic sont dans `backend/app/models.py` et `backend/alembic/versions/`. La migration `0001_initial_schema` crée le schéma initial; `0002_cash_transfer_pricing` ajoute le taux historique et la clé d’idempotence; `0003_manual_wave_payouts` ajoute le choix du payeur des frais et les détails du retrait espèces/Wave; `0004_cash_controls_and_audit` ajoute les états de remboursement, les clôtures, ajustements et événements d’audit. Les rôles `agent`, `admin` et `client` sont initialisés par la migration; aucun compte utilisateur, point de vente ou tarif n’est créé automatiquement. Les tables ne sont pas créées au démarrage de l’API.
 
-Le VPS utilise actuellement la révision `0001_initial_schema`. Les migrations `0002_cash_transfer_pricing` et `0003_manual_wave_payouts` n’ont pas été exécutées et ne doivent être appliquées qu’après validation de la cible, sauvegarde PostgreSQL et instruction explicite. Pour préparer localement une migration, vérifier son SQL hors ligne; ne jamais pointer ces commandes vers la base de production par défaut :
+L’utilisateur a indiqué que le VPS était déjà déployé et à jour avant les changements locaux de cette session. La migration `0004_cash_controls_and_audit` et les modifications locales décrites ci-dessus ne sont pas déployées par l’assistant; aucune commande n’a été exécutée sur le VPS ou sa base. Pour vérifier localement une migration, générer son SQL hors ligne sans connexion PostgreSQL :
 
 ```bash
 source .venv/bin/activate
@@ -45,7 +45,7 @@ python -m alembic history
 python -m alembic upgrade head --sql
 ```
 
-Cette vérification génère le SQL sans se connecter à PostgreSQL. Pour appliquer une migration et démarrer un service, préparer séparément l’environnement cible, vérifier la sauvegarde et obtenir l’autorisation explicite; ne pas lancer de migration sur une base partagée sans confirmation de la cible.
+Cette vérification génère le SQL sans se connecter à PostgreSQL. N’appliquer une migration ni déployer ces changements que sur instruction explicite, après confirmation de la cible et sauvegarde vérifiée.
 
 Le script `app.bootstrap_admin` demande le téléphone et le mot de passe de l’administrateur sans les inscrire dans le dépôt. L’inscription publique des clients reste désactivée jusqu’à l’intégration d’un fournisseur OTP SMS; un administrateur peut provisionner manuellement un compte client, notamment pour les tests. Un compte créé ainsi n’a pas de vérification SMS.
 
@@ -57,10 +57,10 @@ En production, définir `AUTH_COOKIE_SECURE=true`, garder `JWT_SECRET_KEY` priv�
 - `spec/data/model.json`, `spec/data/roles.json`, `spec/api/openapi.yaml` et `spec/security/controls.json` documentent le schéma métier et les routes cibles. La documentation OpenAPI générée par FastAPI sur `/docs` décrit les routes effectivement exposées par le backend.
 - `spec/diagrams/*.mmd` contient les sources Mermaid des vues D01 à D22. D03, D04 et D05 ont des vues séparées pour rester lisibles.
 - `spec/diagrams/manifest.json` porte titres, descriptions, publics, exigences liées et dates de mise à jour.
-- `spec/glossary.json` et `spec/open-questions.json` recensent le vocabulaire et les décisions encore ouvertes.
+- `spec/glossary.json` et `spec/open-questions.json` recensent le vocabulaire et les décisions métier confirmées.
 
 Les spécifications, diagrammes et exigences restent documentés dans `spec/`; les anciennes données de démonstration ne sont plus affichées dans les espaces authentifiés. L’interface s’adapte aux écrans mobiles.
 
 ## Suite du travail
 
-Le MVP permet des essais locaux avec des comptes et points de vente configurés manuellement. Le taux de change doit être fourni par l’administrateur; les limites d’opération, les contrôles d’identité, les annulations, les rapports et la conformité restent à définir et valider avant tout transfert réel. Les migrations 0002 et 0003 ainsi que le code Wave ne sont pas déployés sur le VPS.
+Les décisions métier sur la parité, les limites, la vérification visuelle, les annulations/remboursements, les clôtures et les rapports sont enregistrées dans `spec/open-questions.json`. Restent à préparer avant usage réel : validation opérationnelle des flux de remboursement et de clôture, OTP SMS, sécurité/monitoring, sauvegardes et conformité réglementaire applicable. La migration 0004 doit être appliquée séparément sur l’environnement cible avant d’utiliser ses nouvelles routes.

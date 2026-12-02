@@ -672,3 +672,47 @@ button.dashboardMetric:hover { transform: translateY(-2px); border-color: #cbd4e
   .primaryButton { min-height: 43px; }
   .signupNotice { margin-top: 13px; }
 }
+
+.cashField { display: grid; max-width: 510px; gap: 7px; margin-top: 20px; color: #56616d; font-size: 11px; font-weight: 600; }
+.cashField select, .cashAdjustmentRow input, .cashAdjustmentRow select, .reportFilters input { min-height: 41px; padding: 0 11px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #28323c; font: inherit; font-size: 11px; }
+.cashSummaryGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 18px; }
+.cashSummaryGrid > div { display: grid; gap: 6px; padding: 11px; border: 1px solid #edf0f4; border-radius: 8px; }
+.cashSummaryGrid span, .cashTheoreticalBalance span { color: #828c9b; font-size: 10px; }
+.cashSummaryGrid strong, .cashTheoreticalBalance strong { color: #354052; font-size: 12px; }
+.cashAdjustments { display: grid; gap: 10px; padding: 13px; border: 1px solid #edf0f4; border-radius: 9px; }
+.cashAdjustmentHeading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cashAdjustmentHeading > div { display: grid; gap: 4px; }
+.cashAdjustmentHeading strong { color: #46515f; font-size: 11px; }
+.cashAdjustmentHeading small { color: #8992a1; font-size: 9px; }
+.cashAdjustmentRow { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(100px, .8fr) minmax(160px, 1.5fr) auto; gap: 7px; }
+.cashTheoreticalBalance { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px; border-radius: 8px; background: #f5f7fc; }
+.reportStack { display: grid; gap: 14px; }
+.reportFilters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 17px; }
+.reportFilters label { display: grid; min-width: 150px; flex: 1; gap: 6px; color: #56616d; font-size: 10px; font-weight: 600; }
+.reportFilters .secondaryButton, .reportFilters .primaryButton { display: inline-flex; min-height: 41px; align-items: center; justify-content: center; gap: 7px; }
+.reportTableWrap { overflow-x: auto; margin-top: 14px; }
+.reportTable { width: 100%; min-width: 700px; border-collapse: collapse; color: #46515f; font-size: 10px; text-align: left; }
+.reportTable th, .reportTable td { padding: 10px 9px; border-bottom: 1px solid #edf0f4; vertical-align: top; }
+.reportTable th { color: #77818e; font-size: 9px; font-weight: 650; white-space: nowrap; }
+.reportTable td { line-height: 1.5; }
+.reportStack .listRow { align-items: flex-start; }
+.reportStack .listRow small { max-width: 380px; color: #8992a1; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.reportStack .listRow time { flex: 0 0 auto; color: #8992a1; font-size: 9px; }
+.adminCancellationForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px; margin-top: 14px; padding-top: 13px; border-top: 1px solid #edf0f4; }
+.adminCancellationForm label { display: grid; gap: 6px; color: #6f7a88; font-size: 10px; font-weight: 600; }
+.adminCancellationForm input { min-height: 39px; padding: 0 10px; border: 1px solid #dfe3e9; border-radius: 7px; font: inherit; font-size: 11px; }
+.dangerButton { min-height: 39px; padding: 0 12px; border: 1px solid #f0d7d2; border-radius: 8px; background: #fff5f2; color: #963f35; font: inherit; font-size: 10px; font-weight: 650; cursor: pointer; }
+.dangerButton:hover { border-color: #e6b6ad; background: #ffede8; }
+.dangerButton:disabled { opacity: .55; cursor: wait; }
+
+@media (max-width: 700px) {
+  .cashSummaryGrid { grid-template-columns: 1fr 1fr; }
+  .cashAdjustmentRow { grid-template-columns: 1fr 1fr auto; }
+  .cashAdjustmentRow input[aria-label="Motif de l’ajustement"] { grid-column: 1 / -1; grid-row: 2; }
+  .cashAdjustmentRow button { grid-column: 3; grid-row: 1; }
+  .reportFilters { align-items: stretch; flex-direction: column; }
+  .reportFilters label { width: 100%; }
+  .reportFilters .secondaryButton, .reportFilters .primaryButton { width: 100%; }
+  .adminCancellationForm { grid-template-columns: 1fr; }
+  .adminCancellationForm .dangerButton { width: 100%; }
+}

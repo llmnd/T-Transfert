@@ -1,17 +1,30 @@
-from datetime import datetime, time, timedelta, timezone
+import csv
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from io import StringIO
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import Date, case, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from ..auth_schemas import UserSummary
 from ..database import DatabaseSession
-from ..models import FeeRule, Operation, OperationEvent, PointAgent, PointOfSale, Role, User
+from ..models import (
+    AuditEvent,
+    CashClosing,
+    FeeRule,
+    Operation,
+    OperationEvent,
+    PointAgent,
+    PointOfSale,
+    Role,
+    User,
+)
 from ..operations_schemas import (
+    AdminFinancialReportResponse,
     AdminDashboardDay,
     AdminDashboardSummary,
     AdminOperationActorSummary,
@@ -20,15 +33,31 @@ from ..operations_schemas import (
     AdminOperationsResponse,
     AgentAssignmentRequest,
     AgentAssignmentSummary,
+    AuditEventSummary,
+    AuditEventsResponse,
+    CashClosingAdjustmentSummary,
+    CashClosingsResponse,
+    CashClosingSummary,
+    CashClosingActorSummary,
     OperationReceiptSummary,
+    OperationCancellationRequest,
     FeeRuleRequest,
     FeeRuleSummary,
+    FinancialReportOperationRow,
+    FinancialReportPayoutRow,
     PointCreateRequest,
     PointSummary,
 )
-from ..security import require_csrf, require_roles
+from ..security import CurrentUser, require_csrf, require_roles
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
+COUNTRY_CURRENCIES = {"SN": "XOF", "TD": "XAF"}
+CANCELLED_STATUSES = ("cancelled", "cancelled_pending_refund", "cancelled_refunded")
+PARITY_EXCHANGE_RATE = Decimal("1")
+POINT_TIMEZONES = {
+    "SN": timezone.utc,
+    "TD": timezone(timedelta(hours=1)),
+}
 
 
 def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
@@ -36,7 +65,7 @@ def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
         source_country=rule.source_country,
         destination_country=rule.destination_country,
         fee_percent=rule.fee_rate * Decimal("100"),
-        exchange_rate=rule.exchange_rate,
+        exchange_rate=PARITY_EXCHANGE_RATE,
         active=rule.active,
     )
 
@@ -83,6 +112,17 @@ def serialize_admin_operation(operation: Operation) -> AdminOperationSummary:
         cancelled_by=serialize_admin_actor(operation.cancellation_agent),
         cancelled_at=operation.cancelled_at,
         cancellation_reason=operation.cancellation_reason,
+        refund_amount=operation.refund_amount,
+        refunded_by=(
+            AdminOperationActorSummary(
+                id=operation.refund_agent.id,
+                full_name=operation.refund_agent.full_name,
+                phone=operation.refund_agent.phone,
+            )
+            if operation.refunded_by and operation.refund_agent
+            else None
+        ),
+        refunded_at=operation.refunded_at,
         events=[
             AdminOperationEventSummary(
                 event_type=event.event_type,
@@ -97,6 +137,84 @@ def serialize_admin_operation(operation: Operation) -> AdminOperationSummary:
             for event in sorted(operation.events, key=lambda item: item.created_at)
         ],
     )
+
+
+@router.post(
+    "/operations/{operation_id}/cancel",
+    response_model=AdminOperationSummary,
+    dependencies=[Depends(require_roles("admin")), Depends(require_csrf)],
+)
+async def cancel_admin_operation(
+    operation_id: UUID,
+    payload: OperationCancellationRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> AdminOperationSummary:
+    operation = await session.scalar(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.recorder),
+            selectinload(Operation.payout_agent),
+            selectinload(Operation.cancellation_agent),
+            selectinload(Operation.refund_agent),
+            selectinload(Operation.events).selectinload(OperationEvent.actor),
+        )
+        .where(Operation.id == operation_id)
+        .with_for_update()
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Transfert introuvable.",
+        )
+    if operation.status != "awaiting_payout":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seul un transfert en attente de paiement peut être annulé.",
+        )
+
+    now = datetime.now(timezone.utc)
+    refund_amount = operation.amount_sent
+    if operation.sender_pays_fee:
+        refund_amount += operation.fee_amount
+    operation.status = "cancelled_pending_refund"
+    operation.cancelled_by = user.id
+    operation.cancellation_agent = user
+    operation.cancelled_at = now
+    operation.cancellation_reason = payload.reason
+    operation.refund_amount = refund_amount
+    operation.events.append(
+        OperationEvent(
+            operation_id=operation.id,
+            actor_id=user.id,
+            actor=user,
+            event_type="operation_cancelled",
+            reason=(
+                f"{payload.reason} Remboursement en attente: "
+                f"{refund_amount} {operation.source_currency}."
+            ),
+            created_at=now,
+        )
+    )
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="operation_cancelled",
+            entity_type="operation",
+            entity_id=operation.id,
+            details={
+                "reason": payload.reason,
+                "refund_amount": str(refund_amount),
+                "currency": operation.source_currency,
+                "refund_status": "pending",
+            },
+            created_at=now,
+        )
+    )
+    await session.commit()
+    return serialize_admin_operation(operation)
 
 
 @router.get(
@@ -125,7 +243,9 @@ async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSumma
             select(func.count(Operation.id)).where(Operation.status == "awaiting_payout")
         ),
         await session.scalar(select(func.count(Operation.id)).where(Operation.status == "paid")),
-        await session.scalar(select(func.count(Operation.id)).where(Operation.status == "cancelled")),
+        await session.scalar(
+            select(func.count(Operation.id)).where(Operation.status.in_(CANCELLED_STATUSES))
+        ),
     )
     day_column = cast(Operation.created_at, Date)
     daily_rows = await session.execute(
@@ -176,7 +296,9 @@ async def list_admin_operations(
     offset: int = Query(default=0, ge=0),
 ) -> AdminOperationsResponse:
     filters = []
-    if status_filter is not None:
+    if status_filter == "cancelled":
+        filters.append(Operation.status.in_(CANCELLED_STATUSES))
+    elif status_filter is not None:
         filters.append(Operation.status == status_filter)
 
     normalized_search = search.strip() if search else ""
@@ -217,6 +339,7 @@ async def list_admin_operations(
             selectinload(Operation.recorder),
             selectinload(Operation.payout_agent),
             selectinload(Operation.cancellation_agent),
+            selectinload(Operation.refund_agent),
             selectinload(Operation.events).selectinload(OperationEvent.actor),
         )
         .where(*filters)
@@ -247,6 +370,7 @@ async def get_admin_operation_receipt(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(Operation.id == operation_id)
     )
@@ -281,6 +405,17 @@ async def get_admin_operation_receipt(
         created_at=operation.created_at,
         paid_at=operation.paid_at,
         qr_reference=operation.receipt.qr_reference if operation.receipt else None,
+        refund_amount=operation.refund_amount,
+        refunded_by=(
+            AdminOperationActorSummary(
+                id=operation.refund_agent.id,
+                full_name=operation.refund_agent.full_name,
+                phone=operation.refund_agent.phone,
+            )
+            if operation.refunded_by and operation.refund_agent
+            else None
+        ),
+        refunded_at=operation.refunded_at,
     )
 
 
@@ -473,6 +608,7 @@ async def list_fee_rules(session: DatabaseSession) -> list[FeeRuleSummary]:
 )
 async def configure_fee_rule(
     payload: FeeRuleRequest,
+    user: CurrentUser,
     session: DatabaseSession,
 ) -> FeeRuleSummary:
     rule = await session.scalar(
@@ -487,16 +623,30 @@ async def configure_fee_rule(
             source_country=payload.source_country,
             destination_country=payload.destination_country,
             fee_rate=fee_rate,
-            exchange_rate=payload.exchange_rate,
+            exchange_rate=PARITY_EXCHANGE_RATE,
             active=payload.active,
         )
         session.add(rule)
     else:
         rule.fee_rate = fee_rate
-        rule.exchange_rate = payload.exchange_rate
+        rule.exchange_rate = PARITY_EXCHANGE_RATE
         rule.active = payload.active
 
     try:
+        session.add(
+            AuditEvent(
+                actor_id=user.id,
+                action="fee_rule_updated",
+                entity_type="fee_rule",
+                details={
+                    "source_country": payload.source_country,
+                    "destination_country": payload.destination_country,
+                    "fee_percent": str(payload.fee_percent),
+                    "exchange_rate": str(PARITY_EXCHANGE_RATE),
+                    "active": payload.active,
+                },
+            )
+        )
         await session.commit()
     except IntegrityError as error:
         await session.rollback()
@@ -506,3 +656,364 @@ async def configure_fee_rule(
         ) from error
 
     return serialize_fee_rule(rule)
+
+
+@router.get(
+    "/cash-closings",
+    response_model=CashClosingsResponse,
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def list_admin_cash_closings(
+    session: DatabaseSession,
+    point_id: UUID | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    limit: int = Query(default=100, ge=1, le=500),
+) -> CashClosingsResponse:
+    query = (
+        select(CashClosing)
+        .options(
+            selectinload(CashClosing.point),
+            selectinload(CashClosing.agent),
+            selectinload(CashClosing.adjustments),
+        )
+        .order_by(CashClosing.business_date.desc(), CashClosing.closed_at.desc())
+        .limit(limit)
+    )
+    if point_id is not None:
+        query = query.where(CashClosing.point_id == point_id)
+    if start_date is not None:
+        query = query.where(CashClosing.business_date >= start_date)
+    if end_date is not None:
+        query = query.where(CashClosing.business_date <= end_date)
+    closings = await session.scalars(query)
+    return CashClosingsResponse(
+        items=[serialize_cash_closing(item) for item in closings]
+    )
+
+
+@router.get(
+    "/financial-report",
+    response_model=AdminFinancialReportResponse,
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def get_admin_financial_report(
+    session: DatabaseSession,
+    start_date: date = Query(),
+    end_date: date = Query(),
+) -> AdminFinancialReportResponse:
+    return await build_admin_financial_report(session, start_date, end_date)
+
+
+@router.get(
+    "/financial-report.csv",
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def export_admin_financial_report(
+    session: DatabaseSession,
+    start_date: date = Query(),
+    end_date: date = Query(),
+) -> Response:
+    report = await build_admin_financial_report(session, start_date, end_date)
+    buffer = StringIO()
+    csv_writer = csv.writer(buffer)
+    csv_writer.writerow(
+        [
+            "type",
+            "point",
+            "ville",
+            "devise",
+            "agent",
+            "statut",
+            "mode_paiement",
+            "operations",
+            "depots_encaisses",
+            "frais",
+            "montant_paye",
+            "solde_theorique",
+            "solde_compte",
+            "ecart",
+            "ajustement_net",
+            "details_ajustements",
+            "date",
+        ]
+    )
+    for row in report.operations:
+        csv_writer.writerow(
+            [
+                "operations",
+                safe_csv_text(row.point_name),
+                safe_csv_text(row.city),
+                row.currency,
+                safe_csv_text(row.agent_name),
+                f"payées:{row.paid};attente:{row.pending};annulées:{row.cancelled};remboursées:{row.refunded}",
+                "",
+                row.operations,
+                row.cash_collected,
+                row.fees,
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ]
+        )
+    for row in report.payouts:
+        csv_writer.writerow(
+            [
+                "paiements",
+                safe_csv_text(row.point_name),
+                safe_csv_text(row.city),
+                row.currency,
+                "",
+                "payé",
+                row.payout_method,
+                row.operations,
+                "",
+                "",
+                row.paid_amount,
+                "",
+                "",
+                "",
+                "",
+                "",
+                "",
+            ]
+        )
+    for row in report.cash_closings:
+        csv_writer.writerow(
+            [
+                "cloture",
+                safe_csv_text(row.point.name),
+                safe_csv_text(row.point.city),
+                row.currency,
+                row.closed_by.full_name,
+                "",
+                "",
+                "",
+                row.cash_deposits,
+                "",
+                row.cash_payouts,
+                row.theoretical_balance,
+                row.counted_balance,
+                row.variance,
+                row.adjustment_total,
+                " | ".join(
+                    (
+                        f"{adjustment.direction}:{adjustment.amount} - "
+                        f"{safe_csv_text(adjustment.reason)}"
+                    )
+                    for adjustment in row.adjustments
+                ),
+                row.business_date.isoformat(),
+            ]
+        )
+    filename = f"rapport-financier-{start_date.isoformat()}-{end_date.isoformat()}.csv"
+    return Response(
+        content="\ufeff" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+    )
+
+
+def safe_csv_text(value: str) -> str:
+    if value.startswith(("=", "+", "-", "@", "\t", "\r")):
+        return f"'{value}"
+    return value
+
+
+async def build_admin_financial_report(
+    session: DatabaseSession,
+    start_date: date,
+    end_date: date,
+) -> AdminFinancialReportResponse:
+    if end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="La date de fin doit être égale ou postérieure à la date de début.",
+        )
+    start = datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+    end = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+    collected_expression = Operation.amount_sent + case(
+        (Operation.sender_pays_fee.is_(True), Operation.fee_amount),
+        else_=Decimal("0"),
+    )
+    operation_rows = await session.execute(
+        select(
+            PointOfSale.id.label("point_id"),
+            PointOfSale.name.label("point_name"),
+            PointOfSale.city.label("city"),
+            Operation.source_currency.label("currency"),
+            User.id.label("agent_id"),
+            User.full_name.label("agent_name"),
+            func.count(Operation.id).label("operations"),
+            func.count(case((Operation.status == "paid", Operation.id))).label("paid"),
+            func.count(
+                case((Operation.status == "awaiting_payout", Operation.id))
+            ).label("pending"),
+            func.count(
+                case((Operation.status.in_(CANCELLED_STATUSES), Operation.id))
+            ).label("cancelled"),
+            func.coalesce(func.sum(collected_expression), 0).label("cash_collected"),
+            func.coalesce(
+                func.sum(
+                    case(
+                        (Operation.status == "paid", Operation.fee_amount),
+                        else_=Decimal("0"),
+                    )
+                ),
+                0,
+            ).label("fees"),
+            func.count(
+                case((Operation.status == "cancelled_refunded", Operation.id))
+            ).label("refunded"),
+        )
+        .join(PointOfSale, PointOfSale.id == Operation.source_point_id)
+        .join(User, User.id == Operation.recorded_by)
+        .where(Operation.created_at >= start, Operation.created_at < end)
+        .group_by(
+            PointOfSale.id,
+            PointOfSale.name,
+            PointOfSale.city,
+            Operation.source_currency,
+            User.id,
+            User.full_name,
+        )
+        .order_by(PointOfSale.name, User.full_name, Operation.source_currency)
+    )
+    payout_rows = await session.execute(
+        select(
+            PointOfSale.id.label("point_id"),
+            PointOfSale.name.label("point_name"),
+            PointOfSale.city.label("city"),
+            Operation.destination_currency.label("currency"),
+            Operation.payout_method.label("payout_method"),
+            func.count(Operation.id).label("operations"),
+            func.coalesce(func.sum(Operation.amount_to_receive), 0).label("paid_amount"),
+        )
+        .join(PointOfSale, PointOfSale.id == Operation.destination_point_id)
+        .where(
+            Operation.status == "paid",
+            Operation.paid_at >= start,
+            Operation.paid_at < end,
+        )
+        .group_by(
+            PointOfSale.id,
+            PointOfSale.name,
+            PointOfSale.city,
+            Operation.destination_currency,
+            Operation.payout_method,
+        )
+        .order_by(PointOfSale.name, Operation.destination_currency, Operation.payout_method)
+    )
+    closing_rows = await session.scalars(
+        select(CashClosing)
+        .options(
+            selectinload(CashClosing.point),
+            selectinload(CashClosing.agent),
+            selectinload(CashClosing.adjustments),
+        )
+        .where(
+            CashClosing.business_date >= start_date,
+            CashClosing.business_date <= end_date,
+        )
+        .order_by(CashClosing.business_date, CashClosing.point_id, CashClosing.currency)
+    )
+    return AdminFinancialReportResponse(
+        start_date=start_date,
+        end_date=end_date,
+        operations=[
+            FinancialReportOperationRow(**dict(row._mapping))
+            for row in operation_rows
+        ],
+        payouts=[
+            FinancialReportPayoutRow(**dict(row._mapping))
+            for row in payout_rows
+        ],
+        cash_closings=[serialize_cash_closing(item) for item in closing_rows],
+    )
+
+
+@router.get(
+    "/audit-events",
+    response_model=AuditEventsResponse,
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def list_audit_events(
+    session: DatabaseSession,
+    action: str | None = Query(default=None, min_length=1, max_length=100),
+    entity_type: str | None = Query(default=None, min_length=1, max_length=50),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+) -> AuditEventsResponse:
+    filters = []
+    if action:
+        filters.append(AuditEvent.action == action)
+    if entity_type:
+        filters.append(AuditEvent.entity_type == entity_type)
+    total = await session.scalar(
+        select(func.count(AuditEvent.id)).where(*filters)
+    )
+    events = await session.scalars(
+        select(AuditEvent)
+        .options(selectinload(AuditEvent.actor))
+        .where(*filters)
+        .order_by(AuditEvent.created_at.desc(), AuditEvent.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return AuditEventsResponse(
+        items=[
+            AuditEventSummary(
+                id=event.id,
+                action=event.action,
+                entity_type=event.entity_type,
+                entity_id=event.entity_id,
+                details=event.details,
+                created_at=event.created_at,
+                actor=CashClosingActorSummary(
+                    id=event.actor.id,
+                    full_name=event.actor.full_name,
+                    phone=event.actor.phone,
+                ),
+            )
+            for event in events
+        ],
+        total=total or 0,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def serialize_cash_closing(closing: CashClosing) -> CashClosingSummary:
+    return CashClosingSummary(
+        id=closing.id,
+        point=PointSummary.model_validate(closing.point),
+        business_date=closing.business_date,
+        currency=closing.currency,
+        opening_balance=closing.opening_balance,
+        cash_deposits=closing.cash_deposits,
+        cash_payouts=closing.cash_payouts,
+        adjustment_total=closing.adjustment_total,
+        theoretical_balance=closing.theoretical_balance,
+        counted_balance=closing.counted_balance,
+        variance=closing.variance,
+        closed_by=CashClosingActorSummary(
+            id=closing.agent.id,
+            full_name=closing.agent.full_name,
+            phone=closing.agent.phone,
+        ),
+        closed_at=closing.closed_at,
+        adjustments=[
+            CashClosingAdjustmentSummary(
+                id=adjustment.id,
+                direction=adjustment.direction,
+                amount=adjustment.amount,
+                reason=adjustment.reason,
+                created_at=adjustment.created_at,
+            )
+            for adjustment in closing.adjustments
+        ],
+    )

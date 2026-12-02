@@ -2,9 +2,12 @@ flowchart LR
   Admin[Administrateur consulte l'opération]
   Status{Opération déjà payée ?}
   Reason[Saisir un motif]
-  Cancel[Annuler l'opération en attente]
-  History[Conserver l'auteur, le motif et la date]
+  Cancel[Annuler et créer un remboursement en attente]
+  Hold[Conserver les espèces dans la caisse du point de dépôt]
+  Agent[Agent confirme la remise physique du montant exact]
+  Refund[Passer à remboursé et débiter la caisse]
+  History[Tracer les acteurs, motifs, montants et dates]
   Refuse[Ne pas annuler]
   Admin --> Status
-  Status -->|Non| Reason --> Cancel --> History
+  Status -->|Non| Reason --> Cancel --> Hold --> Agent --> Refund --> History
   Status -->|Oui| Refuse

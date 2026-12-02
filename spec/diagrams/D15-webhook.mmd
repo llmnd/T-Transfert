@@ -1,12 +1,13 @@
 sequenceDiagram
-  actor Verifier as Agent ou administrateur
+  actor Verifier as Agent au point de destination
   participant QR as QR du reçu
-  participant Service as Service de vérification à construire
+  participant API as Backend FastAPI
   Verifier->>QR: Scanner le code
   QR-->>Verifier: Fournir la référence de l'opération
-  Verifier->>Service: Demander le statut de la référence
-  alt Référence trouvée et valide
-    Service-->>Verifier: Afficher les détails autorisés et le statut
-  else Référence inconnue ou inactive
-    Service-->>Verifier: Indiquer que le reçu n'est pas vérifié
+  Verifier->>API: Rechercher la référence avec session agent
+  API->>API: Vérifier l'affectation au point d'arrivée
+  alt Référence trouvée et agent affecté
+    API-->>Verifier: Afficher les informations autorisées et le statut
+  else Référence inconnue ou agent non affecté
+    API-->>Verifier: Refuser la consultation
   end

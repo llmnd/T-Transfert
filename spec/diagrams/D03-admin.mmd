@@ -1,10 +1,12 @@
 flowchart LR
   Admin([Administrateur])
   Points[Gérer les points de vente et les agents]
-  Dashboard[Filtrer les opérations et consulter les résultats]
-  Cancel[Annuler une opération non payée avec un motif]
+  Dashboard[Consulter opérations, rapports et journal d'audit]
+  Cancel[Annuler avant paiement avec motif]
+  Closing[Consulter les clôtures et écarts de caisse]
   History[Consulter les reçus et l'historique]
   Admin --> Points
   Admin --> Dashboard
   Admin --> Cancel
+  Admin --> Closing
   Admin --> History

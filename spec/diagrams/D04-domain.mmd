@@ -19,11 +19,29 @@ classDiagram
     +Decimal feeAmount
     +Decimal amountToReceive
     +String status
+    +Decimal refundAmount
+    +DateTime refundedAt
   }
   class Receipt {
     +String receiptNumber
     +String qrReference
   }
+  class CashClosing {
+    +UUID id
+    +Date businessDate
+    +String currency
+    +Decimal theoreticalBalance
+    +Decimal countedBalance
+    +Decimal variance
+  }
+  class AuditEvent {
+    +UUID id
+    +String action
+    +DateTime createdAt
+  }
   StaffUser "1" --> "0..*" Operation : records or pays
   PointOfSale "1" --> "0..*" Operation : source or destination
   Operation "1" --> "0..1" Receipt : has
+  StaffUser "1" --> "0..*" CashClosing : finalizes
+  PointOfSale "1" --> "0..*" CashClosing : reconciles
+  StaffUser "1" --> "0..*" AuditEvent : performs

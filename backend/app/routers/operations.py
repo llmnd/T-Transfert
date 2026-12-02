@@ -1,5 +1,5 @@
 import secrets
-from datetime import datetime, time, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
@@ -10,7 +10,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from ..database import DatabaseSession
+from ..cash_controls import cash_closing_options, cash_closing_preview, serialize_cash_closing
 from ..models import (
+    AuditEvent,
+    CashClosing,
+    CashClosingAdjustment,
     FeeRule,
     Operation,
     OperationEvent,
@@ -25,10 +29,15 @@ from ..operations_schemas import (
     AdminDashboardDay,
     ClientOperationSummary,
     ClientOperationsResponse,
+    CashClosingCreateRequest,
+    CashClosingPreview,
+    CashClosingsResponse,
     FeeRuleSummary,
     OperationCreateRequest,
     OperationQrScanRequest,
     OperationReceiptSummary,
+    CashClosingSummary,
+    RefundConfirmation,
     OperationSummary,
     OperationsResponse,
     PayoutConfirmation,
@@ -40,6 +49,184 @@ from ..transfer_pricing import calculate_payout_amounts
 router = APIRouter(prefix="/api")
 COUNTRY_CURRENCIES = {"SN": "XOF", "TD": "XAF"}
 WAVE_PAYOUT_FEE_RATE = Decimal("0.01")
+CASH_CURRENCIES = {"SN": "XOF", "TD": "XAF"}
+CANCELLED_STATUSES = ("cancelled", "cancelled_pending_refund", "cancelled_refunded")
+
+
+@router.get(
+    "/agent/cash-closings/preview",
+    response_model=CashClosingPreview,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def preview_agent_cash_closing(
+    point_id: UUID,
+    business_date: date,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> CashClosingPreview:
+    point = await session.scalar(
+        select(PointOfSale)
+        .join(PointAgent, PointAgent.point_id == PointOfSale.id)
+        .where(
+            PointOfSale.id == point_id,
+            PointAgent.agent_id == user.id,
+            PointAgent.ended_at.is_(None),
+        )
+    )
+    if point is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous n’êtes pas affecté à ce point de vente.",
+        )
+    return await cash_closing_preview(session, point, business_date)
+
+
+@router.get(
+    "/agent/cash-closings",
+    response_model=CashClosingsResponse,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def list_agent_cash_closings(
+    user: CurrentUser,
+    session: DatabaseSession,
+    point_id: UUID | None = None,
+    limit: int = Query(default=50, ge=1, le=200),
+) -> CashClosingsResponse:
+    assigned_point_ids = select(PointAgent.point_id).where(
+        PointAgent.agent_id == user.id,
+        PointAgent.ended_at.is_(None),
+    )
+    query = (
+        select(CashClosing)
+        .options(*cash_closing_options())
+        .where(CashClosing.point_id.in_(assigned_point_ids))
+        .order_by(CashClosing.business_date.desc(), CashClosing.closed_at.desc())
+        .limit(limit)
+    )
+    if point_id is not None:
+        query = query.where(CashClosing.point_id == point_id)
+    closings = await session.scalars(query)
+    return CashClosingsResponse(items=[serialize_cash_closing(item) for item in closings])
+
+
+@router.post(
+    "/agent/cash-closings",
+    response_model=CashClosingSummary,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
+)
+async def close_agent_cash(
+    payload: CashClosingCreateRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> CashClosingSummary:
+    point = await session.scalar(
+        select(PointOfSale)
+        .join(PointAgent, PointAgent.point_id == PointOfSale.id)
+        .where(
+            PointOfSale.id == payload.point_id,
+            PointOfSale.active.is_(True),
+            PointAgent.agent_id == user.id,
+            PointAgent.ended_at.is_(None),
+        )
+    )
+    if point is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous n’êtes pas affecté à un point de vente actif.",
+        )
+    point_timezone = timezone(timedelta(hours=1)) if point.country_code == "TD" else timezone.utc
+    if payload.business_date != datetime.now(point_timezone).date():
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="La clôture concerne uniquement la journée locale en cours.",
+        )
+    existing = await session.scalar(
+        select(CashClosing.id).where(
+            CashClosing.point_id == point.id,
+            CashClosing.business_date == payload.business_date,
+            CashClosing.currency == CASH_CURRENCIES[point.country_code],
+        )
+    )
+    if existing is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La caisse de ce point est déjà clôturée pour cette journée.",
+        )
+
+    preview = await cash_closing_preview(session, point, payload.business_date)
+    adjustment_total = sum(
+        (
+            adjustment.amount if adjustment.direction == "in" else -adjustment.amount
+            for adjustment in payload.adjustments
+        ),
+        Decimal("0"),
+    )
+    theoretical_balance = (
+        payload.opening_balance
+        + preview.cash_deposits
+        - preview.cash_payouts
+        + adjustment_total
+    )
+    closing = CashClosing(
+        point_id=point.id,
+        business_date=payload.business_date,
+        currency=preview.currency,
+        opening_balance=payload.opening_balance,
+        cash_deposits=preview.cash_deposits,
+        cash_payouts=preview.cash_payouts,
+        adjustment_total=adjustment_total,
+        theoretical_balance=theoretical_balance,
+        counted_balance=payload.counted_balance,
+        variance=payload.counted_balance - theoretical_balance,
+        closed_by=user.id,
+    )
+    session.add(closing)
+    try:
+        await session.flush()
+        session.add_all(
+            [
+                CashClosingAdjustment(
+                    closing_id=closing.id,
+                    direction=adjustment.direction,
+                    amount=adjustment.amount,
+                    reason=adjustment.reason,
+                    recorded_by=user.id,
+                )
+                for adjustment in payload.adjustments
+            ]
+        )
+        session.add(
+            AuditEvent(
+                actor_id=user.id,
+                action="cash_closing_finalized",
+                entity_type="cash_closing",
+                entity_id=closing.id,
+                details={
+                    "point_id": str(point.id),
+                    "business_date": payload.business_date.isoformat(),
+                    "currency": preview.currency,
+                    "theoretical_balance": str(theoretical_balance),
+                    "counted_balance": str(payload.counted_balance),
+                    "variance": str(payload.counted_balance - theoretical_balance),
+                    "adjustment_count": len(payload.adjustments),
+                },
+            )
+        )
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La clôture de cette caisse a déjà été enregistrée.",
+        ) from error
+
+    saved_closing = await session.scalar(
+        select(CashClosing)
+        .options(*cash_closing_options())
+        .where(CashClosing.id == closing.id)
+    )
+    return serialize_cash_closing(saved_closing)
 
 
 @router.get(
@@ -80,7 +267,10 @@ async def get_agent_dashboard_summary(
             select(func.count(Operation.id)).where(operation_scope, Operation.status == "paid")
         ),
         await session.scalar(
-            select(func.count(Operation.id)).where(operation_scope, Operation.status == "cancelled")
+            select(func.count(Operation.id)).where(
+                operation_scope,
+                Operation.status.in_(CANCELLED_STATUSES),
+            )
         ),
     )
     day_column = cast(Operation.created_at, Date)
@@ -117,7 +307,7 @@ def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
         source_country=rule.source_country,
         destination_country=rule.destination_country,
         fee_percent=rule.fee_rate * Decimal("100"),
-        exchange_rate=rule.exchange_rate,
+        exchange_rate=Decimal("1"),
         active=rule.active,
     )
 
@@ -147,6 +337,17 @@ def serialize_operation(operation: Operation) -> OperationSummary:
         created_at=operation.created_at,
         paid_at=operation.paid_at,
         qr_reference=operation.receipt.qr_reference if operation.receipt else None,
+        refund_amount=operation.refund_amount,
+        refunded_by=(
+            {
+                "id": operation.refund_agent.id,
+                "full_name": operation.refund_agent.full_name,
+                "phone": operation.refund_agent.phone,
+            }
+            if operation.refunded_by and operation.refund_agent
+            else None
+        ),
+        refunded_at=operation.refunded_at,
     )
 
 
@@ -248,6 +449,7 @@ async def list_agent_operations(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(
             or_(
@@ -287,7 +489,13 @@ async def list_agent_operation_history(
             Operation.destination_point_id.in_(assigned_point_ids),
         )
     ]
-    if status_filter is not None:
+    if status_filter == "cancelled":
+        filters.append(
+            Operation.status.in_(
+                ["cancelled", "cancelled_pending_refund", "cancelled_refunded"]
+            )
+        )
+    elif status_filter is not None:
         filters.append(Operation.status == status_filter)
 
     normalized_search = search.strip() if search else ""
@@ -314,6 +522,7 @@ async def list_agent_operation_history(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(*filters)
         .order_by(Operation.created_at.desc(), Operation.id.desc())
@@ -346,6 +555,7 @@ async def create_cash_deposit(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(
             Operation.recorded_by == user.id,
@@ -401,20 +611,20 @@ async def create_cash_deposit(
             FeeRule.source_country == source_point.country_code,
             FeeRule.destination_country == destination_point.country_code,
             FeeRule.active.is_(True),
-            FeeRule.exchange_rate.is_not(None),
         )
     )
-    if fee_rule is None or fee_rule.exchange_rate is None:
+    if fee_rule is None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Les frais et le taux de change de ce trajet ne sont pas configurés.",
+            detail="Les frais de ce trajet ne sont pas configurés.",
         )
+    exchange_rate = Decimal("1")
 
     try:
         fee_amount, payout_fee_amount, amount_to_receive = calculate_payout_amounts(
             payload.amount_sent,
             fee_rule.fee_rate,
-            fee_rule.exchange_rate,
+            exchange_rate,
             payload.sender_pays_fee,
             "cash",
         )
@@ -439,7 +649,7 @@ async def create_cash_deposit(
         destination_currency=COUNTRY_CURRENCIES[destination_point.country_code],
         amount_sent=payload.amount_sent,
         fee_rate=fee_rule.fee_rate,
-        exchange_rate=fee_rule.exchange_rate,
+        exchange_rate=exchange_rate,
         fee_amount=fee_amount,
         amount_to_receive=amount_to_receive,
         sender_pays_fee=payload.sender_pays_fee,
@@ -481,6 +691,96 @@ async def create_cash_deposit(
 
 
 @router.post(
+    "/agent/operations/{operation_id}/refund",
+    response_model=OperationSummary,
+    dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
+)
+async def confirm_operation_refund(
+    operation_id: UUID,
+    confirmation: RefundConfirmation,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> OperationSummary:
+    if not confirmation.refund_confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Confirmez la remise physique du remboursement au client.",
+        )
+
+    operation = await session.scalar(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
+        )
+        .where(Operation.id == operation_id)
+        .with_for_update()
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Transfert introuvable.",
+        )
+    if operation.status != "cancelled_pending_refund":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce transfert n’attend pas de remboursement.",
+        )
+
+    assignment = await session.scalar(
+        select(PointAgent).where(
+            PointAgent.point_id == operation.source_point_id,
+            PointAgent.agent_id == user.id,
+            PointAgent.ended_at.is_(None),
+        )
+    )
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous n’êtes pas affecté au point de dépôt.",
+        )
+    if operation.refund_amount != confirmation.amount:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le montant doit correspondre au montant encaissé lors du dépôt.",
+        )
+
+    now = datetime.now(timezone.utc)
+    operation.status = "cancelled_refunded"
+    operation.refunded_by = user.id
+    operation.refund_agent = user
+    operation.refunded_at = now
+    session.add(
+        OperationEvent(
+            id=uuid4(),
+            operation_id=operation.id,
+            actor_id=user.id,
+            event_type="refund_confirmed",
+            reason=f"Remboursement physique confirmé: {confirmation.amount} {operation.source_currency}.",
+            created_at=now,
+        )
+    )
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="operation_refunded",
+            entity_type="operation",
+            entity_id=operation.id,
+            details={
+                "amount": str(confirmation.amount),
+                "currency": operation.source_currency,
+                "source_point_id": str(operation.source_point_id),
+            },
+            created_at=now,
+        )
+    )
+    await session.commit()
+    return serialize_operation(operation)
+
+
+@router.post(
     "/agent/operations/scan",
     response_model=OperationSummary,
     dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
@@ -501,6 +801,7 @@ async def find_operation_by_qr(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(
             or_(
@@ -538,6 +839,7 @@ async def get_agent_operation_receipt(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(
             Operation.id == operation_id,
@@ -580,6 +882,7 @@ async def confirm_operation_payout(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(Operation.id == operation_id)
         .with_for_update()
@@ -658,10 +961,25 @@ async def confirm_operation_payout(
             actor_id=user.id,
             event_type="payout_confirmed",
             reason=(
+                "Vérification visuelle de l’identité et remise confirmées; "
                 f"Mode: {confirmation.payout_method}; "
                 f"référence: {confirmation.payout_reference or 'non applicable'}; "
                 f"frais de retrait: {payout_fee_amount} {operation.destination_currency}"
             ),
+            created_at=paid_at,
+        )
+    )
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="identity_visually_verified",
+            entity_type="operation",
+            entity_id=operation.id,
+            details={
+                "identity_visually_verified": True,
+                "payout_method": confirmation.payout_method,
+                "payout_reference": confirmation.payout_reference,
+            },
             created_at=paid_at,
         )
     )
@@ -684,6 +1002,7 @@ async def list_client_transfers(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(
             or_(
@@ -721,6 +1040,7 @@ async def get_client_payment_receipt(
             selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
+            selectinload(Operation.refund_agent),
         )
         .where(
             Operation.id == operation_id,

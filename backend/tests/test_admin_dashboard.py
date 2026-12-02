@@ -1,6 +1,9 @@
+import asyncio
+import csv
 from collections.abc import Iterator
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
+from io import StringIO
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -15,8 +18,14 @@ class DashboardSession:
         self.operations = []
         self.receipt_operation = None
         self.last_operation_statement = None
+        self.operation_for_update = None
+        self.added = []
+        self.committed = False
+        self.admin_user = None
 
     async def scalar(self, statement):
+        if self.operation_for_update is not None:
+            return self.operation_for_update
         if self.receipt_operation is not None:
             return self.receipt_operation
         if self.admin_operation_total is not None:
@@ -38,6 +47,12 @@ class DashboardSession:
     async def scalars(self, statement):
         self.last_operation_statement = statement
         return iter(self.operations)
+
+    def add(self, instance):
+        self.added.append(instance)
+
+    async def commit(self):
+        self.committed = True
 
 
 @pytest.fixture
@@ -64,6 +79,7 @@ def dashboard_client(
         role=Role(id=uuid4(), name="admin", permissions=[]),
         status="active",
     )
+    session.admin_user = user
 
     async def override_session():
         yield session
@@ -101,7 +117,7 @@ def test_admin_dashboard_returns_real_counts_and_seven_day_chart_data(
     assert sum(day["paid"] for day in data["last_seven_days"]) == 3
 
 
-def test_non_admin_cannot_read_admin_dashboard(
+def test_non_admin_cannot_read_admin_resources(
     dashboard_client: tuple[TestClient, DashboardSession],
 ) -> None:
     from app.security import get_current_user
@@ -123,9 +139,18 @@ def test_non_admin_cannot_read_admin_dashboard(
 
     app.dependency_overrides[get_current_user] = override_agent
     response = client.get("/api/admin/dashboard")
+    report_response = client.get(
+        "/api/admin/financial-report",
+        params={"start_date": "2026-12-01", "end_date": "2026-12-02"},
+    )
+    closing_response = client.get("/api/admin/cash-closings")
+    audit_response = client.get("/api/admin/audit-events")
     app.dependency_overrides.pop(get_current_user, None)
 
     assert response.status_code == 403
+    assert report_response.status_code == 403
+    assert closing_response.status_code == 403
+    assert audit_response.status_code == 403
     assert next(session.counts) == 8
 
 
@@ -185,6 +210,10 @@ def test_admin_can_search_and_review_operation_details(
             cancellation_agent=None,
             cancelled_at=None,
             cancellation_reason=None,
+            refund_amount=None,
+            refunded_by=None,
+            refunded_at=None,
+            refund_agent=None,
             events=[
                 SimpleNamespace(
                     event_type="deposit_recorded",
@@ -288,6 +317,10 @@ def test_admin_can_generate_receipt_for_any_transfer_status(
         status="awaiting_payout",
         created_at=now,
         paid_at=None,
+        refund_amount=None,
+        refunded_by=None,
+        refunded_at=None,
+        refund_agent=None,
         receipt=SimpleNamespace(qr_reference="receipt-qr-reference"),
     )
 
@@ -298,3 +331,136 @@ def test_admin_can_generate_receipt_for_any_transfer_status(
     assert response.json()["sender_phone"] == "+235660000001"
     assert response.json()["recipient_phone"] == "+221770000001"
     assert response.json()["qr_reference"] == "receipt-qr-reference"
+
+
+def test_admin_cancellation_keeps_deposit_in_cash_pending_agent_refund(
+    dashboard_client: tuple[TestClient, DashboardSession],
+) -> None:
+    from app.main import app
+    from app.models import OperationEvent
+    from app.security import require_csrf
+
+    client, session = dashboard_client
+    admin = session.admin_user
+    recorder = SimpleNamespace(
+        id=uuid4(),
+        full_name="Deposit Agent",
+        phone="+221770000002",
+    )
+    now = datetime.now(timezone.utc)
+    operation = SimpleNamespace(
+        id=uuid4(),
+        receipt_number="TT-CANCEL-1",
+        sender_name="Sender Name",
+        sender_phone="+221770000001",
+        recipient_name="Recipient Name",
+        recipient_phone="+235660000001",
+        source_country="SN",
+        destination_country="TD",
+        source_currency="XOF",
+        destination_currency="XAF",
+        amount_sent=Decimal("1000.00"),
+        fee_rate=Decimal("0.02"),
+        fee_amount=Decimal("20.00"),
+        exchange_rate=Decimal("1"),
+        amount_to_receive=Decimal("980.00"),
+        sender_pays_fee=False,
+        payout_method=None,
+        payout_reference=None,
+        payout_fee_amount=Decimal("0.00"),
+        source_point=SimpleNamespace(
+            id=uuid4(),
+            name="Dakar",
+            city="Dakar",
+            country_code="SN",
+            active=True,
+        ),
+        destination_point=SimpleNamespace(
+            id=uuid4(),
+            name="N'Djamena",
+            city="N'Djamena",
+            country_code="TD",
+            active=True,
+        ),
+        status="awaiting_payout",
+        created_at=now,
+        paid_at=None,
+        recorder=recorder,
+        payout_agent=None,
+        cancellation_agent=None,
+        cancelled_by=None,
+        cancelled_at=None,
+        cancellation_reason=None,
+        refund_amount=None,
+        refunded_by=None,
+        refunded_at=None,
+        refund_agent=None,
+        events=[],
+    )
+    session.operation_for_update = operation
+
+    async def allow_csrf() -> None:
+        return None
+
+    app.dependency_overrides[require_csrf] = allow_csrf
+    response = client.post(
+        f"/api/admin/operations/{operation.id}/cancel",
+        json={"reason": "Demande du client"},
+    )
+    app.dependency_overrides.pop(require_csrf, None)
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "cancelled_pending_refund"
+    assert response.json()["refund_amount"] == "1000.00"
+    assert response.json()["cancelled_by"]["id"] == str(admin.id)
+    assert operation.refund_amount == Decimal("1000.00")
+    assert operation.status == "cancelled_pending_refund"
+    assert session.committed
+    cancellation_event = next(item for item in operation.events if isinstance(item, OperationEvent))
+    assert cancellation_event.actor.id == admin.id
+    assert "Remboursement en attente" in cancellation_event.reason
+
+
+def test_financial_csv_includes_cash_closing_adjustment_details(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from app.routers import admin
+
+    adjustment = SimpleNamespace(
+        direction="in",
+        amount=Decimal("25.00"),
+        reason="=SUM(1,1)",
+    )
+    closing = SimpleNamespace(
+        point=SimpleNamespace(name="Agence Dakar", city="Dakar"),
+        currency="XOF",
+        closed_by=SimpleNamespace(full_name="Agent Dakar"),
+        cash_deposits=Decimal("100.00"),
+        cash_payouts=Decimal("30.00"),
+        theoretical_balance=Decimal("95.00"),
+        counted_balance=Decimal("95.00"),
+        variance=Decimal("0.00"),
+        adjustment_total=Decimal("25.00"),
+        adjustments=[adjustment],
+        business_date=date(2026, 12, 2),
+    )
+
+    async def report_for_period(session, start_date, end_date):
+        return SimpleNamespace(operations=[], payouts=[], cash_closings=[closing])
+
+    monkeypatch.setattr(admin, "build_admin_financial_report", report_for_period)
+    response = asyncio.run(
+        admin.export_admin_financial_report(
+            object(),
+            start_date=date(2026, 12, 2),
+            end_date=date(2026, 12, 2),
+        )
+    )
+
+    rows = list(csv.reader(StringIO(response.body.decode("utf-8-sig"))))
+    assert rows[0][-3:] == ["ajustement_net", "details_ajustements", "date"]
+    assert rows[1][-3:] == [
+        "25.00",
+        "in:25.00 - '=SUM(1,1)",
+        "2026-12-02",
+    ]

@@ -1,32 +1,44 @@
 [
   {
-    "id": "OPEN-001",
-    "question": "Quels taux de change opérationnels appliquer pour XOF → XAF et XAF → XOF ?",
-    "status": "À VALIDER",
-    "impact": "Le montant net versé et la comparaison des résultats financiers entre les deux pays."
+    "id": "DEC-001",
+    "question": "Quel taux appliquer entre le XOF et le XAF ?",
+    "status": "RÉSOLUE",
+    "decision": "Parité fixe : 1 XOF = 1 XAF et 1 XAF = 1 XOF. Les taux historiques enregistrés sur les opérations existantes restent inchangés.",
+    "impact": "Les nouvelles opérations utilisent la parité; les tarifs restent configurables."
   },
   {
-    "id": "OPEN-002",
-    "question": "Quelles informations et quels justificatifs l’agent doit-il vérifier avant de remettre les espèces ?",
-    "status": "À VALIDER",
-    "impact": "La sécurité du paiement et les informations obligatoires du reçu."
+    "id": "DEC-002",
+    "question": "Quelles informations d’identité conserver au paiement ?",
+    "status": "RÉSOLUE",
+    "decision": "L’agent vérifie visuellement le nom et la pièce du bénéficiaire. L’application conserve uniquement la confirmation, l’agent et l’heure; elle ne stocke ni numéro ni photo de pièce.",
+    "impact": "La vérification est traçable sans conserver les données de la pièce."
   },
   {
-    "id": "OPEN-003",
-    "question": "Quels sont les montants minimum et maximum autorisés pour une opération ?",
-    "status": "À VALIDER",
-    "impact": "Les contrôles au dépôt et les limites de responsabilité des agents."
+    "id": "DEC-003",
+    "question": "Quels montants minimum et maximum autoriser ?",
+    "status": "RÉSOLUE",
+    "decision": "Aucune limite métier minimum ou maximum supplémentaire. Les montants doivent néanmoins rester strictement positifs et compatibles avec la précision et la capacité numérique de la base.",
+    "impact": "Pas de plafond métier arbitraire; les contraintes techniques et la validation positive restent appliquées."
   },
   {
-    "id": "OPEN-004",
-    "question": "Qui peut demander une annulation, et jusqu’à quel moment avant le paiement ?",
-    "status": "À VALIDER",
-    "impact": "Les permissions, la conservation du motif et le traitement des corrections."
+    "id": "DEC-004",
+    "question": "Qui peut annuler un transfert et comment traiter l’argent déjà encaissé ?",
+    "status": "RÉSOLUE",
+    "decision": "Seul un administrateur peut annuler avant paiement, avec motif obligatoire. L’annulation ne rembourse jamais automatiquement : le transfert passe à « annulation — remboursement en attente » et l’argent reste dans la caisse du point de dépôt. Un agent affecté confirme la remise physique du montant exact; le transfert passe alors à « annulation — remboursé ». L’administrateur, l’agent, les montants et les dates sont tracés.",
+    "impact": "Le dépôt reste dans le solde jusqu’à la confirmation du remboursement; cette sortie apparaît dans la caisse et la clôture du jour."
   },
   {
-    "id": "OPEN-005",
-    "question": "Comment l’entreprise confirmera-t-elle l’authenticité d’un reçu et le solde de caisse de chaque point de vente ?",
-    "status": "À VALIDER",
-    "impact": "La vérification du QR code, la disponibilité des fonds et le rapprochement des opérations."
+    "id": "DEC-005",
+    "question": "Comment clôturer et rapprocher la caisse quotidienne ?",
+    "status": "RÉSOLUE",
+    "decision": "Clôture par point de vente et devise : solde d’ouverture, dépôts encaissés, paiements en espèces, remboursements effectivement remis, ajustements motivés, solde théorique, comptage physique et écart. L’agent peut saisir et finaliser sa clôture.",
+    "impact": "Les sorties Wave ne sont pas des sorties de caisse espèces; les ajustements exigent un motif et les clôtures finalisées restent consultables."
+  },
+  {
+    "id": "DEC-006",
+    "question": "Quels rapports financiers et exports fournir à l’administration ?",
+    "status": "RÉSOLUE",
+    "decision": "Rapports par période, point, agent et devise, séparant dépôts encaissés, frais réalisés, paiements, annulations, remboursements et opérations en attente; inclure les clôtures et écarts de caisse et permettre l’export CSV.",
+    "impact": "Les dates de rapports sont filtrées en UTC; les journées de clôture suivent la date locale du point de vente."
   }
 ]

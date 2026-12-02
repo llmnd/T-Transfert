@@ -1,4 +1,5 @@
 stateDiagram-v2
   [*] --> AwaitingPayout: dépôt enregistré
-  AwaitingPayout --> Cancelled: administrateur indique un motif
-  Cancelled --> [*]
+  AwaitingPayout --> RefundPending: admin annule avec motif, argent conservé en caisse
+  RefundPending --> Refunded: agent confirme la remise physique
+  Refunded --> [*]
