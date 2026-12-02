@@ -1,7 +1,7 @@
 [
   {
     "id": "OPEN-001",
-    "question": "Quelle règle de conversion appliquer entre XOF au Sénégal et XAF au Tchad ?",
+    "question": "Quels taux de change opérationnels appliquer pour XOF → XAF et XAF → XOF ?",
     "status": "À VALIDER",
     "impact": "Le montant net versé et la comparaison des résultats financiers entre les deux pays."
   },

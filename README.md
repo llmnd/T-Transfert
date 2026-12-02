@@ -1,6 +1,6 @@
 # T Transfert
 
-Application T Transfert avec accès authentifié et espaces séparés par rôle. Les opérations de transfert ne sont pas encore reliées à une API métier.
+Application T Transfert avec accès authentifié et espaces séparés par rôle. Un MVP de transfert en espèces relie les espaces admin, agent et client à l’API FastAPI.
 
 ## Démarrer l’interface
 
@@ -31,25 +31,21 @@ Le backend est dans `backend/`. Il remplace les anciennes routes API Next.js, se
 4. Toujours depuis `backend/`, lancer `uvicorn app.main:app --reload`. La documentation interactive est disponible sur `http://localhost:8000/docs`.
 5. Dans un autre terminal, démarrer l’interface avec `npm run dev`. Par défaut, elle appelle `http://localhost:8000`. Pour une autre adresse, définir `NEXT_PUBLIC_API_URL` avant de lancer/build l’interface.
 
-Le backend fournit la connexion par téléphone/mot de passe, les sessions HttpOnly et la création admin des comptes agent/admin. Les opérations de transfert ne sont pas encore reliées à PostgreSQL.
+Le backend fournit la connexion par téléphone/mot de passe, les sessions HttpOnly et la création admin des comptes de chaque rôle. L’admin gère les points de vente, les affectations et les tarifs; l’agent enregistre un dépôt idempotent et confirme le paiement; le client consulte ses transferts entrants par téléphone. Aucun solde de portefeuille ni donnée de démonstration n’est utilisé.
 
 ### Schéma et migrations
 
-Les modèles SQLAlchemy et la migration Alembic initiale sont prêts dans `backend/app/models.py` et `backend/alembic/versions/`. Le schéma crée les rôles, utilisateurs, points de vente et affectations, règles de frais, opérations, reçus et événements d’audit. Les rôles `agent`, `admin` et `client` sont initialisés par la migration; aucun compte utilisateur ni point de vente n’est créé. Les tables ne sont pas créées au démarrage de l’API.
+Les modèles SQLAlchemy et les migrations Alembic sont dans `backend/app/models.py` et `backend/alembic/versions/`. La migration `0001_initial_schema` crée le schéma initial; `0002_cash_transfer_pricing` ajoute le taux de change et la clé d’idempotence. Les rôles `agent`, `admin` et `client` sont initialisés par la migration; aucun compte utilisateur, point de vente ou tarif n’est créé automatiquement. Les tables ne sont pas créées au démarrage de l’API.
 
-La migration est destinée au VPS; elle n’a pas été exécutée sur cette machine. Après avoir déployé le code backend et configuré `backend/.env` avec l’URL PostgreSQL du VPS, vérifier la sauvegarde de la base, puis depuis `backend/` :
+Le VPS utilise actuellement la révision `0001_initial_schema`. La migration `0002_cash_transfer_pricing` n’a pas été exécutée et ne doit être appliquée qu’après validation de la cible, sauvegarde PostgreSQL et instruction explicite. Pour préparer localement une migration, vérifier son SQL hors ligne; ne jamais pointer ces commandes vers la base de production par défaut :
 
 ```bash
 source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m alembic current
-python -m alembic upgrade head
-python -m alembic current
-python -m app.bootstrap_admin
-uvicorn app.main:app --host 127.0.0.1 --port 8000
+python -m alembic history
+python -m alembic upgrade head --sql
 ```
 
-Le premier `current` peut indiquer qu’aucune révision n’est encore appliquée. Vérifier ensuite que la révision `0001_initial_schema` apparaît. Ne pas lancer cette migration sur une base partagée sans sauvegarde et confirmation de la cible.
+Cette vérification génère le SQL sans se connecter à PostgreSQL. Pour appliquer une migration et démarrer un service, préparer séparément l’environnement cible, vérifier la sauvegarde et obtenir l’autorisation explicite; ne pas lancer de migration sur une base partagée sans confirmation de la cible.
 
 Le script `app.bootstrap_admin` demande le téléphone et le mot de passe de l’administrateur sans les inscrire dans le dépôt. L’inscription publique des clients reste désactivée jusqu’à l’intégration d’un fournisseur OTP SMS; un administrateur peut provisionner manuellement un compte client, notamment pour les tests. Un compte créé ainsi n’a pas de vérification SMS.
 
@@ -58,7 +54,7 @@ En production, définir `AUTH_COOKIE_SECURE=true`, garder `JWT_SECRET_KEY` priv�
 ## Sources de spécification
 
 - `spec/requirements/requirements.json` est la source des exigences filtrables.
-- `spec/data/model.json`, `spec/data/roles.json`, `spec/api/openapi.yaml` et `spec/security/controls.json` documentent le schéma métier et les routes cibles. Les routes de transfert ne sont pas encore connectées.
+- `spec/data/model.json`, `spec/data/roles.json`, `spec/api/openapi.yaml` et `spec/security/controls.json` documentent le schéma métier et les routes cibles. La documentation OpenAPI générée par FastAPI sur `/docs` décrit les routes effectivement exposées par le backend.
 - `spec/diagrams/*.mmd` contient les sources Mermaid des vues D01 à D22. D03, D04 et D05 ont des vues séparées pour rester lisibles.
 - `spec/diagrams/manifest.json` porte titres, descriptions, publics, exigences liées et dates de mise à jour.
 - `spec/glossary.json` et `spec/open-questions.json` recensent le vocabulaire et les décisions encore ouvertes.
@@ -67,4 +63,4 @@ Les spécifications, diagrammes et exigences restent documentés dans `spec/`; l
 
 ## Suite du travail
 
-La connexion, les rôles et les modèles sont en place. Il reste à exécuter la migration sur le VPS, configurer Nginx et le fournisseur SMS, puis implémenter les routes métier des transferts et les connecter aux espaces client/agent/admin.
+Le MVP permet des essais locaux avec des comptes et points de vente configurés manuellement. Le taux de change doit être fourni par l’administrateur; les limites d’opération, les contrôles d’identité, les annulations, les rapports et la conformité restent à définir et valider avant tout transfert réel. La migration 0002 et le code ne sont pas déployés sur le VPS.

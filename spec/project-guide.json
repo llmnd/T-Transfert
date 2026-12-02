@@ -1,7 +1,7 @@
 {
   "fr": {
     "title": "Comprendre T Transfert",
-    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. Ce guide présente le parcours métier visé et l’état actuel : connexion par téléphone et espaces par rôle en place, opérations de transfert encore à connecter.",
+    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. La connexion, les espaces par rôle et un MVP de transferts sont reliés à l’API; les taux de change et contrôles métier restent à valider avant tout usage réel.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -16,8 +16,8 @@
         "title": "Qui intervient ?",
         "paragraphs": [
           "L’expéditeur remet l’argent à un agent au guichet. Le bénéficiaire se présente auprès d’un agent dans le pays d’arrivée pour récupérer les espèces. Un administrateur peut créer manuellement un compte client de test sans OTP; l’inscription publique attend toujours l’intégration SMS et le téléphone n’est pas vérifié.",
-          "Dans le parcours métier visé, l’agent du pays de départ saisit les informations, calcule les frais et enregistre le dépôt. L’agent du pays d’arrivée retrouve l’opération, vérifie l’identité du bénéficiaire et confirme la remise des espèces. Ces actions ne sont pas encore disponibles dans l’API.",
-          "L’administrateur peut créer des comptes admin, agent et client. La gestion des points de vente, des opérations et des indicateurs financiers reste à connecter.",
+          "L’agent du pays de départ peut saisir les informations et enregistrer le dépôt. L’agent du pays d’arrivée retrouve l’opération, vérifie l’identité du bénéficiaire et confirme la remise des espèces. Ces actions sont disponibles dans le MVP; elles ne constituent pas une validation réglementaire ou financière.",
+          "L’administrateur peut créer des comptes admin, agent et client, gérer les points de vente et les affectations, et configurer les frais et les taux de change.",
           "Les agents sont rémunérés par un salaire mensuel. Aucune commission par opération n’est prévue. Dans les indicateurs du projet, le bénéfice désigne les frais de transfert perçus ; les salaires et autres charges sont suivis séparément."
         ]
       },
@@ -26,7 +26,7 @@
         "title": "Un transfert, étape par étape",
         "paragraphs": [
           "1. L’expéditeur remet les espèces à l’agent du pays de départ. L’agent saisit les noms et coordonnées disponibles de l’expéditeur et du bénéficiaire, le montant et le point de retrait.",
-          "2. L’application calcule les frais : 2 % du Sénégal vers le Tchad, ou 7 % du Tchad vers le Sénégal. Le montant net est affiché avant l’enregistrement.",
+          "2. L’application déduit les frais du montant remis : 2 % du Sénégal vers le Tchad, ou 7 % du Tchad vers le Sénégal. Le taux de change doit aussi être configuré par l’administrateur; aucun taux fictif n’est utilisé.",
           "3. L’opération reçoit une référence unique et un reçu. Au guichet du pays d’arrivée, l’agent vérifie le bénéficiaire, lui remet le montant prévu et marque l’opération comme payée.",
           "4. Si l’opération doit être annulée avant le paiement, l’administration enregistre le motif. Une opération déjà payée ne peut pas être annulée par ce parcours."
         ]
@@ -35,16 +35,16 @@
         "id": "coulisses",
         "title": "Ce que l’application enregistre",
         "paragraphs": [
-          "Le schéma PostgreSQL prévoit les montants, frais, pays, points de vente, agents, dates et statuts d’opérations. Les routes de dépôt, paiement et reçu ne sont pas encore reliées à ce schéma.",
-          "Les tableaux de bord et les rapports financiers restent à implémenter. Les sommes en XOF et en XAF devront être affichées séparément tant qu’aucune règle de conversion n’est confirmée.",
-          "L’application n’est connectée ni à une banque, ni à Wave, ni à un autre opérateur. Les opérations métier ne sont pas encore enregistrées dans PostgreSQL."
+          "Le backend FastAPI enregistre les dépôts, les paiements, les frais, les taux appliqués, les reçus et les événements dans PostgreSQL après application de la migration correspondante.",
+          "Les espaces affichent les devises séparément. Le client voit ses transferts entrants et les montants en attente de retrait, jamais un solde de portefeuille.",
+          "L’application n’est connectée ni à une banque, ni à Wave, ni à un autre opérateur. Elle consigne les opérations et ne déplace pas elle-même les fonds."
         ]
       },
       {
         "id": "realisation",
         "title": "Comment le service réel sera préparé",
         "paragraphs": [
-          "Nous commencerons par confirmer les règles avec l’entreprise : les frais de 2 % et de 7 %, les montants minimum et maximum, les informations d’identité à vérifier, et la règle de conversion entre XOF et XAF.",
+          "Les taux de frais (2 % et 7 %) et leur déduction sur le montant remis sont confirmés. L’entreprise doit encore fournir les taux de change réels, les limites d’opération et les informations d’identité exigées.",
           "Ensuite, nous relierons les comptes des agents à leurs points de vente et mettrons en place un registre centralisé des opérations. Les permissions devront empêcher un agent non autorisé d’enregistrer ou de payer une opération.",
           "Aucun QR client ou QR de reçu n’est actuellement proposé. Leur usage et la vérification sécurisée des reçus devront être définis avant leur implémentation.",
           "Avant toute utilisation réelle, l’entreprise devra tester les dépôts dans les deux sens, les paiements, les annulations, les reçus, les rapports financiers et la traçabilité des actions."
@@ -54,15 +54,15 @@
         "id": "etat-actuel",
         "title": "Ce qui existe et ce qui reste à confirmer",
         "paragraphs": [
-          "La connexion par téléphone et mot de passe, les sessions et les espaces client/agent/admin sont en place. L’administrateur peut créer des comptes agent/admin. L’inscription client attend l’OTP SMS; les routes de transfert ne sont pas encore connectées et les anciennes données de démonstration ont été retirées.",
-          "Avant le lancement, il reste notamment à confirmer le taux de conversion XOF/XAF, les contrôles d’identité, les plafonds, les règles d’annulation et les moyens de sécuriser les comptes et les données. Le cahier des charges et les diagrammes détaillent ces besoins."
+          "La connexion par téléphone et mot de passe, les sessions, les espaces par rôle et les routes MVP de transfert sont en place. L’inscription client attend l’OTP SMS; les anciennes données de démonstration ont été retirées.",
+          "La migration 0002 n’est pas appliquée sur le VPS. Avant tout transfert réel, il faut valider les taux de change, les contrôles d’identité, les plafonds, les annulations, la sécurité, les sauvegardes et la conformité applicable."
         ]
       }
     ]
   },
   "en": {
     "title": "Understanding T Transfert",
-    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. This guide describes the intended business flow and the current state: phone login and role-based workspaces are in place, while transfer operations still need to be connected.",
+    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. Phone login, role-based workspaces, and an MVP transfer flow are connected to the API; exchange rates and business controls still need validation before real use.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -77,8 +77,8 @@
         "title": "Who is involved?",
         "paragraphs": [
           "The sender hands cash to an agent at the counter. The recipient visits an agent in the destination country to collect cash. An administrator can manually create a test client account without OTP; public registration still awaits SMS integration, and the phone number is not verified.",
-          "In the intended business flow, the sending agent enters the details, calculates the fee, and records the deposit. The destination agent finds the operation, checks the recipient’s identity, and confirms the cash payout. These actions are not yet available through the API.",
-          "An administrator can create admin, agent, and client accounts. Point-of-sale management, operations, and financial indicators still need to be connected.",
+          "The sending agent can enter the details and record the deposit. The destination agent finds the operation, checks the recipient’s identity, and confirms the cash payout. These actions are available in the MVP; this is not financial or regulatory approval.",
+          "An administrator can create admin, agent, and client accounts, manage points of sale and assignments, and configure fees and exchange rates.",
           "Agents receive a monthly salary. There are no per-operation commissions. In this project’s dashboard, profit means transfer fees collected; salaries and other costs are handled separately."
         ]
       },
@@ -87,7 +87,7 @@
         "title": "A transfer, step by step",
         "paragraphs": [
           "1. The sender gives cash to the agent in the sending country. The agent enters the available sender and recipient names and contact details, the amount, and the payout location.",
-          "2. The application calculates the fee: 2% from Senegal to Chad, or 7% from Chad to Senegal. The net amount is shown before the deposit is recorded.",
+          "2. The application deducts the fee from the cash handed over: 2% from Senegal to Chad, or 7% from Chad to Senegal. An administrator must configure the exchange rate; no fictional rate is used.",
           "3. The operation receives a unique reference and receipt. At the destination counter, the agent checks the recipient, hands over the expected amount, and marks the operation as paid.",
           "4. If the operation must be cancelled before payout, the administrator records a reason. This flow cannot cancel an operation that has already been paid."
         ]
@@ -96,16 +96,16 @@
         "id": "coulisses",
         "title": "What the application records",
         "paragraphs": [
-          "The PostgreSQL schema defines operation amounts, fees, countries, points of sale, agents, dates, and statuses. Deposit, payout, and receipt routes are not yet connected to this schema.",
-          "Dashboards and financial reports remain to be implemented. XOF and XAF totals should be shown separately until a conversion rule is confirmed.",
-          "The application is not connected to a bank, Wave, or another operator. Business operations are not yet stored in PostgreSQL."
+          "The FastAPI backend stores deposits, payouts, fees, applied exchange rates, receipts, and events in PostgreSQL after the corresponding migration is applied.",
+          "The workspaces show currencies separately. Clients see incoming transfers and amounts waiting for payout, never a wallet balance.",
+          "The application is not connected to a bank, Wave, or another operator. It records operations and does not move funds itself."
         ]
       },
       {
         "id": "realisation",
         "title": "How the real service will be prepared",
         "paragraphs": [
-          "First, the business must confirm the rules: the 2% and 7% fees, minimum and maximum amounts, identity checks, and the exchange rule between XOF and XAF.",
+          "The 2% and 7% fees and their deduction from the amount handed over are confirmed. The business must still provide actual exchange rates, transaction limits, and required identity checks.",
           "Next, agent accounts will be linked to their points of sale and operations will be stored in a central register. Permissions must prevent unauthorized agents from recording or paying an operation.",
           "No client or receipt QR is currently provided. Their use and secure receipt verification must be defined before implementation.",
           "Before real use, the business must test deposits in both directions, payouts, cancellations, receipts, financial reports, and action traceability."
@@ -115,8 +115,8 @@
         "id": "etat-actuel",
         "title": "What exists and what still needs confirmation",
         "paragraphs": [
-          "Phone/password login, sessions, and client/agent/admin workspaces are in place. Administrators can manually provision all three roles; public client registration awaits SMS OTP, and manually created client accounts have no SMS verification. Transfer routes are not yet connected, and the old demo data has been removed.",
-          "Before launch, the business still needs to confirm the XOF/XAF exchange rule, identity checks, limits, cancellation rules, and how accounts and data will be secured. The requirements and diagrams describe these needs."
+          "Phone/password login, sessions, role workspaces, and MVP transfer routes are in place. Public client registration awaits SMS OTP, and manually created client accounts have no SMS verification. Old demo data has been removed.",
+          "Migration 0002 has not been applied to the VPS. Before any real transfer, exchange rates, identity checks, limits, cancellations, security, backups, and applicable compliance must be validated."
         ]
       }
     ]

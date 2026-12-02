@@ -1,0 +1,408 @@
+import secrets
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import UUID, uuid4
+
+from fastapi import APIRouter, Depends, Header, HTTPException, status
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
+
+from ..database import DatabaseSession
+from ..models import (
+    FeeRule,
+    Operation,
+    OperationEvent,
+    PointAgent,
+    PointOfSale,
+    Receipt,
+    User,
+)
+from ..operations_schemas import (
+    AgentPointsResponse,
+    FeeRuleSummary,
+    OperationCreateRequest,
+    OperationSummary,
+    OperationsResponse,
+    PayoutConfirmation,
+    PointSummary,
+)
+from ..security import CurrentUser, require_csrf, require_roles
+from ..transfer_pricing import calculate_transfer_amounts
+
+router = APIRouter(prefix="/api")
+COUNTRY_CURRENCIES = {"SN": "XOF", "TD": "XAF"}
+
+
+def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
+    return FeeRuleSummary(
+        source_country=rule.source_country,
+        destination_country=rule.destination_country,
+        fee_percent=rule.fee_rate * Decimal("100"),
+        exchange_rate=rule.exchange_rate,
+        active=rule.active,
+    )
+
+
+def serialize_operation(operation: Operation) -> OperationSummary:
+    return OperationSummary(
+        id=operation.id,
+        receipt_number=operation.receipt_number,
+        sender_name=operation.sender_name,
+        recipient_name=operation.recipient_name,
+        source_country=operation.source_country,
+        destination_country=operation.destination_country,
+        source_currency=operation.source_currency,
+        destination_currency=operation.destination_currency,
+        amount_sent=operation.amount_sent,
+        fee_percent=operation.fee_rate * Decimal("100"),
+        fee_amount=operation.fee_amount,
+        exchange_rate=operation.exchange_rate,
+        amount_to_receive=operation.amount_to_receive,
+        source_point=PointSummary.model_validate(operation.source_point),
+        destination_point=PointSummary.model_validate(operation.destination_point),
+        status=operation.status,
+        created_at=operation.created_at,
+        paid_at=operation.paid_at,
+        qr_reference=operation.receipt.qr_reference if operation.receipt else None,
+    )
+
+
+def request_matches_operation(
+    payload: OperationCreateRequest,
+    operation: Operation,
+) -> bool:
+    return (
+        payload.sender_name == operation.sender_name
+        and payload.sender_phone == operation.sender_phone
+        and payload.recipient_name == operation.recipient_name
+        and payload.recipient_phone == operation.recipient_phone
+        and payload.amount_sent == operation.amount_sent
+        and payload.source_point_id == operation.source_point_id
+        and payload.destination_point_id == operation.destination_point_id
+    )
+
+
+@router.get(
+    "/fees",
+    response_model=list[FeeRuleSummary],
+    dependencies=[Depends(require_roles("admin", "agent", "client"))],
+)
+async def list_active_fees(session: DatabaseSession) -> list[FeeRuleSummary]:
+    rules = await session.scalars(
+        select(FeeRule)
+        .where(FeeRule.active.is_(True))
+        .order_by(FeeRule.source_country, FeeRule.destination_country)
+    )
+    return [serialize_fee_rule(rule) for rule in rules]
+
+
+@router.get(
+    "/agent/points",
+    response_model=AgentPointsResponse,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def list_agent_points(
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> AgentPointsResponse:
+    assigned_points = list(
+        await session.scalars(
+            select(PointOfSale)
+            .join(PointAgent, PointAgent.point_id == PointOfSale.id)
+            .where(
+                PointAgent.agent_id == user.id,
+                PointAgent.ended_at.is_(None),
+                PointOfSale.active.is_(True),
+            )
+            .order_by(PointOfSale.country_code, PointOfSale.city, PointOfSale.name)
+        )
+    )
+    destination_countries = {
+        "TD" if point.country_code == "SN" else "SN"
+        for point in assigned_points
+    }
+    destinations = list(
+        await session.scalars(
+            select(PointOfSale)
+            .where(
+                PointOfSale.active.is_(True),
+                PointOfSale.country_code.in_(destination_countries),
+            )
+            .order_by(PointOfSale.country_code, PointOfSale.city, PointOfSale.name)
+        )
+    )
+    return AgentPointsResponse(
+        assigned_points=[PointSummary.model_validate(point) for point in assigned_points],
+        available_destinations=[PointSummary.model_validate(point) for point in destinations],
+    )
+
+
+@router.get(
+    "/agent/operations",
+    response_model=OperationsResponse,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def list_agent_operations(
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> OperationsResponse:
+    assigned_point_ids = select(PointAgent.point_id).where(
+        PointAgent.agent_id == user.id,
+        PointAgent.ended_at.is_(None),
+    )
+    operations = await session.scalars(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(
+            or_(
+                Operation.source_point_id.in_(assigned_point_ids),
+                Operation.destination_point_id.in_(assigned_point_ids),
+            )
+        )
+        .order_by(Operation.created_at.desc())
+        .limit(200)
+    )
+    return OperationsResponse(items=[serialize_operation(item) for item in operations])
+
+
+@router.post(
+    "/agent/operations",
+    response_model=OperationSummary,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
+)
+async def create_cash_deposit(
+    payload: OperationCreateRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+    idempotency_key: UUID = Header(alias="Idempotency-Key"),
+) -> OperationSummary:
+    existing = await session.scalar(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(
+            Operation.recorded_by == user.id,
+            Operation.request_key == idempotency_key,
+        )
+    )
+    if existing is not None:
+        if not request_matches_operation(payload, existing):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cette clé de requête a déjà été utilisée pour un autre transfert.",
+            )
+        return serialize_operation(existing)
+
+    source_point = await session.scalar(
+        select(PointOfSale).where(
+            PointOfSale.id == payload.source_point_id,
+            PointOfSale.active.is_(True),
+        )
+    )
+    destination_point = await session.scalar(
+        select(PointOfSale).where(
+            PointOfSale.id == payload.destination_point_id,
+            PointOfSale.active.is_(True),
+        )
+    )
+    if source_point is None or destination_point is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Point de départ ou d’arrivée introuvable.",
+        )
+    if source_point.country_code == destination_point.country_code:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Le transfert doit relier le Sénégal et le Tchad.",
+        )
+
+    assignment = await session.scalar(
+        select(PointAgent).where(
+            PointAgent.point_id == source_point.id,
+            PointAgent.agent_id == user.id,
+            PointAgent.ended_at.is_(None),
+        )
+    )
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous n’êtes pas affecté au point de départ.",
+        )
+
+    fee_rule = await session.scalar(
+        select(FeeRule).where(
+            FeeRule.source_country == source_point.country_code,
+            FeeRule.destination_country == destination_point.country_code,
+            FeeRule.active.is_(True),
+            FeeRule.exchange_rate.is_not(None),
+        )
+    )
+    if fee_rule is None or fee_rule.exchange_rate is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Les frais et le taux de change de ce trajet ne sont pas configurés.",
+        )
+
+    try:
+        fee_amount, amount_to_receive = calculate_transfer_amounts(
+            payload.amount_sent,
+            fee_rule.fee_rate,
+            fee_rule.exchange_rate,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(error),
+        ) from error
+
+    now = datetime.now(timezone.utc)
+    receipt_number = f"TT-{uuid4().hex[:20].upper()}"
+    operation = Operation(
+        id=uuid4(),
+        receipt_number=receipt_number,
+        sender_name=payload.sender_name,
+        sender_phone=payload.sender_phone,
+        recipient_name=payload.recipient_name,
+        recipient_phone=payload.recipient_phone,
+        source_country=source_point.country_code,
+        destination_country=destination_point.country_code,
+        source_currency=COUNTRY_CURRENCIES[source_point.country_code],
+        destination_currency=COUNTRY_CURRENCIES[destination_point.country_code],
+        amount_sent=payload.amount_sent,
+        fee_rate=fee_rule.fee_rate,
+        exchange_rate=fee_rule.exchange_rate,
+        fee_amount=fee_amount,
+        amount_to_receive=amount_to_receive,
+        source_point=source_point,
+        destination_point=destination_point,
+        recorder=user,
+        recorded_by=user.id,
+        request_key=idempotency_key,
+        status="awaiting_payout",
+        created_at=now,
+    )
+    operation.receipt = Receipt(
+        id=uuid4(),
+        receipt_number=receipt_number,
+        qr_reference=secrets.token_urlsafe(24),
+        issued_at=now,
+    )
+    operation.events.append(
+        OperationEvent(
+            id=uuid4(),
+            actor=user,
+            actor_id=user.id,
+            event_type="deposit_recorded",
+            created_at=now,
+        )
+    )
+    session.add(operation)
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le transfert n’a pas pu être enregistré; réessaie avec la même clé de requête.",
+        ) from error
+
+    return serialize_operation(operation)
+
+
+@router.post(
+    "/agent/operations/{operation_id}/payout",
+    response_model=OperationSummary,
+    dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
+)
+async def confirm_cash_payout(
+    operation_id: UUID,
+    confirmation: PayoutConfirmation,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> OperationSummary:
+    if not confirmation.identity_and_cash_confirmed:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Confirme la vérification d’identité et la remise des espèces.",
+        )
+
+    operation = await session.scalar(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(Operation.id == operation_id)
+        .with_for_update()
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Transfert introuvable.",
+        )
+    if operation.status != "awaiting_payout":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ce transfert n’est plus en attente de paiement.",
+        )
+
+    assignment = await session.scalar(
+        select(PointAgent).where(
+            PointAgent.point_id == operation.destination_point_id,
+            PointAgent.agent_id == user.id,
+            PointAgent.ended_at.is_(None),
+        )
+    )
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Vous n’êtes pas affecté au point d’arrivée.",
+        )
+
+    operation.status = "paid"
+    operation.paid_by = user.id
+    operation.paid_at = datetime.now(timezone.utc)
+    operation.events.append(
+        OperationEvent(
+            id=uuid4(),
+            actor=user,
+            actor_id=user.id,
+            event_type="payout_confirmed",
+            created_at=operation.paid_at,
+        )
+    )
+    await session.commit()
+    return serialize_operation(operation)
+
+
+@router.get(
+    "/client/transfers",
+    response_model=OperationsResponse,
+    dependencies=[Depends(require_roles("client"))],
+)
+async def list_client_transfers(
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> OperationsResponse:
+    operations = await session.scalars(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(Operation.recipient_phone == user.phone)
+        .order_by(Operation.created_at.desc())
+        .limit(200)
+    )
+    return OperationsResponse(items=[serialize_operation(item) for item in operations])

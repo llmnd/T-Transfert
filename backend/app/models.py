@@ -152,6 +152,10 @@ class FeeRule(Base):
         ),
         CheckConstraint("source_country <> destination_country", name="ck_fee_rules_corridor"),
         CheckConstraint("fee_rate >= 0 AND fee_rate <= 1", name="ck_fee_rules_rate"),
+        CheckConstraint(
+            "exchange_rate IS NULL OR exchange_rate > 0",
+            name="ck_fee_rules_exchange_rate",
+        ),
         UniqueConstraint(
             "source_country",
             "destination_country",
@@ -163,6 +167,7 @@ class FeeRule(Base):
     source_country: Mapped[str] = mapped_column(CHAR(2), nullable=False)
     destination_country: Mapped[str] = mapped_column(CHAR(2), nullable=False)
     fee_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
     active: Mapped[bool] = mapped_column(nullable=False, default=True, server_default="true")
 
 
@@ -176,6 +181,10 @@ class Operation(Base):
         CheckConstraint("amount_sent > 0", name="ck_operations_amount_sent_positive"),
         CheckConstraint("fee_rate >= 0 AND fee_rate <= 1", name="ck_operations_fee_rate"),
         CheckConstraint("fee_amount >= 0", name="ck_operations_fee_amount"),
+        CheckConstraint(
+            "exchange_rate IS NULL OR exchange_rate > 0",
+            name="ck_operations_exchange_rate",
+        ),
         CheckConstraint("amount_to_receive > 0", name="ck_operations_receive_amount_positive"),
         CheckConstraint(
             "source_country IN ('SN', 'TD') AND destination_country IN ('SN', 'TD')",
@@ -201,6 +210,11 @@ class Operation(Base):
         Index("ix_operations_status_created", "status", "created_at"),
         Index("ix_operations_source_created", "source_point_id", text("created_at DESC")),
         Index("ix_operations_destination_created", "destination_point_id", text("created_at DESC")),
+        UniqueConstraint(
+            "recorded_by",
+            "request_key",
+            name="uq_operations_recorded_request_key",
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
@@ -215,6 +229,7 @@ class Operation(Base):
     destination_currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
     amount_sent: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     fee_rate: Mapped[Decimal] = mapped_column(Numeric(5, 4), nullable=False)
+    exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
     fee_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     amount_to_receive: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     source_point_id: Mapped[UUID] = mapped_column(
@@ -232,6 +247,7 @@ class Operation(Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    request_key: Mapped[UUID | None] = mapped_column(Uuid)
     paid_by: Mapped[UUID | None] = mapped_column(
         Uuid,
         ForeignKey("users.id", ondelete="RESTRICT"),

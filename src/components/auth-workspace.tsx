@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Building2, Eye, EyeOff, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, Building2, Eye, EyeOff, LogOut, Plus, ShieldCheck, Trash2, UserRound } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import type { Locale } from "@/lib/types";
 import styles from "@/styles/auth-workspace.module.css";
@@ -17,7 +17,65 @@ type SessionResponse = {
   user: WorkspaceUser;
   csrf_token: string;
 };
-type WorkspacePage = "overview" | "accounts" | "operations" | "payouts" | "transfers";
+type WorkspacePage = "overview" | "accounts" | "points" | "agents" | "pricing" | "operations" | "payouts" | "transfers";
+type CountryCode = "SN" | "TD";
+type CurrencyCode = "XOF" | "XAF";
+type PointSummary = {
+  id: string;
+  name: string;
+  city: string;
+  country_code: CountryCode;
+  active: boolean;
+};
+type AgentSummary = {
+  id: string;
+  full_name: string;
+  phone: string;
+  role: "agent";
+};
+type AgentAssignment = {
+  point_id: string;
+  agent_id: string;
+  agent_name: string;
+  agent_phone: string;
+  point: PointSummary;
+  assigned_at: string;
+};
+type FeeRule = {
+  source_country: CountryCode;
+  destination_country: CountryCode;
+  fee_percent: string;
+  exchange_rate: string | null;
+  active: boolean;
+};
+type AgentPoints = {
+  assigned_points: PointSummary[];
+  available_destinations: PointSummary[];
+};
+type TransferOperation = {
+  id: string;
+  receipt_number: string;
+  sender_name: string;
+  recipient_name: string;
+  source_country: CountryCode;
+  destination_country: CountryCode;
+  source_currency: CurrencyCode;
+  destination_currency: CurrencyCode;
+  amount_sent: string;
+  fee_percent: string;
+  fee_amount: string;
+  exchange_rate: string | null;
+  amount_to_receive: string;
+  source_point: PointSummary;
+  destination_point: PointSummary;
+  status: "awaiting_payout" | "paid" | "cancelled";
+  created_at: string;
+  paid_at: string | null;
+};
+type TransferPreview = {
+  feeCents: bigint;
+  receiveCents: bigint;
+};
 
 interface AuthWorkspaceProps {
   initialLocale: Locale;
@@ -68,6 +126,68 @@ async function readSession(response: Response): Promise<SessionResponse> {
     },
     csrf_token: csrfToken,
   };
+}
+
+async function ensureSuccess(response: Response, fallback: string): Promise<void> {
+  if (response.ok) return;
+  const payload: unknown = await response.json();
+  throw new Error(responseMessage(payload, fallback));
+}
+
+async function fetchJson<T>(path: string, fallback: string): Promise<T> {
+  const response = await apiFetch(path);
+  await ensureSuccess(response, fallback);
+  return response.json();
+}
+
+function formatAmount(value: string, currency: CurrencyCode): string {
+  const cents = parseScaledDecimal(value, 2);
+  if (cents === null) throw new Error("Montant reçu invalide.");
+  return formatCents(cents, currency);
+}
+
+function parseScaledDecimal(value: string, scale: number): bigint | null {
+  const match = /^(\d+)(?:\.(\d*))?$/.exec(value.trim());
+  if (!match || (match[2]?.length ?? 0) > scale) return null;
+  const fraction = (match[2] ?? "").padEnd(scale, "0");
+  return BigInt(`${match[1]}${fraction}`);
+}
+
+function formatCents(cents: bigint, currency: CurrencyCode): string {
+  const hundred = BigInt(100);
+  const whole = (cents / hundred).toLocaleString("fr-FR");
+  const fraction = (cents % hundred).toString().padStart(2, "0");
+  return `${whole},${fraction} ${currency}`;
+}
+
+function calculatePreview(amount: string, rule: FeeRule | undefined): TransferPreview | null {
+  if (!rule?.exchange_rate) return null;
+  const amountCents = parseScaledDecimal(amount, 2);
+  const feePercent = parseScaledDecimal(rule.fee_percent, 4);
+  const exchangeRate = parseScaledDecimal(rule.exchange_rate, 8);
+  if (amountCents === null || feePercent === null || exchangeRate === null || amountCents <= BigInt(0)) {
+    return null;
+  }
+
+  const feeCents = (amountCents * feePercent + BigInt(500000)) / BigInt(1000000);
+  const amountAfterFee = amountCents - feeCents;
+  const receiveCents = (amountAfterFee * exchangeRate + BigInt(50000000)) / BigInt(100000000);
+  if (amountAfterFee <= BigInt(0) || receiveCents <= BigInt(0)) return null;
+  return { feeCents, receiveCents };
+}
+
+function countryName(code: CountryCode): string {
+  return code === "SN" ? "Sénégal" : "Tchad";
+}
+
+function currencyForCountry(code: CountryCode): CurrencyCode {
+  return code === "SN" ? "XOF" : "XAF";
+}
+
+function operationStatus(status: TransferOperation["status"]): string {
+  if (status === "awaiting_payout") return "En attente de retrait";
+  if (status === "paid") return "Payé";
+  return "Annulé";
 }
 
 export function AuthWorkspace({ initialLocale }: AuthWorkspaceProps) {
@@ -245,13 +365,32 @@ function SecureWorkspace({
   onSignedOut: () => void;
 }) {
   const isAdmin = user.role === "admin";
-  const [page, setPage] = useState<WorkspacePage>(isAdmin ? "accounts" : "overview");
+  const [page, setPage] = useState<WorkspacePage>(
+    isAdmin ? "accounts" : user.role === "agent" ? "operations" : "overview",
+  );
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [reloadVersion, setReloadVersion] = useState(0);
+  const [points, setPoints] = useState<PointSummary[]>([]);
+  const [agents, setAgents] = useState<AgentSummary[]>([]);
+  const [assignments, setAssignments] = useState<AgentAssignment[]>([]);
+  const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
+  const [agentPoints, setAgentPoints] = useState<AgentPoints | null>(null);
+  const [operations, setOperations] = useState<TransferOperation[]>([]);
+  const [depositKey, setDepositKey] = useState("");
+  const [selectedSourcePointId, setSelectedSourcePointId] = useState("");
+  const [selectedDestinationPointId, setSelectedDestinationPointId] = useState("");
+  const [amountInput, setAmountInput] = useState("");
 
   const navigation: { id: WorkspacePage; label: string }[] = user.role === "admin"
-    ? [{ id: "accounts", label: "Comptes" }]
+    ? [
+        { id: "accounts", label: "Comptes" },
+        { id: "points", label: "Points de vente" },
+        { id: "agents", label: "Agents" },
+        { id: "pricing", label: "Frais et taux" },
+      ]
     : user.role === "agent"
       ? [
           { id: "operations", label: "Opérations" },
@@ -261,6 +400,55 @@ function SecureWorkspace({
           { id: "overview", label: "Mon espace" },
           { id: "transfers", label: "Mes transferts" },
         ];
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadWorkspace() {
+      try {
+        if (user.role === "admin") {
+          const [loadedPoints, loadedAgents, loadedAssignments, loadedFeeRules] = await Promise.all([
+            fetchJson<PointSummary[]>("/api/admin/points", "Chargement des points impossible."),
+            fetchJson<AgentSummary[]>("/api/admin/agents", "Chargement des agents impossible."),
+            fetchJson<AgentAssignment[]>("/api/admin/point-agents", "Chargement des affectations impossible."),
+            fetchJson<FeeRule[]>("/api/admin/fee-rules", "Chargement des tarifs impossible."),
+          ]);
+          if (active) {
+            setPoints(loadedPoints);
+            setAgents(loadedAgents);
+            setAssignments(loadedAssignments);
+            setFeeRules(loadedFeeRules);
+          }
+        } else if (user.role === "agent") {
+          const [loadedPoints, loadedOperations, loadedFees] = await Promise.all([
+            fetchJson<AgentPoints>("/api/agent/points", "Chargement des points de vente impossible."),
+            fetchJson<{ items: TransferOperation[] }>("/api/agent/operations", "Chargement des opérations impossible."),
+            fetchJson<FeeRule[]>("/api/fees", "Chargement des tarifs impossible."),
+          ]);
+          if (active) {
+            setAgentPoints(loadedPoints);
+            setOperations(loadedOperations.items);
+            setFeeRules(loadedFees);
+          }
+        } else {
+          const loadedTransfers = await fetchJson<{ items: TransferOperation[] }>(
+            "/api/client/transfers",
+            "Chargement des transferts impossible.",
+          );
+          if (active) setOperations(loadedTransfers.items);
+        }
+      } catch (loadError: unknown) {
+        if (active) setError(loadError instanceof Error ? loadError.message : "Chargement des données impossible.");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+
+    void loadWorkspace();
+    return () => {
+      active = false;
+    };
+  }, [user.role, reloadVersion]);
 
   async function signOut() {
     setError("");
@@ -313,7 +501,205 @@ function SecureWorkspace({
     }
   }
 
+  async function createPoint(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    try {
+      const response = await apiFetch("/api/admin/points", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({
+          name: String(values.get("name") ?? ""),
+          city: String(values.get("city") ?? ""),
+          country_code: String(values.get("country_code") ?? ""),
+        }),
+      });
+      await ensureSuccess(response, "Création du point impossible.");
+      setNotice("Le point de vente a été créé.");
+      form.reset();
+      setReloadVersion((version) => version + 1);
+    } catch (createError: unknown) {
+      setError(createError instanceof Error ? createError.message : "Création du point impossible.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function assignAgent(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const values = new FormData(event.currentTarget);
+    try {
+      const response = await apiFetch("/api/admin/point-agents", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({
+          point_id: String(values.get("point_id") ?? ""),
+          agent_id: String(values.get("agent_id") ?? ""),
+        }),
+      });
+      await ensureSuccess(response, "Affectation de l’agent impossible.");
+      setNotice("L’agent a été affecté au point de vente.");
+      setReloadVersion((version) => version + 1);
+    } catch (assignError: unknown) {
+      setError(assignError instanceof Error ? assignError.message : "Affectation de l’agent impossible.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function endAssignment(assignment: AgentAssignment) {
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiFetch("/api/admin/point-agents/end", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ point_id: assignment.point_id, agent_id: assignment.agent_id }),
+      });
+      await ensureSuccess(response, "Retrait de l’affectation impossible.");
+      setNotice("L’affectation a été terminée.");
+      setReloadVersion((version) => version + 1);
+    } catch (endError: unknown) {
+      setError(endError instanceof Error ? endError.message : "Retrait de l’affectation impossible.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function saveFeeRule(
+    event: FormEvent<HTMLFormElement>,
+    sourceCountry: CountryCode,
+    destinationCountry: CountryCode,
+  ) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const values = new FormData(event.currentTarget);
+    try {
+      const response = await apiFetch("/api/admin/fee-rules", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({
+          source_country: sourceCountry,
+          destination_country: destinationCountry,
+          fee_percent: String(values.get("fee_percent") ?? ""),
+          exchange_rate: String(values.get("exchange_rate") ?? ""),
+          active: values.get("active") === "on",
+        }),
+      });
+      await ensureSuccess(response, "Enregistrement du tarif impossible.");
+      setNotice(`Tarif ${countryName(sourceCountry)} → ${countryName(destinationCountry)} enregistré.`);
+      setReloadVersion((version) => version + 1);
+    } catch (saveError: unknown) {
+      setError(saveError instanceof Error ? saveError.message : "Enregistrement du tarif impossible.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function recordDeposit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const requestKey = depositKey || crypto.randomUUID();
+    setDepositKey(requestKey);
+    try {
+      const response = await apiFetch("/api/agent/operations", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+          "Idempotency-Key": requestKey,
+        },
+        body: JSON.stringify({
+          sender_name: String(values.get("sender_name") ?? ""),
+          sender_phone: String(values.get("sender_phone") ?? "") || null,
+          recipient_name: String(values.get("recipient_name") ?? ""),
+          recipient_phone: String(values.get("recipient_phone") ?? ""),
+          amount_sent: String(values.get("amount_sent") ?? ""),
+          source_point_id: String(values.get("source_point_id") ?? ""),
+          destination_point_id: String(values.get("destination_point_id") ?? ""),
+        }),
+      });
+      await ensureSuccess(response, "Enregistrement du transfert impossible.");
+      const created: Pick<
+        TransferOperation,
+        "receipt_number" | "fee_amount" | "source_currency" | "amount_to_receive" | "destination_currency"
+      > = await response.json();
+      setNotice(
+        `Transfert ${created.receipt_number} enregistré. Frais : ${formatAmount(created.fee_amount, created.source_currency)}. ` +
+        `Montant à remettre : ${formatAmount(created.amount_to_receive, created.destination_currency)}.`,
+      );
+      setDepositKey("");
+      setSelectedSourcePointId("");
+      setSelectedDestinationPointId("");
+      setAmountInput("");
+      form.reset();
+      setReloadVersion((version) => version + 1);
+    } catch (depositError: unknown) {
+      setError(depositError instanceof Error ? depositError.message : "Enregistrement du transfert impossible.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function confirmPayout(event: FormEvent<HTMLFormElement>, operationId: string) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await apiFetch(`/api/agent/operations/${encodeURIComponent(operationId)}/payout`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({ identity_and_cash_confirmed: true }),
+      });
+      await ensureSuccess(response, "Confirmation du paiement impossible.");
+      setNotice("Le paiement a été confirmé.");
+      setReloadVersion((version) => version + 1);
+    } catch (payoutError: unknown) {
+      setError(payoutError instanceof Error ? payoutError.message : "Confirmation du paiement impossible.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   const pageTitle = navigation.find((item) => item.id === page)?.label ?? "Mon espace";
+  const activePoints = points.filter((point) => point.active);
+  const activeAgents = agents.filter((agent) => agent.role === "agent");
+  const assignedPointIds = new Set(agentPoints?.assigned_points.map((point) => point.id) ?? []);
+  const selectedSourcePoint = agentPoints?.assigned_points.find((point) => point.id === selectedSourcePointId);
+  const selectedDestinationPoint = agentPoints?.available_destinations.find(
+    (point) => point.id === selectedDestinationPointId,
+  );
+  const selectedFeeRule = feeRules.find(
+    (rule) => rule.source_country === selectedSourcePoint?.country_code
+      && rule.destination_country === selectedDestinationPoint?.country_code,
+  );
+  const transferPreview = calculatePreview(amountInput, selectedFeeRule);
+  const eligibleDestinations = agentPoints?.available_destinations.filter(
+    (point) => !selectedSourcePoint || point.country_code !== selectedSourcePoint.country_code,
+  ) ?? [];
+  const pendingByCurrency = operations
+    .filter((operation) => operation.status === "awaiting_payout")
+    .reduce<Record<CurrencyCode, bigint>>((totals, operation) => {
+      const cents = parseScaledDecimal(operation.amount_to_receive, 2);
+      if (cents === null) throw new Error("Montant reçu invalide.");
+      totals[operation.destination_currency] += cents;
+      return totals;
+    }, { XOF: BigInt(0), XAF: BigInt(0) });
 
   return (
     <main className={styles.workspace}>
@@ -348,6 +734,7 @@ function SecureWorkspace({
         </header>
         {error ? <p className={styles.alert} role="alert">{error}</p> : null}
         {notice ? <p className={styles.success} role="status">{notice}</p> : null}
+        {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
         {page === "accounts" && isAdmin ? (
           <section className={styles.panel}>
             <div className={styles.panelHeading}>
@@ -372,34 +759,289 @@ function SecureWorkspace({
               </button>
             </form>
           </section>
-        ) : (
-          <section className={styles.emptyPanel}>
-            <div className={styles.emptyIcon}><ShieldCheck size={24} /></div>
-            <h2>{emptyTitle(user.role, page)}</h2>
-            <p>{emptyDescription(user.role, page)}</p>
+        ) : null}
+        {page === "points" && isAdmin ? (
+          <div className={styles.contentGrid}>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}>
+                <h2>Ajouter un point de vente</h2>
+                <p>Les points doivent correspondre à un lieu de départ ou de retrait réel.</p>
+              </div>
+              <form className={styles.form} onSubmit={(event) => void createPoint(event)}>
+                <label>Nom du point<input autoComplete="organization" maxLength={150} minLength={2} name="name" required /></label>
+                <label>Ville<input maxLength={100} minLength={2} name="city" required /></label>
+                <label>Pays
+                  <select defaultValue="SN" name="country_code">
+                    <option value="SN">Sénégal (XOF)</option>
+                    <option value="TD">Tchad (XAF)</option>
+                  </select>
+                </label>
+                <button className={styles.primaryButton} disabled={submitting} type="submit">
+                  <Plus size={16} /> Ajouter le point
+                </button>
+              </form>
+            </section>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}><h2>Points enregistrés</h2><p>{points.length} point(s)</p></div>
+              <div className={styles.list}>
+                {points.map((point) => (
+                  <article className={styles.listRow} key={point.id}>
+                    <div><strong>{point.name}</strong><span>{point.city} · {countryName(point.country_code)}</span></div>
+                    <span className={point.active ? styles.statusActive : styles.statusInactive}>{point.active ? "Actif" : "Inactif"}</span>
+                  </article>
+                ))}
+                {!points.length ? <p className={styles.muted}>Aucun point de vente n’est configuré.</p> : null}
+              </div>
+            </section>
+          </div>
+        ) : null}
+        {page === "agents" && isAdmin ? (
+          <div className={styles.contentGrid}>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}>
+                <h2>Affecter un agent</h2>
+                <p>Un agent peut être affecté à plusieurs points de vente.</p>
+              </div>
+              <form className={styles.form} onSubmit={(event) => void assignAgent(event)}>
+                <label>Agent
+                  <select defaultValue="" name="agent_id" required>
+                    <option disabled value="">Choisir un agent</option>
+                    {activeAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.full_name} · {agent.phone}</option>)}
+                  </select>
+                </label>
+                <label>Point de vente
+                  <select defaultValue="" name="point_id" required>
+                    <option disabled value="">Choisir un point</option>
+                    {activePoints.map((point) => <option key={point.id} value={point.id}>{point.name} · {point.city} ({point.country_code})</option>)}
+                  </select>
+                </label>
+                <button className={styles.primaryButton} disabled={submitting || !activeAgents.length || !activePoints.length} type="submit">
+                  Affecter l’agent <ArrowRight size={17} />
+                </button>
+              </form>
+            </section>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}><h2>Affectations actives</h2><p>Retirez une affectation lorsqu’elle n’est plus valable.</p></div>
+              <div className={styles.list}>
+                {assignments.map((assignment) => (
+                  <article className={styles.listRow} key={`${assignment.point_id}-${assignment.agent_id}`}>
+                    <div>
+                      <strong>{assignment.agent_name}</strong>
+                      <span>{assignment.agent_phone} · {assignment.point.name}, {assignment.point.city}</span>
+                    </div>
+                    <button
+                      aria-label={`Terminer l’affectation de ${assignment.agent_name} à ${assignment.point.name}`}
+                      className={styles.iconButton}
+                      disabled={submitting}
+                      onClick={() => void endAssignment(assignment)}
+                      type="button"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </article>
+                ))}
+                {!assignments.length ? <p className={styles.muted}>Aucune affectation active.</p> : null}
+              </div>
+            </section>
+          </div>
+        ) : null}
+        {page === "pricing" && isAdmin ? (
+          <div className={styles.pricingGrid}>
+            {([
+              { source: "SN", destination: "TD", defaultFee: "2.00" },
+              { source: "TD", destination: "SN", defaultFee: "7.00" },
+            ] as const).map((corridor) => {
+              const rule = feeRules.find(
+                (item) => item.source_country === corridor.source && item.destination_country === corridor.destination,
+              );
+              return (
+                <section className={styles.panel} key={`${corridor.source}-${corridor.destination}`}>
+                  <div className={styles.panelHeading}>
+                    <h2>{countryName(corridor.source)} → {countryName(corridor.destination)}</h2>
+                    <p>Les frais sont déduits du montant remis par l’expéditeur. Le taux de change doit être fourni et validé par l’administrateur.</p>
+                  </div>
+                  <form className={styles.form} onSubmit={(event) => void saveFeeRule(event, corridor.source, corridor.destination)}>
+                    <label>Frais (%)<input defaultValue={rule?.fee_percent ?? corridor.defaultFee} max="99.99" min="0" name="fee_percent" required step="0.01" type="number" /></label>
+                    <label>Taux de change (1 unité source = ? destination)
+                      <input defaultValue={rule?.exchange_rate ?? ""} min="0.00000001" name="exchange_rate" required step="0.00000001" type="number" />
+                    </label>
+                    <label className={styles.checkboxLabel}>
+                      <input defaultChecked={rule?.active ?? true} name="active" type="checkbox" />
+                      Tarif actif
+                    </label>
+                    {rule ? <p className={styles.rateSummary}>Actuellement : {rule.fee_percent}% · taux {rule.exchange_rate ?? "non renseigné"} · {rule.active ? "actif" : "inactif"}</p> : null}
+                    <button className={styles.primaryButton} disabled={submitting} type="submit">
+                      Enregistrer le tarif <ArrowRight size={17} />
+                    </button>
+                  </form>
+                </section>
+              );
+            })}
+          </div>
+        ) : null}
+        {page === "operations" && user.role === "agent" ? (
+          <div className={styles.contentGrid}>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}>
+                <h2>Enregistrer un dépôt en espèces</h2>
+                <p>Les frais configurés sont retenus sur le montant saisi. Le backend calcule le montant exact à retirer.</p>
+              </div>
+              {!agentPoints?.assigned_points.length ? <p className={styles.alert}>Aucun point n’est affecté à votre compte. Contactez un administrateur.</p> : null}
+              <form className={styles.form} onSubmit={(event) => void recordDeposit(event)}>
+                <label>Point de départ
+                  <select
+                    value={selectedSourcePointId}
+                    name="source_point_id"
+                    onChange={(event) => {
+                      setSelectedSourcePointId(event.target.value);
+                      setSelectedDestinationPointId("");
+                      setDepositKey("");
+                    }}
+                    required
+                  >
+                    <option value="">Choisir le point de départ</option>
+                    {agentPoints?.assigned_points.map((point) => <option key={point.id} value={point.id}>{point.name} · {point.city} ({point.country_code})</option>)}
+                  </select>
+                </label>
+                <label>Point de retrait
+                  <select
+                    disabled={!selectedSourcePoint}
+                    name="destination_point_id"
+                    onChange={(event) => {
+                      setSelectedDestinationPointId(event.target.value);
+                      setDepositKey("");
+                    }}
+                    required
+                    value={selectedDestinationPointId}
+                  >
+                    <option value="">Choisir le point de retrait</option>
+                    {eligibleDestinations.map((point) => <option key={point.id} value={point.id}>{point.name} · {point.city} ({point.country_code})</option>)}
+                  </select>
+                </label>
+                <label>Nom de l’expéditeur<input autoComplete="name" maxLength={200} minLength={2} name="sender_name" onChange={() => setDepositKey("")} required /></label>
+                <label>Téléphone de l’expéditeur (facultatif)<input autoComplete="tel" maxLength={32} name="sender_phone" onChange={() => setDepositKey("")} /></label>
+                <label>Nom du bénéficiaire<input maxLength={200} minLength={2} name="recipient_name" onChange={() => setDepositKey("")} required /></label>
+                <label>Téléphone du bénéficiaire<input autoComplete="tel" maxLength={32} name="recipient_phone" onChange={() => setDepositKey("")} required /></label>
+                <label>Montant remis par l’expéditeur
+                  <input
+                    min="0.01"
+                    name="amount_sent"
+                    onChange={(event) => {
+                      setAmountInput(event.target.value);
+                      setDepositKey("");
+                    }}
+                    required
+                    step="0.01"
+                    type="number"
+                    value={amountInput}
+                  />
+                </label>
+                {selectedSourcePoint && selectedDestinationPoint ? (
+                  selectedFeeRule?.exchange_rate ? (
+                    transferPreview ? (
+                      <div className={styles.quotePanel} aria-live="polite">
+                        <strong>Estimation avant enregistrement</strong>
+                        <span>Frais retenus : {formatCents(transferPreview.feeCents, currencyForCountry(selectedSourcePoint.country_code))} ({selectedFeeRule.fee_percent} %)</span>
+                        <span>Montant à remettre : {formatCents(transferPreview.receiveCents, currencyForCountry(selectedDestinationPoint.country_code))}</span>
+                        <small>Le calcul final est effectué et enregistré par le serveur.</small>
+                      </div>
+                    ) : amountInput ? (
+                      <p className={styles.alert} role="status">Le montant saisi est invalide ou trop faible après déduction des frais.</p>
+                    ) : null
+                  ) : selectedFeeRule ? (
+                    <p className={styles.alert} role="status">Le taux de change de ce trajet n’est pas configuré; le transfert ne peut pas être enregistré.</p>
+                  ) : (
+                    <p className={styles.alert} role="status">Aucun tarif actif n’est configuré pour ce trajet.</p>
+                  )
+                ) : null}
+                <button className={styles.primaryButton} disabled={submitting || !agentPoints?.assigned_points.length || !transferPreview} type="submit">
+                  {submitting ? "Enregistrement…" : "Enregistrer le transfert"} <ArrowRight size={17} />
+                </button>
+              </form>
+            </section>
+            <section className={styles.panel}>
+              <div className={styles.panelHeading}><h2>Opérations récentes</h2><p>Transferts associés à vos points de vente.</p></div>
+              <OperationList operations={operations} />
+            </section>
+          </div>
+        ) : null}
+        {page === "payouts" && user.role === "agent" ? (
+          <section className={styles.panel}>
+            <div className={styles.panelHeading}><h2>Confirmer un retrait</h2><p>Vérifiez l’identité du bénéficiaire et remettez les espèces avant confirmation.</p></div>
+            <div className={styles.operationList}>
+              {operations.filter((operation) => operation.status === "awaiting_payout" && assignedPointIds.has(operation.destination_point.id)).map((operation) => (
+                <article className={styles.operationCard} key={operation.id}>
+                  <OperationDetails operation={operation} />
+                  <form className={styles.payoutForm} onSubmit={(event) => void confirmPayout(event, operation.id)}>
+                    <label className={styles.checkboxLabel}>
+                      <input required type="checkbox" />
+                      Identité vérifiée et espèces remises
+                    </label>
+                    <button className={styles.primaryButton} disabled={submitting} type="submit">
+                      Confirmer le paiement <ArrowRight size={17} />
+                    </button>
+                  </form>
+                </article>
+              ))}
+              {!operations.some((operation) => operation.status === "awaiting_payout" && assignedPointIds.has(operation.destination_point.id))
+                ? <p className={styles.muted}>Aucun transfert en attente de retrait à vos points de vente.</p>
+                : null}
+            </div>
           </section>
-        )}
+        ) : null}
+        {page === "overview" && user.role === "client" ? (
+          <section className={styles.panel}>
+            <div className={styles.panelHeading}>
+              <h2>Bienvenue, {user.full_name}</h2>
+              <p>Votre espace présente uniquement les transferts entrants associés à votre numéro. Il ne s’agit pas d’un portefeuille.</p>
+            </div>
+            <div className={styles.pendingSummary}>
+              <div><span>En attente de retrait</span><strong>{formatCents(pendingByCurrency.XAF, "XAF")}</strong></div>
+              <div><span>En attente de retrait</span><strong>{formatCents(pendingByCurrency.XOF, "XOF")}</strong></div>
+            </div>
+            <button className={styles.secondaryButton} onClick={() => setPage("transfers")} type="button">Voir mes transferts</button>
+          </section>
+        ) : null}
+        {page === "transfers" && user.role === "client" ? (
+          <section className={styles.panel}>
+            <div className={styles.panelHeading}><h2>Transferts entrants</h2><p>Historique associé à votre numéro de téléphone. Les montants en attente ne sont pas un solde de portefeuille.</p></div>
+            <OperationList operations={operations} clientView />
+          </section>
+        ) : null}
       </section>
     </main>
   );
 }
 
-function emptyTitle(role: UserRole, page: WorkspacePage): string {
-  if (role === "client" && page === "transfers") return "Aucun transfert chargé";
-  if (role === "agent" && page === "payouts") return "Aucun paiement chargé";
-  if (role === "agent") return "Aucune opération chargée";
-  if (role === "client") return "Bienvenue dans votre espace";
-  return "Espace sécurisé";
+function OperationList({ operations, clientView = false }: { operations: TransferOperation[]; clientView?: boolean }) {
+  if (!operations.length) return <p className={styles.muted}>Aucun transfert n’est disponible pour le moment.</p>;
+  return (
+    <div className={styles.operationList}>
+      {operations.map((operation) => (
+        <article className={styles.operationCard} key={operation.id}>
+          <OperationDetails clientView={clientView} operation={operation} />
+        </article>
+      ))}
+    </div>
+  );
 }
 
-function emptyDescription(role: UserRole, page: WorkspacePage): string {
-  if (role === "client") {
-    return page === "transfers"
-      ? "L’historique affichera uniquement les transferts associés à votre compte une fois les routes métier connectées."
-      : "Vos informations de compte sont sécurisées. Les données de transfert apparaîtront lorsqu’elles seront reliées au backend.";
-  }
-  if (page === "payouts") {
-    return "Les paiements apparaîtront ici lorsqu’ils seront chargés depuis les opérations autorisées pour votre point de vente.";
-  }
-  return "Les opérations réelles seront affichées ici après la connexion des routes métier. Aucune donnée de démonstration n’est utilisée.";
+function OperationDetails({ operation, clientView = false }: { operation: TransferOperation; clientView?: boolean }) {
+  return (
+    <div className={styles.operationDetails}>
+      <div className={styles.operationHeading}>
+        <div><strong>{operation.receipt_number}</strong><span>{new Date(operation.created_at).toLocaleString("fr-FR")}</span></div>
+        <span className={operation.status === "paid" ? styles.statusActive : styles.statusBadge}>{operationStatus(operation.status)}</span>
+      </div>
+      <p className={styles.route}>{operation.source_point.city} → {operation.destination_point.city}</p>
+      {clientView ? <p className={styles.people}>Expéditeur : {operation.sender_name}</p> : (
+        <p className={styles.people}>{operation.sender_name} → {operation.recipient_name}</p>
+      )}
+      <div className={styles.amountGrid}>
+        <div><span>Montant remis</span><strong>{formatAmount(operation.amount_sent, operation.source_currency)}</strong></div>
+        <div><span>Frais ({operation.fee_percent} %)</span><strong>{formatAmount(operation.fee_amount, operation.source_currency)}</strong></div>
+        <div><span>À remettre</span><strong>{formatAmount(operation.amount_to_receive, operation.destination_currency)}</strong></div>
+      </div>
+    </div>
+  );
 }

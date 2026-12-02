@@ -49,6 +49,43 @@
 .panel .form { max-width: 510px; }
 .emptyPanel { min-height: 280px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
 .emptyIcon { margin-bottom: 17px; }
+.loading { padding: 14px; border-radius: 9px; background: #edf0f8; color: #455b96; font-size: 12px; }
+.contentGrid, .pricingGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 18px; }
+.pricingGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.list, .operationList { display: grid; gap: 10px; margin-top: 20px; }
+.listRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #eceef2; border-radius: 9px; }
+.listRow strong, .listRow span:not(.statusActive, .statusInactive) { display: block; }
+.listRow strong { font-size: 12px; }
+.listRow div > span { margin-top: 5px; color: #77818e; font-size: 11px; }
+.statusActive, .statusInactive, .statusBadge { display: inline-flex; align-items: center; padding: 5px 8px; border-radius: 20px; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.statusActive { background: #edf7f0; color: #28603a; }
+.statusInactive { background: #f2f3f5; color: #75808d; }
+.statusBadge { background: #fff4e5; color: #80551c; }
+.iconButton { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 7px; background: #fff0ed; color: #913f35; cursor: pointer; }
+.iconButton:disabled { opacity: .5; cursor: wait; }
+.checkboxLabel { display: flex !important; grid-template-columns: auto 1fr; align-items: center; gap: 9px !important; }
+.checkboxLabel input { width: 16px; min-height: 16px; accent-color: #293d78; }
+.quotePanel { display: grid; gap: 7px; padding: 14px; border: 1px solid #dfe5f2; border-radius: 9px; background: #f5f7fc; color: #43516f; font-size: 12px; }
+.quotePanel strong { color: #293d78; font-size: 13px; }
+.quotePanel small { color: #77818e; font-size: 10px; }
+.rateSummary, .muted { color: #77818e; font-size: 12px; line-height: 1.6; }
+.operationCard { padding: 17px; border: 1px solid #e8eaf0; border-radius: 10px; background: #fff; }
+.operationHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.operationHeading strong, .operationHeading span { display: block; }
+.operationHeading strong { font-size: 12px; }
+.operationHeading div > span { margin-top: 5px; color: #8992a1; font-size: 10px; }
+.route { margin: 15px 0 5px; color: #293d78; font-size: 15px; font-weight: 600; }
+.people { margin: 0; color: #77818e; font-size: 11px; }
+.amountGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; margin-top: 15px; }
+.amountGrid div { display: grid; gap: 5px; }
+.amountGrid span, .pendingSummary span { color: #8992a1; font-size: 10px; }
+.amountGrid strong { font-size: 11px; }
+.payoutForm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 17px; padding-top: 14px; border-top: 1px solid #eceef2; }
+.pendingSummary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 22px 0; }
+.pendingSummary div { display: grid; gap: 8px; padding: 16px; border-radius: 9px; background: #f6f7fa; }
+.pendingSummary strong { color: #293d78; font-size: 17px; }
+.secondaryButton { min-height: 40px; padding: 0 14px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #293d78; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.secondaryButton:hover { background: #f4f6fb; }
 
 @media (max-width: 700px) {
   .workspace { grid-template-columns: 1fr; }
@@ -61,4 +98,8 @@
   .signOutButton { position: absolute; top: 17px; right: 12px; padding: 8px; font-size: 0; }
   .signOutButton svg { width: 19px; height: 19px; }
   .main { padding-top: 24px; }
+  .contentGrid, .pricingGrid { grid-template-columns: 1fr; }
+  .amountGrid { grid-template-columns: 1fr; }
+  .payoutForm { align-items: stretch; flex-direction: column; }
+  .pendingSummary { grid-template-columns: 1fr; }
 }

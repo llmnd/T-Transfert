@@ -1,0 +1,464 @@
+from collections.abc import Iterator
+from datetime import datetime, timezone
+from decimal import Decimal
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+
+class QueueSession:
+    def __init__(self, scalar_results: list[object | None]) -> None:
+        self.scalar_results = list(scalar_results)
+        self.added: list[object] = []
+        self.committed = False
+
+    async def scalar(self, statement):
+        assert self.scalar_results, f"Unexpected scalar query: {statement}"
+        return self.scalar_results.pop(0)
+
+    def add(self, instance: object) -> None:
+        self.added.append(instance)
+
+    async def commit(self) -> None:
+        self.committed = True
+
+    async def rollback(self) -> None:
+        self.committed = False
+
+
+class RowsSession:
+    def __init__(self, rows: list[object], expected_phone: str) -> None:
+        self.rows = rows
+        self.expected_phone = expected_phone
+
+    async def scalars(self, statement):
+        assert self.expected_phone in statement.compile().params.values()
+        return self.rows
+
+
+@pytest.fixture
+def api_for_user(
+    monkeypatch: pytest.MonkeyPatch,
+) -> Iterator[tuple[TestClient, dict[str, object]]]:
+    monkeypatch.setenv(
+        "DATABASE_URL",
+        "postgresql+asyncpg://postgres:postgres@localhost:5432/t_transfert",
+    )
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-secret-key-for-operations-only")
+
+    from app.database import get_db
+    from app.main import app
+    from app.security import get_current_user, require_csrf
+
+    state: dict[str, object] = {}
+
+    async def override_session():
+        yield state["session"]
+
+    async def override_user():
+        return state["user"]
+
+    async def override_csrf() -> None:
+        return None
+
+    app.dependency_overrides[get_db] = override_session
+    app.dependency_overrides[get_current_user] = override_user
+    app.dependency_overrides[require_csrf] = override_csrf
+    with TestClient(app) as client:
+        yield client, state
+    app.dependency_overrides.pop(get_db, None)
+    app.dependency_overrides.pop(get_current_user, None)
+    app.dependency_overrides.pop(require_csrf, None)
+
+
+def build_test_operation():
+    from app.models import Operation, PointOfSale, Receipt
+
+    now = datetime.now(timezone.utc)
+    source = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    destination = PointOfSale(
+        id=uuid4(),
+        name="N'Djamena",
+        city="N'Djamena",
+        country_code="TD",
+        active=True,
+    )
+    operation = Operation(
+        id=uuid4(),
+        receipt_number="TT-TEST-1",
+        sender_name="Sender Test",
+        sender_phone="+221770000001",
+        recipient_name="Recipient Test",
+        recipient_phone="+235660000000",
+        source_country="SN",
+        destination_country="TD",
+        source_currency="XOF",
+        destination_currency="XAF",
+        amount_sent=Decimal("1000.00"),
+        fee_rate=Decimal("0.02"),
+        exchange_rate=Decimal("1.5"),
+        fee_amount=Decimal("20.00"),
+        amount_to_receive=Decimal("1470.00"),
+        source_point_id=source.id,
+        destination_point_id=destination.id,
+        source_point=source,
+        destination_point=destination,
+        recorded_by=uuid4(),
+        request_key=uuid4(),
+        status="awaiting_payout",
+        created_at=now,
+    )
+    operation.receipt = Receipt(
+        id=uuid4(),
+        receipt_number=operation.receipt_number,
+        qr_reference="test-receipt-reference",
+        issued_at=now,
+    )
+    return operation
+
+
+def test_reverse_route_fee_is_deducted_before_currency_conversion() -> None:
+    from app.transfer_pricing import calculate_transfer_amounts
+
+    fee, receive = calculate_transfer_amounts(
+        Decimal("1000.00"),
+        Decimal("0.07"),
+        Decimal("1.5"),
+    )
+
+    assert fee == Decimal("70.00")
+    assert receive == Decimal("1395.00")
+
+
+def test_agent_records_cash_deposit_using_configured_fee_and_rate(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import FeeRule, PointAgent, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent_id = uuid4()
+    agent = User(
+        id=agent_id,
+        full_name="Test Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    source = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    destination = PointOfSale(
+        id=uuid4(),
+        name="N'Djamena",
+        city="N'Djamena",
+        country_code="TD",
+        active=True,
+    )
+    assignment = PointAgent(
+        point_id=source.id,
+        agent_id=agent_id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    fee_rule = FeeRule(
+        id=uuid4(),
+        source_country="SN",
+        destination_country="TD",
+        fee_rate=Decimal("0.02"),
+        exchange_rate=Decimal("1.5"),
+        active=True,
+    )
+    session = QueueSession([None, source, destination, assignment, fee_rule])
+    state["user"] = agent
+    state["session"] = session
+    key = uuid4()
+
+    response = client.post(
+        "/api/agent/operations",
+        headers={"Idempotency-Key": str(key)},
+        json={
+            "sender_name": "Sender Test",
+            "sender_phone": "+221770000001",
+            "recipient_name": "Recipient Test",
+            "recipient_phone": "+235660000000",
+            "amount_sent": "1000.00",
+            "source_point_id": str(source.id),
+            "destination_point_id": str(destination.id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["fee_amount"] == "20.00"
+    assert response.json()["amount_to_receive"] == "1470.00"
+    assert response.json()["source_currency"] == "XOF"
+    assert response.json()["destination_currency"] == "XAF"
+    assert response.json()["qr_reference"]
+    assert session.committed
+
+
+def test_agent_cannot_record_transfer_without_configured_exchange_rate(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import PointAgent, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent_id = uuid4()
+    agent = User(
+        id=agent_id,
+        full_name="Test Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    source = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    destination = PointOfSale(
+        id=uuid4(),
+        name="N'Djamena",
+        city="N'Djamena",
+        country_code="TD",
+        active=True,
+    )
+    assignment = PointAgent(
+        point_id=source.id,
+        agent_id=agent_id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([None, source, destination, assignment, None])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        "/api/agent/operations",
+        headers={"Idempotency-Key": str(uuid4())},
+        json={
+            "sender_name": "Sender Test",
+            "recipient_name": "Recipient Test",
+            "recipient_phone": "+235660000000",
+            "amount_sent": "1000.00",
+            "source_point_id": str(source.id),
+            "destination_point_id": str(destination.id),
+        },
+    )
+
+    assert response.status_code == 409
+    assert "taux de change" in response.json()["detail"]
+    assert session.added == []
+    assert not session.committed
+
+
+def test_client_transfer_list_is_scoped_to_the_authenticated_phone(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    phone = "+235660000000"
+    user = User(
+        id=uuid4(),
+        full_name="Test Client",
+        phone=phone,
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="client", permissions=[]),
+        status="active",
+    )
+    state["user"] = user
+    state["session"] = RowsSession([build_test_operation()], expected_phone=phone)
+
+    response = client.get("/api/client/transfers")
+
+    assert response.status_code == 200
+    assert len(response.json()["items"]) == 1
+    assert response.json()["items"][0]["recipient_name"] == "Recipient Test"
+    assert "recipient_phone" not in response.json()["items"][0]
+
+
+def test_non_client_cannot_access_client_transfer_list(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Test Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["session"] = RowsSession([], expected_phone="")
+
+    response = client.get("/api/client/transfers")
+
+    assert response.status_code == 403
+
+
+def test_admin_can_list_active_agent_assignments(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import PointAgent, PointOfSale, Role, User
+
+    client, state = api_for_user
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar Plateau",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    agent = User(
+        id=uuid4(),
+        full_name="Test Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=point.id,
+        agent_id=agent.id,
+        point=point,
+        agent=agent,
+        assigned_at=datetime.now(timezone.utc),
+    )
+
+    class AssignmentSession:
+        async def scalars(self, statement):
+            return [assignment]
+
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Test Admin",
+        phone="+221770000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+    )
+    state["session"] = AssignmentSession()
+
+    response = client.get("/api/admin/point-agents")
+
+    assert response.status_code == 200
+    assert response.json()[0]["agent_name"] == "Test Agent"
+    assert response.json()[0]["point"]["name"] == "Dakar Plateau"
+
+
+def test_agent_can_retry_the_same_deposit_without_creating_a_duplicate(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=operation.recorded_by,
+        full_name="Test Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    session = QueueSession([operation])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        "/api/agent/operations",
+        headers={"Idempotency-Key": str(operation.request_key)},
+        json={
+            "sender_name": operation.sender_name,
+            "sender_phone": operation.sender_phone,
+            "recipient_name": operation.recipient_name,
+            "recipient_phone": operation.recipient_phone,
+            "amount_sent": str(operation.amount_sent),
+            "source_point_id": str(operation.source_point_id),
+            "destination_point_id": str(operation.destination_point_id),
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["id"] == str(operation.id)
+    assert session.added == []
+    assert not session.committed
+
+
+def test_agent_cannot_confirm_a_payout_twice(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    operation.status = "paid"
+    agent = User(
+        id=uuid4(),
+        full_name="Test Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    session = QueueSession([operation])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={"identity_and_cash_confirmed": True},
+    )
+
+    assert response.status_code == 409
+    assert not session.committed
+
+
+def test_destination_agent_can_confirm_payout_after_verification(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.destination_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([operation, assignment])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={"identity_and_cash_confirmed": True},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "paid"
+    assert operation.paid_by == agent.id
+    assert session.committed
