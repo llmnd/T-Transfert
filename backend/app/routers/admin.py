@@ -36,6 +36,7 @@ from ..operations_schemas import (
     AgentAssignmentSummary,
     AuditEventSummary,
     AuditEventsResponse,
+    AdminPointSummary,
     CashClosingAdjustmentSummary,
     CashClosingsResponse,
     CashClosingSummary,
@@ -427,14 +428,44 @@ async def get_admin_operation_receipt(
 
 @router.get(
     "/points",
-    response_model=list[PointSummary],
+    response_model=list[AdminPointSummary],
     dependencies=[Depends(require_roles("admin"))],
 )
-async def list_points(session: DatabaseSession) -> list[PointSummary]:
-    points = await session.scalars(
+async def list_points(session: DatabaseSession) -> list[AdminPointSummary]:
+    points = list(await session.scalars(
         select(PointOfSale).order_by(PointOfSale.country_code, PointOfSale.city, PointOfSale.name)
+    ))
+    point_ids = [point.id for point in points]
+    active_sessions = (
+        list(
+            await session.scalars(
+                select(CashSession)
+                .options(*cash_session_options())
+                .where(
+                    CashSession.point_id.in_(point_ids),
+                    CashSession.closed_at.is_(None),
+                )
+            )
+        )
+        if point_ids
+        else []
     )
-    return [PointSummary.model_validate(point) for point in points]
+    totals = await cash_sessions_totals(session, active_sessions)
+    sessions_by_point = {
+        cash_session.point_id: await serialize_cash_session(
+            session,
+            cash_session,
+            totals[cash_session.id],
+        )
+        for cash_session in active_sessions
+    }
+    return [
+        AdminPointSummary(
+            **PointSummary.model_validate(point).model_dump(),
+            active_cash_session=sessions_by_point.get(point.id),
+        )
+        for point in points
+    ]
 
 
 @router.post(

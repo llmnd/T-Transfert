@@ -261,6 +261,10 @@ class CashSessionSummary(BaseModel):
     adjustments: list[CashSessionAdjustmentSummary]
 
 
+class AdminPointSummary(PointSummary):
+    active_cash_session: CashSessionSummary | None
+
+
 class CashSessionStatusResponse(BaseModel):
     active_session: CashSessionSummary | None
     last_closed_session: CashSessionSummary | None

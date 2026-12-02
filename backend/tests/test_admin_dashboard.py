@@ -117,6 +117,64 @@ def test_admin_dashboard_returns_real_counts_and_seven_day_chart_data(
     assert sum(day["paid"] for day in data["last_seven_days"]) == 3
 
 
+def test_admin_points_include_active_cash_session_details() -> None:
+    from app.models import CashSession, PointOfSale, Role, User
+    from app.routers.admin import list_points
+
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    opener = User(
+        id=uuid4(),
+        full_name="Cashier Agent",
+        phone="+221770000111",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    opened_at = datetime(2026, 12, 2, 18, 30, tzinfo=timezone.utc)
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=opener.id,
+        opened_at=opened_at,
+        opening_balance=Decimal("25000.00"),
+        opening_expected_balance=Decimal("24000.00"),
+        opening_variance=Decimal("1000.00"),
+        point=point,
+        opener=opener,
+        closer=None,
+        adjustments=[],
+    )
+
+    class PointSession:
+        async def scalars(self, statement):
+            statement_text = str(statement)
+            if "FROM points_of_sale" in statement_text:
+                return iter([point])
+            if "FROM cash_sessions" in statement_text:
+                return iter([cash_session])
+            raise AssertionError(f"Unexpected query: {statement_text}")
+
+        async def execute(self, statement):
+            return SimpleNamespace(all=lambda: [])
+
+    results = asyncio.run(list_points(PointSession()))
+
+    assert len(results) == 1
+    active_session = results[0].active_cash_session
+    assert active_session is not None
+    assert active_session.opened_by.full_name == "Cashier Agent"
+    assert active_session.opened_at == opened_at
+    assert active_session.opening_balance == Decimal("25000.00")
+    assert active_session.opening_variance == Decimal("1000.00")
+
+
 def test_non_admin_cannot_read_admin_resources(
     dashboard_client: tuple[TestClient, DashboardSession],
 ) -> None:
