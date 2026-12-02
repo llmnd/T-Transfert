@@ -1,0 +1,59 @@
+.authPage { min-height: 100vh; display: grid; place-items: center; padding: 28px 18px; background: #f4f5f8; color: #242d35; }
+.authCard { width: min(460px, 100%); padding: clamp(24px, 6vw, 46px); border: 1px solid #e8eaf0; border-radius: 18px; background: #fff; box-shadow: 0 20px 70px rgb(34 47 39 / 7%); }
+.brandMark, .emptyIcon { display: grid; width: 43px; height: 43px; place-items: center; border-radius: 13px; background: #e9edf8; color: #344d8f; }
+.eyebrow { margin: 20px 0 8px; color: #77819a; font-size: 10px; font-weight: 700; letter-spacing: .14em; }
+.authCard h1 { margin: 0; font-family: var(--font-editorial); font-size: clamp(30px, 7vw, 39px); font-weight: 400; line-height: 1.12; }
+.intro, .securityNote { color: #747d89; font-size: 13px; line-height: 1.6; }
+.form { display: grid; gap: 16px; margin-top: 24px; }
+.form label { display: grid; gap: 7px; color: #56616d; font-size: 12px; font-weight: 600; }
+.form input, .form select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #dfe3e9; border-radius: 8px; outline: none; background: #fff; color: #28323c; font: inherit; font-size: 14px; }
+.form input:focus, .form select:focus { border-color: #667bb4; box-shadow: 0 0 0 3px rgb(84 110 175 / 12%); }
+.primaryButton { display: inline-flex; min-height: 45px; align-items: center; justify-content: center; gap: 10px; padding: 0 17px; border: 0; border-radius: 8px; background: #293d78; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.primaryButton:disabled { opacity: .6; cursor: wait; }
+.alert, .success { padding: 11px 13px; border-radius: 8px; font-size: 12px; line-height: 1.5; }
+.alert { background: #fff0ed; color: #913f35; }
+.success { background: #edf7f0; color: #28603a; }
+.signupNotice { display: flex; gap: 10px; margin-top: 23px; padding: 12px; border-radius: 9px; background: #f4f6fb; color: #53658f; }
+.signupNotice svg { flex: 0 0 auto; margin-top: 2px; }
+.signupNotice p { margin: 0; font-size: 11px; line-height: 1.55; }
+.securityNote { margin-bottom: 0; font-size: 11px; }
+.fullScreenMessage { min-height: 100vh; display: grid; place-items: center; background: #f4f5f8; color: #697483; font-size: 14px; }
+.workspace { min-height: 100vh; display: grid; grid-template-columns: 252px minmax(0, 1fr); background: #f7f8fa; color: #27313b; }
+.sidebar { display: flex; flex-direction: column; min-height: 100vh; padding: 24px 17px 18px; border-right: 1px solid #e7e9ef; background: #fff; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 7px 10px 29px; color: #293d78; }
+.brand strong { font-size: 11px; letter-spacing: .12em; }
+.sectionLabel { margin: 0 11px 11px; color: #8992a1; font-size: 9px; font-weight: 700; letter-spacing: .14em; }
+.sidebar nav { display: grid; gap: 4px; }
+.sidebar nav button { min-height: 40px; padding: 0 12px; border: 0; border-radius: 8px; background: transparent; color: #697482; text-align: left; font: inherit; font-size: 12px; cursor: pointer; }
+.sidebar nav button:hover, .sidebar nav button.navActive { background: #edf0f8; color: #293d78; font-weight: 600; }
+.userCard { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 14px 5px; border-top: 1px solid #e9ebf0; }
+.avatar { display: grid; width: 34px; height: 34px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: #edf0f8; color: #455b96; }
+.userCard strong, .userCard small { display: block; max-width: 165px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.userCard strong { font-size: 11px; }
+.userCard small { margin-top: 4px; color: #8a929f; font-size: 10px; }
+.signOutButton { display: inline-flex; align-items: center; gap: 9px; padding: 10px; border: 0; border-radius: 7px; background: transparent; color: #737d89; font: inherit; font-size: 11px; text-align: left; cursor: pointer; }
+.signOutButton:hover { background: #f2f3f6; color: #963f35; }
+.main { width: min(1050px, 100%); margin: 0 auto; padding: 36px clamp(18px, 5vw, 58px); }
+.header { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
+.header .eyebrow { margin: 0 0 7px; }
+.header h1 { margin: 0; font-family: var(--font-editorial); font-size: clamp(30px, 5vw, 42px); font-weight: 400; }
+.roleBadge { padding: 6px 10px; border-radius: 20px; background: #edf0f8; color: #455b96; font-size: 10px; font-weight: 700; text-transform: uppercase; }
+.panel, .emptyPanel { padding: clamp(20px, 4vw, 34px); border: 1px solid #e7e9ee; border-radius: 13px; background: #fff; box-shadow: 0 8px 24px rgb(35 45 60 / 3%); }
+.panelHeading h2, .emptyPanel h2 { margin: 0 0 8px; font-size: 17px; font-weight: 600; }
+.panelHeading p, .emptyPanel p { max-width: 640px; margin: 0; color: #77818e; font-size: 12px; line-height: 1.65; }
+.panel .form { max-width: 510px; }
+.emptyPanel { min-height: 280px; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; }
+.emptyIcon { margin-bottom: 17px; }
+
+@media (max-width: 700px) {
+  .workspace { grid-template-columns: 1fr; }
+  .sidebar { min-height: auto; padding: 12px 14px; border-right: 0; border-bottom: 1px solid #e7e9ef; }
+  .brand { padding: 5px 4px 12px; }
+  .sectionLabel { display: none; }
+  .sidebar nav { grid-template-columns: repeat(auto-fit, minmax(95px, 1fr)); }
+  .sidebar nav button { min-height: 36px; text-align: center; }
+  .userCard { margin-top: 10px; padding: 10px 4px 0; }
+  .signOutButton { position: absolute; top: 17px; right: 12px; padding: 8px; font-size: 0; }
+  .signOutButton svg { width: 19px; height: 19px; }
+  .main { padding-top: 24px; }
+}

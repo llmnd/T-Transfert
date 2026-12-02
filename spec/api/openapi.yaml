@@ -1,13 +1,93 @@
 openapi: 3.1.0
 info:
   title: T Transfert API
-  version: 0.2.0
-  description: Contrat cible documenté seulement. Aucun serveur réel n'est connecté à la maquette.
+  version: 0.3.0
+  description: Authentification par cookie implémentée. Les routes de transferts restent à implémenter; l’inscription client attend la vérification OTP par SMS.
 servers:
-  - url: https://api.example.invalid/v1
+  - url: https://api.example.invalid
 security:
-  - bearerAuth: []
+  - sessionCookie: []
 paths:
+  /api/auth/login:
+    post:
+      operationId: login
+      summary: Ouvrir une session avec le téléphone et le mot de passe
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [phone, password]
+              properties:
+                phone: { type: string, example: "+221770000000" }
+                password: { type: string, format: password, minLength: 12, maxLength: 128 }
+      responses:
+        "200":
+          description: Session ouverte; le cookie d’accès est HttpOnly
+          headers:
+            Set-Cookie:
+              schema: { type: string }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSession" }
+        "401": { description: Téléphone ou mot de passe incorrect }
+        "422": { $ref: "#/components/responses/ValidationError" }
+  /api/auth/me:
+    get:
+      operationId: getCurrentUser
+      summary: Consulter l’utilisateur de la session
+      responses:
+        "200":
+          description: Session active et jeton CSRF pour les actions protégées
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AuthSession" }
+        "401": { description: Session absente ou expirée }
+  /api/auth/logout:
+    post:
+      operationId: logout
+      summary: Fermer la session
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      responses:
+        "204": { description: Session fermée }
+        "403": { description: Jeton CSRF invalide }
+  /api/admin/users:
+    post:
+      operationId: createStaffAccount
+      summary: Créer un compte admin ou agent (admin uniquement)
+      parameters:
+        - in: header
+          name: X-CSRF-Token
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [full_name, phone, password, role]
+              properties:
+                full_name: { type: string, minLength: 2, maxLength: 200 }
+                phone: { type: string, example: "+235660000000" }
+                password: { type: string, format: password, minLength: 12, maxLength: 128 }
+                role: { type: string, enum: [admin, agent] }
+      responses:
+        "201":
+          description: Compte créé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+        "401": { description: Session absente ou expirée }
+        "403": { description: Rôle admin ou jeton CSRF requis }
+        "409": { description: Téléphone déjà associé à un compte }
+        "422": { $ref: "#/components/responses/ValidationError" }
   /operations:
     get:
       operationId: listOperations
@@ -215,11 +295,25 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
 components:
   securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: tt_access_token
   schemas:
+    AuthSession:
+      type: object
+      required: [user, csrf_token]
+      properties:
+        user: { $ref: "#/components/schemas/User" }
+        csrf_token: { type: string }
+    User:
+      type: object
+      required: [id, full_name, phone, role]
+      properties:
+        id: { type: string, format: uuid }
+        full_name: { type: string }
+        phone: { type: string }
+        role: { type: string, enum: [admin, agent, client] }
     Operation:
       type: object
       required: [id, receiptNumber, sourceCountry, destinationCountry, sourceCurrency, destinationCurrency, amountSent, feeRate, feeAmount, amountToReceive, status, createdAt]

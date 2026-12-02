@@ -1,9 +1,9 @@
 [
   {
     "threat": "Une personne non autorisée enregistre ou paie une opération",
-    "control": "Authentifier chaque agent et limiter ses droits à son pays et à ses points de vente.",
+    "control": "Les sessions authentifiées et les espaces par rôle sont en place. Il reste à limiter les actions métier de chaque agent à son pays et à ses points de vente.",
     "requirementIds": ["SEC-001", "OP-003"],
-    "status": "documented-future"
+    "status": "partially-implemented"
   },
   {
     "threat": "Une même opération est payée ou validée plusieurs fois",

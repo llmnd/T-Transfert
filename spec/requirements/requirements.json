@@ -149,10 +149,10 @@
     "module": "security",
     "screenIds": ["agent", "admin", "receipt"],
     "apiIds": [],
-    "tableIds": ["staff_users", "roles", "operation_events"],
+    "tableIds": ["users", "roles", "operation_events"],
     "diagramIds": ["D13", "D21", "D22"],
     "updatedAt": "2026-03-15",
-    "notes": { "fr": "Les rôles montrés dans cette maquette sont des profils de démonstration, pas une authentification.", "en": "Roles in this prototype are demo profiles, not authentication." }
+    "notes": { "fr": "La connexion par téléphone et mot de passe, les sessions et la séparation des espaces par rôle sont en place. Les permissions propres aux opérations métier restent à implémenter.", "en": "Phone/password login, sessions, and role-based workspace separation are implemented. Operation-specific permissions remain to be added." }
   },
   {
     "id": "PWA-001",
@@ -171,7 +171,7 @@
   {
     "id": "CLI-001",
     "title": { "fr": "Consulter le compte du bénéficiaire", "en": "View the recipient account" },
-    "description": { "fr": "Afficher au bénéficiaire un QR de démonstration et le total des transferts en attente qui lui sont destinés. L’agent peut saisir ou scanner ce code pour retrouver ces transferts, vérifier l’identité et confirmer la remise des espèces ; le solde d’attente diminue et revient à zéro lorsque tout est payé. Ce solde ne représente pas un portefeuille réel.", "en": "Show the recipient a demo QR code and the total of their pending transfers. The agent can enter or scan the code to find those transfers, verify identity, and confirm the cash payout; the pending balance decreases and returns to zero when all transfers are paid. This is not a real wallet balance." },
+    "description": { "fr": "Après l’activation de l’inscription client par OTP SMS, permettre au client authentifié de consulter les transferts qui lui sont destinés. L’agent pourra retrouver ces transferts, vérifier l’identité et confirmer la remise des espèces. Le QR de reçu et cet espace client restent à implémenter.", "en": "After SMS OTP client registration is enabled, let authenticated clients view transfers addressed to them. Agents can find those transfers, verify identity, and confirm cash payout. The receipt QR and client workspace functionality remain to be implemented." },
     "actor": "client, agent",
     "priority": "high",
     "status": "validated",

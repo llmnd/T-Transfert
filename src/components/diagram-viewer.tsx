@@ -10,6 +10,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import styles from "@/styles/diagram-viewer.module.css";
+import { apiUrl } from "@/lib/api";
 import type { DiagramMetadata } from "@/lib/types";
 
 interface DiagramViewerProps {
@@ -30,7 +31,7 @@ export function DiagramViewer({ diagram }: DiagramViewerProps) {
     let active = true;
     async function renderDiagram() {
       try {
-        const response = await fetch(`/api/diagrams/${encodeURIComponent(diagram.id)}`);
+        const response = await fetch(apiUrl(`/api/diagrams/${encodeURIComponent(diagram.id)}`));
         if (!response.ok) throw new Error(`Impossible de charger ${diagram.id} (${response.status}).`);
         const code = await response.text();
         const renderId = `diagram-${generatedId}-${diagram.id.replace(/[^a-zA-Z0-9_-]/g, "")}`;

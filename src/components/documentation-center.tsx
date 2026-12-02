@@ -25,8 +25,8 @@ import {
   securityControls,
 } from "@/lib/spec-data";
 import { localized } from "@/lib/i18n";
+import { apiUrl } from "@/lib/api";
 import type {
-  DemoState,
   DiagramMetadata,
   DocTab,
   DisplayMode,
@@ -40,12 +40,9 @@ interface DocumentationCenterProps {
   locale: Locale;
   initialTab: DocTab;
   displayMode: DisplayMode;
-  demoState: DemoState;
   onClose: () => void;
   onDisplayModeChange: (mode: DisplayMode) => void;
   onLocaleChange: (locale: Locale) => void;
-  onDemoStateChange: (state: DemoState) => void;
-  onReset: () => void;
   onNavigate: (screen: ScreenId) => void;
 }
 
@@ -92,12 +89,9 @@ export function DocumentationCenter({
   locale,
   initialTab,
   displayMode,
-  demoState,
   onClose,
   onDisplayModeChange,
   onLocaleChange,
-  onDemoStateChange,
-  onReset,
   onNavigate,
 }: DocumentationCenterProps) {
   const [activeTab, setActiveTab] = useState<DocTab>(initialTab);
@@ -111,13 +105,12 @@ export function DocumentationCenter({
   );
   const [apiSource, setApiSource] = useState("");
   const [apiError, setApiError] = useState("");
-  const [notice, setNotice] = useState("");
   const [showAllDiagrams, setShowAllDiagrams] = useState(false);
 
   useEffect(() => {
     if (activeTab !== "api" || apiSource) return;
     let active = true;
-    fetch("/api/spec/api")
+    fetch(apiUrl("/api/spec/api"))
       .then(async (response) => {
         if (!response.ok) throw new Error(`Chargement de l’API impossible (${response.status}).`);
         return response.text();
@@ -158,11 +151,6 @@ export function DocumentationCenter({
       ["D04", "D05", "D07", "D14", "D17"].includes(diagram.id),
     );
   }, [locale, query, showAllDiagrams]);
-
-  function showNotice(message: string) {
-    setNotice(message);
-    window.setTimeout(() => setNotice(""), 3000);
-  }
 
   function renderRequirements() {
     const guide = projectGuide[locale];
@@ -385,14 +373,6 @@ export function DocumentationCenter({
             <option value="fr">Français</option><option value="en">English</option>
           </select>
         </SettingCard>
-        <SettingCard title="État simulé" description="Prévisualiser les états usuels d’une interface.">
-          <select value={demoState} onChange={(event) => onDemoStateChange(event.target.value as DemoState)}>
-            <option value="normal">Normal</option><option value="loading">Chargement</option><option value="empty">Vide</option><option value="error">Erreur</option><option value="offline">Hors-ligne</option>
-          </select>
-        </SettingCard>
-        <SettingCard title="Données de démonstration" description="Effacer les transferts ajoutés et restaurer l’exemple initial.">
-        <button className={styles.dangerButton} type="button" onClick={() => { onReset(); showNotice("Données mock réinitialisées."); }}>Réinitialiser les données mock</button>
-        </SettingCard>
       </div>
     );
   }
@@ -459,7 +439,6 @@ export function DocumentationCenter({
           </footer>
         </main>
       </div>
-      {notice ? <div className={styles.notice} role="status">{notice}</div> : null}
     </div>
   );
 }

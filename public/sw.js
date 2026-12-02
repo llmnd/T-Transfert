@@ -1,5 +1,5 @@
-const CACHE_NAME = "t-transfert-shell-v1";
-const APP_SHELL = ["/fr", "/icon.svg", "/manifest.webmanifest"];
+const CACHE_NAME = "t-transfert-shell-v2";
+const APP_SHELL = ["/icon.svg", "/manifest.webmanifest"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
@@ -23,13 +23,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET" || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith("/api/")) return;
   if (request.mode === "navigate") {
-    event.respondWith(
-      fetch(request).catch(async () => {
-        const cached = await caches.match("/fr");
-        if (cached) return cached;
-        throw new Error("T Transfert est hors ligne et aucune page n’est disponible en cache.");
-      }),
-    );
+    event.respondWith(fetch(request));
     return;
   }
   event.respondWith(

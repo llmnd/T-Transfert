@@ -1,9 +1,5 @@
 export type Locale = "fr" | "en";
 export type DisplayMode = "prototype" | "requirements" | "split";
-export type DemoState = "normal" | "loading" | "empty" | "error" | "offline";
-export type DemoActor = "client" | "agent-sn" | "agent-td" | "admin";
-export type CountryCode = "SN" | "TD";
-export type TransferCurrency = "XOF" | "XAF";
 export type ScreenId =
   | "home"
   | "send"
@@ -72,55 +68,4 @@ export interface DiagramMetadata {
   requirementIds: string[];
   updatedAt: string;
   file: string;
-}
-
-export interface TransferRecord {
-  id: string;
-  recipient: string;
-  country: string;
-  sendAmount: number;
-  sendCurrency: string;
-  receiveAmount: number;
-  currency: string;
-  status: "processing" | "paid" | "failed" | "refunded";
-  date: string;
-  receiptNumber: string;
-}
-
-export interface PointOfSale {
-  id: string;
-  name: string;
-  city: string;
-  country: CountryCode;
-  active: boolean;
-  agents: string[];
-}
-
-export interface OperationRecord {
-  id: string;
-  receiptNumber: string;
-  senderName: string;
-  senderPhone: string;
-  recipientName: string;
-  recipientPhone: string;
-  sourceCountry: CountryCode;
-  destinationCountry: CountryCode;
-  sourceCurrency: TransferCurrency;
-  destinationCurrency: TransferCurrency;
-  amountSent: number;
-  feeRate: number;
-  feeAmount: number;
-  amountToReceive: number;
-  sourcePointId: string;
-  sourcePointName: string;
-  destinationPointId: string;
-  destinationPointName: string;
-  recordedBy: string;
-  paidBy: string | null;
-  status: "awaiting_payout" | "paid" | "cancelled";
-  createdAt: string;
-  paidAt: string | null;
-  cancellationReason?: string;
-  cancelledBy?: string;
-  cancelledAt?: string;
 }

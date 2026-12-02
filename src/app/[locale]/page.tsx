@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { AppShell } from "@/components/app-shell";
+import { AuthWorkspace } from "@/components/auth-workspace";
 import type { Locale } from "@/lib/types";
 
 export function generateStaticParams() {
@@ -16,5 +16,5 @@ export default async function LocalizedHome({
   const { locale } = await params;
   if (locale !== "fr" && locale !== "en") notFound();
 
-  return <AppShell initialLocale={locale as Locale} />;
+  return <AuthWorkspace initialLocale={locale as Locale} />;
 }

@@ -32,5 +32,5 @@
     }
   ],
   "externalActors": ["sender", "recipient"],
-  "note": "Le bénéficiaire dispose d’un profil de démonstration avec un QR et un solde calculé à partir de ses transferts en attente. Ce solde n’est pas un portefeuille réel. Les rôles visibles dans la maquette ne remplacent pas une authentification ni des permissions appliquées par un serveur."
+  "note": "Les sessions réelles distinguent les rôles admin, agent et client. L’inscription client attend la vérification OTP par SMS; les autorisations des opérations métier restent à implémenter côté API."
 }

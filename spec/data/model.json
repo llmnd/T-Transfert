@@ -3,16 +3,16 @@
   "status": "Documentation cible uniquement — aucune base de données connectée.",
   "tables": [
     {
-      "id": "staff_users",
-      "columns": ["id UUID PK", "full_name TEXT", "phone TEXT NULL", "role_id UUID FK roles.id", "status TEXT", "created_at TIMESTAMPTZ"],
-      "indexes": ["(role_id, status)"],
-      "relations": ["N:1 roles", "1:N point_agents", "1:N operations as recorder or payout agent"]
+      "id": "users",
+      "columns": ["id UUID PK", "full_name TEXT", "phone TEXT UNIQUE", "password_hash TEXT", "role_id UUID FK roles.id", "status TEXT", "created_at TIMESTAMPTZ"],
+      "indexes": ["UNIQUE(phone)", "(role_id, status)"],
+      "relations": ["N:1 roles", "1:N point_agents", "1:N operations as recorder, payout agent or cancellation actor"]
     },
     {
       "id": "roles",
       "columns": ["id UUID PK", "name TEXT UNIQUE", "permissions JSONB"],
       "indexes": ["UNIQUE(name)"],
-      "relations": ["1:N staff_users"]
+      "relations": ["1:N users"]
     },
     {
       "id": "points_of_sale",
@@ -22,9 +22,9 @@
     },
     {
       "id": "point_agents",
-      "columns": ["point_id UUID FK points_of_sale.id", "agent_id UUID FK staff_users.id", "assigned_at TIMESTAMPTZ", "ended_at TIMESTAMPTZ NULL"],
+      "columns": ["point_id UUID FK points_of_sale.id", "agent_id UUID FK users.id", "assigned_at TIMESTAMPTZ", "ended_at TIMESTAMPTZ NULL"],
       "indexes": ["(point_id, ended_at)", "(agent_id, ended_at)"],
-      "relations": ["N:1 points_of_sale", "N:1 staff_users"]
+      "relations": ["N:1 points_of_sale", "N:1 users"]
     },
     {
       "id": "fee_rules",
@@ -34,9 +34,9 @@
     },
     {
       "id": "operations",
-      "columns": ["id UUID PK", "receipt_number TEXT UNIQUE", "sender_name TEXT", "sender_phone TEXT NULL", "recipient_name TEXT", "recipient_phone TEXT NULL", "source_country CHAR(2)", "destination_country CHAR(2)", "source_currency CHAR(3)", "destination_currency CHAR(3)", "amount_sent NUMERIC(18,2)", "fee_rate NUMERIC(5,4)", "fee_amount NUMERIC(18,2)", "amount_to_receive NUMERIC(18,2)", "source_point_id UUID FK points_of_sale.id", "destination_point_id UUID FK points_of_sale.id", "recorded_by UUID FK staff_users.id", "paid_by UUID FK staff_users.id NULL", "status TEXT", "created_at TIMESTAMPTZ", "paid_at TIMESTAMPTZ NULL"],
+      "columns": ["id UUID PK", "receipt_number TEXT UNIQUE", "sender_name TEXT", "sender_phone TEXT NULL", "recipient_name TEXT", "recipient_phone TEXT NULL", "source_country CHAR(2)", "destination_country CHAR(2)", "source_currency CHAR(3)", "destination_currency CHAR(3)", "amount_sent NUMERIC(18,2)", "fee_rate NUMERIC(5,4)", "fee_amount NUMERIC(18,2)", "amount_to_receive NUMERIC(18,2)", "source_point_id UUID FK points_of_sale.id", "destination_point_id UUID FK points_of_sale.id", "recorded_by UUID FK users.id", "paid_by UUID FK users.id NULL", "status TEXT", "created_at TIMESTAMPTZ", "paid_at TIMESTAMPTZ NULL", "cancellation_reason TEXT NULL", "cancelled_by UUID FK users.id NULL", "cancelled_at TIMESTAMPTZ NULL"],
       "indexes": ["UNIQUE(receipt_number)", "(status, created_at)", "(source_point_id, created_at DESC)", "(destination_point_id, created_at DESC)"],
-      "relations": ["N:1 source and destination points_of_sale", "N:1 staff_users as recorder", "N:0..1 staff_users as payout agent", "1:0..1 receipts", "1:N operation_events"]
+      "relations": ["N:1 source and destination points_of_sale", "N:1 users as recorder", "N:0..1 users as payout agent", "1:0..1 receipts", "1:N operation_events"]
     },
     {
       "id": "receipts",
@@ -46,18 +46,18 @@
     },
     {
       "id": "operation_events",
-      "columns": ["id UUID PK", "operation_id UUID FK operations.id", "actor_id UUID FK staff_users.id", "event_type TEXT", "reason TEXT NULL", "created_at TIMESTAMPTZ"],
+      "columns": ["id UUID PK", "operation_id UUID FK operations.id", "actor_id UUID FK users.id", "event_type TEXT", "reason TEXT NULL", "created_at TIMESTAMPTZ"],
       "indexes": ["(operation_id, created_at)", "(actor_id, created_at DESC)"],
-      "relations": ["N:1 operations", "N:1 staff_users"]
+      "relations": ["N:1 operations", "N:1 users"]
     }
   ],
   "constraints": [
-    "Les expéditeurs et les bénéficiaires restent des personnes physiques, non des comptes bancaires. Le profil de bénéficiaire avec QR est une fonction de démonstration ; le service réel devra confirmer la gestion des comptes clients.",
-    "Le solde visible dans le profil client de démonstration est la somme des transferts en attente de paiement destinés au bénéficiaire. Il ne représente pas de l’argent détenu par l’application et revient à zéro lorsque ces transferts sont payés.",
+    "Un compte client peut être créé pour accéder à son historique; les expéditeurs et bénéficiaires d’une opération restent des personnes physiques, pas des comptes bancaires.",
+    "L’inscription publique des comptes client reste désactivée tant que la vérification du numéro par OTP SMS n’est pas intégrée.",
     "Chaque opération a un point de départ, un point d’arrivée et un agent qui l’a enregistrée.",
     "Une opération payée ne peut pas être payée une deuxième fois.",
     "Une annulation concerne uniquement une opération non payée et conserve son motif, son auteur et sa date.",
     "Les montants conservent leur devise ; XOF et XAF ne sont pas additionnés sans règle de conversion confirmée.",
-    "La maquette locale n’est pas une base de données de production."
+    "Le mot de passe n’est jamais stocké en clair; seul son hash est conservé dans users.password_hash."
   ]
 }

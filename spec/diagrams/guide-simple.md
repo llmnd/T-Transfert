@@ -2,7 +2,7 @@
 
 Ces dessins expliquent le fonctionnement simple des transferts en espèces entre le Sénégal et le Tchad. Ils montrent qui intervient, ce qui se passe au guichet et quelles informations doivent être conservées.
 
-> **Important :** la maquette propose un compte de démonstration au bénéficiaire, avec un QR et un solde correspondant aux transferts encore à payer. Ce solde n’est pas un portefeuille réel. L’agent vérifie toujours l’identité et remet les espèces ; aucun argent ne circule dans l’application.
+> **Important :** la connexion par téléphone et mot de passe et les espaces admin/agent/client sont en place. L’inscription publique des clients attend l’intégration d’un OTP SMS. Les opérations, reçus et QR métier ne sont pas encore disponibles dans l’application.
 
 ## Lire les liens entre les données
 
@@ -29,13 +29,13 @@ L’expéditeur remet l’argent à l’agent du pays de départ. L’agent enre
 
 [Voir le diagramme source](./D02-architecture.mmd)
 
-Dans la maquette, les opérations sont conservées dans le navigateur. Dans le futur service réel, elles devront être enregistrées dans un registre central protégé. La maquette n’est pas encore ce service réel.
+Les sessions sont gérées par le backend FastAPI. Le schéma PostgreSQL et sa migration initiale sont prêts, mais les opérations métier ne sont pas encore connectées à la base. La migration reste à exécuter sur le VPS.
 
 ### D03-client — Que font l’expéditeur et le bénéficiaire ?
 
 [Voir le diagramme source](./D03-client.mmd)
 
-L’expéditeur remet les espèces et donne les informations nécessaires à l’agent. Le bénéficiaire peut montrer son QR de démonstration à l’agent. Celui-ci retrouve les transferts en attente liés à son nom, vérifie son identité, puis confirme la remise des espèces. Une fois les transferts payés, le solde d’attente revient à zéro.
+Le parcours visé est que l’expéditeur remette les espèces à l’agent, puis que l’agent d’arrivée vérifie le bénéficiaire et confirme la remise. Ces opérations ne sont pas encore disponibles dans l’application.
 
 ### D03-agent — Quel est le rôle de l’agent ?
 
@@ -53,7 +53,7 @@ L’administrateur gère les points de vente et les agents, suit l’activité e
 
 [Voir le diagramme source](./D03-compliance.mmd)
 
-L’expéditeur interagit avec l’agent au guichet. Le bénéficiaire dispose d’un espace de démonstration pour consulter son QR et le montant qu’il lui reste à retirer. Ce compte n’est pas sécurisé par une vraie authentification et ne contient pas d’argent.
+L’expéditeur interagit avec l’agent au guichet. L’inscription du bénéficiaire/client attend l’intégration de la vérification OTP par SMS; aucun QR ni solde de démonstration n’est affiché.
 
 ### D03-support — À quoi sert le compte bénéficiaire ?
 
@@ -179,20 +179,20 @@ Une opération en attente passe à l’état « annulée » après une décision
 
 [Voir le diagramme source](./D20-account-state.mmd)
 
-Oui. L’administration pourra désactiver le compte d’un agent qui ne doit plus accéder au service, puis le réactiver si nécessaire. Cette gestion réelle des comptes n’est pas fournie par la maquette.
+Les comptes admin et agent peuvent être créés par l’administrateur. La désactivation et la réactivation depuis l’interface d’administration restent à implémenter.
 
 ### D21 — Comment protéger les opérations ?
 
 [Voir le diagramme source](./D21-data-security.mmd)
 
-Le service réel devra contrôler les connexions, limiter les actions selon les rôles, protéger les informations et garder l’historique. La maquette stocke des données dans le navigateur et ne fournit pas ces garanties de production.
+Les connexions utilisent des mots de passe hachés, des cookies de session HttpOnly et une protection CSRF; les routes d’administration vérifient le rôle. Les permissions des opérations métier, la limitation des tentatives de connexion et leur journalisation restent à compléter.
 
 ### D22 — Quelles actions sont réservées à chaque rôle ?
 
 [Voir le diagramme source](./D22-risk-auth.mmd)
 
-Un agent enregistre les dépôts, paie les bénéficiaires et consulte les opérations de son point de vente. L’administrateur gère les points, les agents, les rapports et les annulations autorisées. Les expéditeurs et les bénéficiaires n’ont pas de connexion.
+Les espaces sont séparés selon les rôles client, agent et admin. Pour le moment, les opérations métier ne sont pas reliées à ces espaces; les actions disponibles à chaque rôle restent à implémenter côté API. L’inscription client est désactivée jusqu’à l’intégration d’un OTP SMS.
 
 ## À retenir
 
-Le processus est un échange d’espèces organisé entre deux agences. L’application enregistre le dépôt, calcule les frais, permet à l’agent d’arrivée de confirmer le paiement et donne à l’administration une vue de l’activité. Les règles de conversion XOF/XAF, l’authentification réelle et la vérification sécurisée des reçus restent à confirmer ou à construire.
+Le processus visé est un échange d’espèces organisé entre deux agences. La connexion et les rôles sont en place, mais l’enregistrement des dépôts, les paiements, les frais et les rapports restent à connecter aux routes métier. Le schéma est préparé; la migration doit être appliquée sur le VPS après sauvegarde.

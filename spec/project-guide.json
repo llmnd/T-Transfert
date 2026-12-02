@@ -1,7 +1,7 @@
 {
   "fr": {
     "title": "Comprendre T Transfert",
-    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. Ce guide explique simplement le rôle des agents et de l’administration, le parcours d’une opération et ce que la maquette fait réellement.",
+    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. Ce guide présente le parcours métier visé et l’état actuel : connexion par téléphone et espaces par rôle en place, opérations de transfert encore à connecter.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -15,9 +15,9 @@
         "id": "personnes",
         "title": "Qui intervient ?",
         "paragraphs": [
-          "L’expéditeur remet l’argent à un agent au guichet. Le bénéficiaire se présente auprès d’un agent dans le pays d’arrivée pour récupérer les espèces. La maquette lui montre aussi un compte de démonstration avec QR et solde des transferts en attente ; ce n’est ni un portefeuille ni de l’argent conservé dans l’application.",
-          "L’agent du pays de départ saisit les informations, calcule les frais et enregistre le dépôt. L’agent du pays d’arrivée retrouve l’opération, vérifie l’identité du bénéficiaire et confirme la remise des espèces.",
-          "L’administrateur gère les agents et les points de vente, consulte les opérations et les indicateurs financiers, et peut annuler une opération encore en attente en indiquant un motif.",
+          "L’expéditeur remet l’argent à un agent au guichet. Le bénéficiaire se présente auprès d’un agent dans le pays d’arrivée pour récupérer les espèces. L’espace client est prévu, mais son inscription attend l’intégration d’un OTP SMS; aucun QR ni solde de démonstration n’est affiché.",
+          "Dans le parcours métier visé, l’agent du pays de départ saisit les informations, calcule les frais et enregistre le dépôt. L’agent du pays d’arrivée retrouve l’opération, vérifie l’identité du bénéficiaire et confirme la remise des espèces. Ces actions ne sont pas encore disponibles dans l’API.",
+          "L’administrateur peut créer des comptes admin/agent. La gestion des points de vente, des opérations et des indicateurs financiers reste à connecter.",
           "Les agents sont rémunérés par un salaire mensuel. Aucune commission par opération n’est prévue. Dans les indicateurs du projet, le bénéfice désigne les frais de transfert perçus ; les salaires et autres charges sont suivis séparément."
         ]
       },
@@ -35,9 +35,9 @@
         "id": "coulisses",
         "title": "Ce que l’application enregistre",
         "paragraphs": [
-          "Chaque opération garde le montant, les frais et leur taux, les deux pays, les points de dépôt et de retrait, les agents concernés, les dates et le statut. Le reçu reprend ces informations et contient un QR code de démonstration portant la référence.",
-          "Le tableau de bord permet de filtrer les opérations par période. Les sommes en XOF et en XAF sont affichées séparément : aucune conversion entre les deux monnaies n’est supposée. Les frais issus d’opérations annulées ne sont pas comptés comme revenus.",
-          "Il n’y a pas de connexion à une banque, à Wave ou à un autre opérateur. Les informations de la maquette sont enregistrées dans le navigateur et ne constituent pas un registre de production."
+          "Le schéma PostgreSQL prévoit les montants, frais, pays, points de vente, agents, dates et statuts d’opérations. Les routes de dépôt, paiement et reçu ne sont pas encore reliées à ce schéma.",
+          "Les tableaux de bord et les rapports financiers restent à implémenter. Les sommes en XOF et en XAF devront être affichées séparément tant qu’aucune règle de conversion n’est confirmée.",
+          "L’application n’est connectée ni à une banque, ni à Wave, ni à un autre opérateur. Les opérations métier ne sont pas encore enregistrées dans PostgreSQL."
         ]
       },
       {
@@ -46,7 +46,7 @@
         "paragraphs": [
           "Nous commencerons par confirmer les règles avec l’entreprise : les frais de 2 % et de 7 %, les montants minimum et maximum, les informations d’identité à vérifier, et la règle de conversion entre XOF et XAF.",
           "Ensuite, nous relierons les comptes des agents à leurs points de vente et mettrons en place un registre centralisé des opérations. Les permissions devront empêcher un agent non autorisé d’enregistrer ou de payer une opération.",
-          "Le QR du compte client sert uniquement à retrouver le profil de démonstration ; le QR du reçu porte une référence. Aucun des deux ne remplace une vérification d’identité ou un service sécurisé dans la version réelle.",
+          "Aucun QR client ou QR de reçu n’est actuellement proposé. Leur usage et la vérification sécurisée des reçus devront être définis avant leur implémentation.",
           "Avant toute utilisation réelle, l’entreprise devra tester les dépôts dans les deux sens, les paiements, les annulations, les reçus, les rapports financiers et la traçabilité des actions."
         ]
       },
@@ -54,7 +54,7 @@
         "id": "etat-actuel",
         "title": "Ce qui existe et ce qui reste à confirmer",
         "paragraphs": [
-          "La maquette montre un espace pour un bénéficiaire, les agents du Sénégal et du Tchad, ainsi qu’un administrateur. Le bénéficiaire voit un QR de démonstration et le total des transferts encore à payer ; après paiement par l’agent, ce solde diminue. Les données restent locales au navigateur et aucune somme ne bouge réellement.",
+          "La connexion par téléphone et mot de passe, les sessions et les espaces client/agent/admin sont en place. L’administrateur peut créer des comptes agent/admin. L’inscription client attend l’OTP SMS; les routes de transfert ne sont pas encore connectées et les anciennes données de démonstration ont été retirées.",
           "Avant le lancement, il reste notamment à confirmer le taux de conversion XOF/XAF, les contrôles d’identité, les plafonds, les règles d’annulation et les moyens de sécuriser les comptes et les données. Le cahier des charges et les diagrammes détaillent ces besoins."
         ]
       }
@@ -62,7 +62,7 @@
   },
   "en": {
     "title": "Understanding T Transfert",
-    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. This guide explains the roles of agents and administrators, the steps in an operation, and what the prototype actually does.",
+    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. This guide describes the intended business flow and the current state: phone login and role-based workspaces are in place, while transfer operations still need to be connected.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -76,9 +76,9 @@
         "id": "personnes",
         "title": "Who is involved?",
         "paragraphs": [
-          "The sender hands cash to an agent at the counter. The recipient visits an agent in the destination country to collect cash. The prototype also shows a demo recipient account with a QR code and the total of transfers awaiting payout; it is not a wallet or money held by the application.",
-          "The agent in the sending country enters the details, calculates the fee, and records the deposit. The agent in the destination country finds the operation, checks the recipient’s identity, and confirms the cash payout.",
-          "The administrator manages agents and points of sale, reviews operations and financial indicators, and can cancel a pending operation with a recorded reason.",
+          "The sender hands cash to an agent at the counter. The recipient visits an agent in the destination country to collect cash. A client workspace is planned, but public client registration awaits SMS OTP integration; no demo QR code or balance is shown.",
+          "In the intended business flow, the sending agent enters the details, calculates the fee, and records the deposit. The destination agent finds the operation, checks the recipient’s identity, and confirms the cash payout. These actions are not yet available through the API.",
+          "An administrator can create admin and agent accounts. Point-of-sale management, operations, and financial indicators still need to be connected.",
           "Agents receive a monthly salary. There are no per-operation commissions. In this project’s dashboard, profit means transfer fees collected; salaries and other costs are handled separately."
         ]
       },
@@ -96,9 +96,9 @@
         "id": "coulisses",
         "title": "What the application records",
         "paragraphs": [
-          "Each operation keeps the amount, fee and rate, both countries, deposit and payout locations, agents, dates, and status. The receipt repeats these details and includes a demo QR code containing the reference.",
-          "The dashboard filters operations by date. XOF and XAF totals are shown separately; no currency conversion is assumed. Fees from cancelled operations are not counted as revenue.",
-          "There is no connection to a bank, Wave, or another operator. Prototype information is stored in the browser and is not a production ledger."
+          "The PostgreSQL schema defines operation amounts, fees, countries, points of sale, agents, dates, and statuses. Deposit, payout, and receipt routes are not yet connected to this schema.",
+          "Dashboards and financial reports remain to be implemented. XOF and XAF totals should be shown separately until a conversion rule is confirmed.",
+          "The application is not connected to a bank, Wave, or another operator. Business operations are not yet stored in PostgreSQL."
         ]
       },
       {
@@ -107,7 +107,7 @@
         "paragraphs": [
           "First, the business must confirm the rules: the 2% and 7% fees, minimum and maximum amounts, identity checks, and the exchange rule between XOF and XAF.",
           "Next, agent accounts will be linked to their points of sale and operations will be stored in a central register. Permissions must prevent unauthorized agents from recording or paying an operation.",
-          "The client-account QR only finds the demo profile, while the receipt QR contains a reference. Neither replaces identity checks or a secure verification service in the real version.",
+          "No client or receipt QR is currently provided. Their use and secure receipt verification must be defined before implementation.",
           "Before real use, the business must test deposits in both directions, payouts, cancellations, receipts, financial reports, and action traceability."
         ]
       },
@@ -115,7 +115,7 @@
         "id": "etat-actuel",
         "title": "What exists and what still needs confirmation",
         "paragraphs": [
-          "The prototype shows a recipient space, agents in Senegal and Chad, and an administrator. The recipient sees a demo QR code and the total of transfers awaiting payout; the balance decreases after the agent pays. Data stays in the browser; no money actually moves.",
+          "Phone/password login, sessions, and client/agent/admin workspaces are in place. Administrators can create agent/admin accounts. Public client registration awaits SMS OTP; transfer routes are not yet connected, and the old demo data has been removed.",
           "Before launch, the business still needs to confirm the XOF/XAF exchange rule, identity checks, limits, cancellation rules, and how accounts and data will be secured. The requirements and diagrams describe these needs."
         ]
       }
