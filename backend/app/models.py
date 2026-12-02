@@ -295,6 +295,18 @@ class Operation(Base):
         ForeignKey("users.id", ondelete="RESTRICT"),
         nullable=False,
     )
+    deposit_cash_session_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("cash_sessions.id", ondelete="RESTRICT"),
+    )
+    payout_cash_session_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("cash_sessions.id", ondelete="RESTRICT"),
+    )
+    refund_cash_session_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("cash_sessions.id", ondelete="RESTRICT"),
+    )
     request_key: Mapped[UUID | None] = mapped_column(Uuid)
     paid_by: Mapped[UUID | None] = mapped_column(
         Uuid,
@@ -515,3 +527,113 @@ class AuditEvent(Base):
     )
 
     actor: Mapped[User] = relationship()
+
+
+class CashSession(Base):
+    __tablename__ = "cash_sessions"
+    __table_args__ = (
+        CheckConstraint("currency IN ('XOF', 'XAF')", name="ck_cash_sessions_currency"),
+        CheckConstraint("opening_balance >= 0", name="ck_cash_sessions_opening_nonnegative"),
+        CheckConstraint(
+            "opening_expected_balance IS NULL OR opening_expected_balance >= 0",
+            name="ck_cash_sessions_expected_opening_nonnegative",
+        ),
+        CheckConstraint(
+            "(opening_expected_balance IS NULL AND opening_variance = 0) OR "
+            "(opening_expected_balance IS NOT NULL AND "
+            "opening_variance = opening_balance - opening_expected_balance)",
+            name="ck_cash_sessions_opening_variance_consistency",
+        ),
+        CheckConstraint(
+            "(closed_at IS NULL AND closed_by IS NULL AND theoretical_balance IS NULL "
+            "AND counted_balance IS NULL AND variance IS NULL) OR "
+            "(closed_at IS NOT NULL AND closed_by IS NOT NULL "
+            "AND theoretical_balance IS NOT NULL AND counted_balance IS NOT NULL "
+            "AND variance IS NOT NULL AND closed_by = opened_by)",
+            name="ck_cash_sessions_close_consistency",
+        ),
+        Index(
+            "uq_cash_sessions_one_open_per_point",
+            "point_id",
+            unique=True,
+            postgresql_where=text("closed_at IS NULL"),
+        ),
+        Index("ix_cash_sessions_point_opened", "point_id", text("opened_at DESC")),
+        Index("ix_cash_sessions_closed_at", text("closed_at DESC")),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    point_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("points_of_sale.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
+    opened_by: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    opened_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+    opening_balance: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    opening_expected_balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    opening_variance: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2),
+        nullable=False,
+        default=Decimal("0"),
+        server_default="0",
+    )
+    closed_by: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+    )
+    closed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    adjustment_total: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    theoretical_balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    counted_balance: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+    variance: Mapped[Decimal | None] = mapped_column(Numeric(18, 2))
+
+    point: Mapped[PointOfSale] = relationship()
+    opener: Mapped[User] = relationship(foreign_keys=[opened_by])
+    closer: Mapped[User | None] = relationship(foreign_keys=[closed_by])
+    adjustments: Mapped[list[CashSessionAdjustment]] = relationship(
+        back_populates="cash_session",
+        cascade="all, delete-orphan",
+        order_by="CashSessionAdjustment.created_at",
+    )
+
+
+class CashSessionAdjustment(Base):
+    __tablename__ = "cash_session_adjustments"
+    __table_args__ = (
+        CheckConstraint("direction IN ('in', 'out')", name="ck_cash_session_adjustments_direction"),
+        CheckConstraint("amount > 0", name="ck_cash_session_adjustments_amount_positive"),
+        Index("ix_cash_session_adjustments_session_created", "cash_session_id", "created_at"),
+    )
+
+    id: Mapped[UUID] = mapped_column(Uuid, primary_key=True, default=uuid4)
+    cash_session_id: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("cash_sessions.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    direction: Mapped[str] = mapped_column(String(3), nullable=False)
+    amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    reason: Mapped[str] = mapped_column(Text, nullable=False)
+    recorded_by: Mapped[UUID] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    cash_session: Mapped[CashSession] = relationship(back_populates="adjustments")
+    agent: Mapped[User] = relationship()

@@ -10,11 +10,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from ..database import DatabaseSession
-from ..cash_controls import cash_closing_options, cash_closing_preview, serialize_cash_closing
+from ..cash_controls import (
+    cash_session_options,
+    cash_session_totals,
+    cash_sessions_totals,
+    serialize_cash_session,
+)
 from ..models import (
     AuditEvent,
-    CashClosing,
-    CashClosingAdjustment,
+    CashSession,
+    CashSessionAdjustment,
     FeeRule,
     Operation,
     OperationEvent,
@@ -29,14 +34,15 @@ from ..operations_schemas import (
     AdminDashboardDay,
     ClientOperationSummary,
     ClientOperationsResponse,
-    CashClosingCreateRequest,
-    CashClosingPreview,
-    CashClosingsResponse,
+    CashSessionCloseRequest,
+    CashSessionOpenRequest,
+    CashSessionPreview,
+    CashSessionSummary,
+    CashSessionStatusResponse,
     FeeRuleSummary,
     OperationCreateRequest,
     OperationQrScanRequest,
     OperationReceiptSummary,
-    CashClosingSummary,
     RefundConfirmation,
     OperationSummary,
     OperationsResponse,
@@ -54,72 +60,90 @@ CANCELLED_STATUSES = ("cancelled", "cancelled_pending_refund", "cancelled_refund
 
 
 @router.get(
-    "/agent/cash-closings/preview",
-    response_model=CashClosingPreview,
+    "/agent/cash-sessions",
+    response_model=CashSessionStatusResponse,
     dependencies=[Depends(require_roles("agent"))],
 )
-async def preview_agent_cash_closing(
+async def get_agent_cash_sessions(
     point_id: UUID,
-    business_date: date,
     user: CurrentUser,
     session: DatabaseSession,
-) -> CashClosingPreview:
-    point = await session.scalar(
-        select(PointOfSale)
-        .join(PointAgent, PointAgent.point_id == PointOfSale.id)
-        .where(
-            PointOfSale.id == point_id,
+) -> CashSessionStatusResponse:
+    assignment = await session.scalar(
+        select(PointAgent).where(
+            PointAgent.point_id == point_id,
             PointAgent.agent_id == user.id,
             PointAgent.ended_at.is_(None),
         )
     )
-    if point is None:
+    if assignment is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Vous n’êtes pas affecté à ce point de vente.",
         )
-    return await cash_closing_preview(session, point, business_date)
-
-
-@router.get(
-    "/agent/cash-closings",
-    response_model=CashClosingsResponse,
-    dependencies=[Depends(require_roles("agent"))],
-)
-async def list_agent_cash_closings(
-    user: CurrentUser,
-    session: DatabaseSession,
-    point_id: UUID | None = None,
-    limit: int = Query(default=50, ge=1, le=200),
-) -> CashClosingsResponse:
-    assigned_point_ids = select(PointAgent.point_id).where(
-        PointAgent.agent_id == user.id,
-        PointAgent.ended_at.is_(None),
+    active = await session.scalar(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(CashSession.point_id == point_id, CashSession.closed_at.is_(None))
     )
-    query = (
-        select(CashClosing)
-        .options(*cash_closing_options())
-        .where(CashClosing.point_id.in_(assigned_point_ids))
-        .order_by(CashClosing.business_date.desc(), CashClosing.closed_at.desc())
-        .limit(limit)
+    last_closed = await session.scalar(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(CashSession.point_id == point_id, CashSession.closed_at.is_not(None))
+        .order_by(CashSession.closed_at.desc())
+        .limit(1)
     )
-    if point_id is not None:
-        query = query.where(CashClosing.point_id == point_id)
-    closings = await session.scalars(query)
-    return CashClosingsResponse(items=[serialize_cash_closing(item) for item in closings])
+    history = await session.scalars(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(CashSession.point_id == point_id)
+        .order_by(CashSession.opened_at.desc())
+        .limit(20)
+    )
+    history_items = list(history)
+    sessions_by_id = {
+        cash_session.id: cash_session
+        for cash_session in [active, last_closed, *history_items]
+        if cash_session is not None
+    }
+    session_totals = await cash_sessions_totals(session, list(sessions_by_id.values()))
+    return CashSessionStatusResponse(
+        active_session=(
+            await serialize_cash_session(session, active, session_totals[active.id])
+            if active is not None
+            else None
+        ),
+        last_closed_session=(
+            await serialize_cash_session(
+                session,
+                last_closed,
+                session_totals[last_closed.id],
+            )
+            if last_closed is not None
+            else None
+        ),
+        history=[
+            await serialize_cash_session(
+                session,
+                cash_session,
+                session_totals[cash_session.id],
+            )
+            for cash_session in history_items
+        ],
+    )
 
 
 @router.post(
-    "/agent/cash-closings",
-    response_model=CashClosingSummary,
+    "/agent/cash-sessions/open",
+    response_model=CashSessionSummary,
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
 )
-async def close_agent_cash(
-    payload: CashClosingCreateRequest,
+async def open_agent_cash_session(
+    payload: CashSessionOpenRequest,
     user: CurrentUser,
     session: DatabaseSession,
-) -> CashClosingSummary:
+) -> CashSessionSummary:
     point = await session.scalar(
         select(PointOfSale)
         .join(PointAgent, PointAgent.point_id == PointOfSale.id)
@@ -129,87 +153,67 @@ async def close_agent_cash(
             PointAgent.agent_id == user.id,
             PointAgent.ended_at.is_(None),
         )
+        .with_for_update(of=PointOfSale)
     )
     if point is None:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Vous n’êtes pas affecté à un point de vente actif.",
         )
-    point_timezone = timezone(timedelta(hours=1)) if point.country_code == "TD" else timezone.utc
-    if payload.business_date != datetime.now(point_timezone).date():
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="La clôture concerne uniquement la journée locale en cours.",
-        )
-    existing = await session.scalar(
-        select(CashClosing.id).where(
-            CashClosing.point_id == point.id,
-            CashClosing.business_date == payload.business_date,
-            CashClosing.currency == CASH_CURRENCIES[point.country_code],
+    active = await session.scalar(
+        select(CashSession).where(
+            CashSession.point_id == point.id,
+            CashSession.closed_at.is_(None),
         )
     )
-    if existing is not None:
+    if active is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="La caisse de ce point est déjà clôturée pour cette journée.",
+            detail="Une session de caisse est déjà ouverte pour ce point.",
         )
-
-    preview = await cash_closing_preview(session, point, payload.business_date)
-    adjustment_total = sum(
-        (
-            adjustment.amount if adjustment.direction == "in" else -adjustment.amount
-            for adjustment in payload.adjustments
-        ),
-        Decimal("0"),
+    previous = await session.scalar(
+        select(CashSession)
+        .where(
+            CashSession.point_id == point.id,
+            CashSession.closed_at.is_not(None),
+        )
+        .order_by(CashSession.closed_at.desc())
+        .limit(1)
     )
-    theoretical_balance = (
-        payload.opening_balance
-        + preview.cash_deposits
-        - preview.cash_payouts
-        + adjustment_total
+    expected_balance = previous.counted_balance if previous is not None else None
+    opening_variance = (
+        payload.opening_balance - expected_balance
+        if expected_balance is not None
+        else Decimal("0")
     )
-    closing = CashClosing(
+    cash_session = CashSession(
         point_id=point.id,
-        business_date=payload.business_date,
-        currency=preview.currency,
+        point=point,
+        currency=CASH_CURRENCIES[point.country_code],
+        opened_by=user.id,
+        opener=user,
+        opened_at=datetime.now(timezone.utc),
         opening_balance=payload.opening_balance,
-        cash_deposits=preview.cash_deposits,
-        cash_payouts=preview.cash_payouts,
-        adjustment_total=adjustment_total,
-        theoretical_balance=theoretical_balance,
-        counted_balance=payload.counted_balance,
-        variance=payload.counted_balance - theoretical_balance,
-        closed_by=user.id,
+        opening_expected_balance=expected_balance,
+        opening_variance=opening_variance,
     )
-    session.add(closing)
+    session.add(cash_session)
     try:
         await session.flush()
-        session.add_all(
-            [
-                CashClosingAdjustment(
-                    closing_id=closing.id,
-                    direction=adjustment.direction,
-                    amount=adjustment.amount,
-                    reason=adjustment.reason,
-                    recorded_by=user.id,
-                )
-                for adjustment in payload.adjustments
-            ]
-        )
         session.add(
             AuditEvent(
                 actor_id=user.id,
-                action="cash_closing_finalized",
-                entity_type="cash_closing",
-                entity_id=closing.id,
+                action="cash_session_opened",
+                entity_type="cash_session",
+                entity_id=cash_session.id,
                 details={
                     "point_id": str(point.id),
-                    "business_date": payload.business_date.isoformat(),
-                    "currency": preview.currency,
-                    "theoretical_balance": str(theoretical_balance),
-                    "counted_balance": str(payload.counted_balance),
-                    "variance": str(payload.counted_balance - theoretical_balance),
-                    "adjustment_count": len(payload.adjustments),
+                    "currency": cash_session.currency,
+                    "opening_balance": str(payload.opening_balance),
+                    "expected_balance": (
+                        str(expected_balance) if expected_balance is not None else None
+                    ),
+                    "opening_variance": str(opening_variance),
                 },
             )
         )
@@ -218,15 +222,142 @@ async def close_agent_cash(
         await session.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="La clôture de cette caisse a déjà été enregistrée.",
+            detail="Une autre session de caisse a été ouverte simultanément pour ce point.",
         ) from error
+    return await serialize_cash_session(session, cash_session)
 
-    saved_closing = await session.scalar(
-        select(CashClosing)
-        .options(*cash_closing_options())
-        .where(CashClosing.id == closing.id)
+
+@router.get(
+    "/agent/cash-sessions/{cash_session_id}/preview",
+    response_model=CashSessionPreview,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def preview_agent_cash_session(
+    cash_session_id: UUID,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> CashSessionPreview:
+    cash_session = await session.scalar(
+        select(CashSession)
+        .options(selectinload(CashSession.adjustments))
+        .where(
+            CashSession.id == cash_session_id,
+            CashSession.opened_by == user.id,
+            CashSession.closed_at.is_(None),
+        )
     )
-    return serialize_cash_closing(saved_closing)
+    if cash_session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Aucune session de caisse ouverte ne vous appartient.",
+        )
+    deposits, payouts = await cash_session_totals(session, cash_session)
+    adjustment_total = sum(
+        (
+            adjustment.amount if adjustment.direction == "in" else -adjustment.amount
+            for adjustment in cash_session.adjustments
+        ),
+        Decimal("0"),
+    )
+    return CashSessionPreview(
+        cash_deposits=deposits,
+        cash_payouts=payouts,
+        adjustment_total=adjustment_total,
+        theoretical_balance=(
+            cash_session.opening_balance + deposits - payouts + adjustment_total
+        ),
+        currency=cash_session.currency,
+    )
+
+
+@router.post(
+    "/agent/cash-sessions/{cash_session_id}/close",
+    response_model=CashSessionSummary,
+    dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
+)
+async def close_agent_cash_session(
+    cash_session_id: UUID,
+    payload: CashSessionCloseRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> CashSessionSummary:
+    cash_session = await session.scalar(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(
+            CashSession.id == cash_session_id,
+            CashSession.opened_by == user.id,
+            CashSession.closed_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if cash_session is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cette session est déjà clôturée ou appartient à un autre agent.",
+        )
+    deposits, payouts = await cash_session_totals(session, cash_session)
+    adjustment_total = sum(
+        (
+            adjustment.amount if adjustment.direction == "in" else -adjustment.amount
+            for adjustment in payload.adjustments
+        ),
+        Decimal("0"),
+    )
+    theoretical_balance = (
+        cash_session.opening_balance + deposits - payouts + adjustment_total
+    )
+    now = datetime.now(timezone.utc)
+    cash_session.closed_by = user.id
+    cash_session.closer = user
+    cash_session.closed_at = now
+    cash_session.adjustment_total = adjustment_total
+    cash_session.theoretical_balance = theoretical_balance
+    cash_session.counted_balance = payload.counted_balance
+    cash_session.variance = payload.counted_balance - theoretical_balance
+    try:
+        await session.flush()
+        cash_session.adjustments.extend(
+            [
+                CashSessionAdjustment(
+                    id=uuid4(),
+                    cash_session_id=cash_session.id,
+                    direction=adjustment.direction,
+                    amount=adjustment.amount,
+                    reason=adjustment.reason,
+                    recorded_by=user.id,
+                    created_at=now,
+                )
+                for adjustment in payload.adjustments
+            ]
+        )
+        session.add(
+            AuditEvent(
+                actor_id=user.id,
+                action="cash_session_closed",
+                entity_type="cash_session",
+                entity_id=cash_session.id,
+                details={
+                    "point_id": str(cash_session.point_id),
+                    "currency": cash_session.currency,
+                    "cash_deposits": str(deposits),
+                    "cash_payouts": str(payouts),
+                    "theoretical_balance": str(theoretical_balance),
+                    "counted_balance": str(payload.counted_balance),
+                    "variance": str(cash_session.variance),
+                    "adjustment_count": len(payload.adjustments),
+                },
+                created_at=now,
+            )
+        )
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La fermeture de cette session de caisse a échoué.",
+        ) from error
+    return await serialize_cash_session(session, cash_session, (deposits, payouts))
 
 
 @router.get(
@@ -349,6 +480,29 @@ def serialize_operation(operation: Operation) -> OperationSummary:
         ),
         refunded_at=operation.refunded_at,
     )
+
+
+async def require_active_cash_session(
+    session: DatabaseSession,
+    point_id: UUID,
+    user: CurrentUser,
+) -> CashSession:
+    cash_session = await session.scalar(
+        select(CashSession)
+        .where(CashSession.point_id == point_id, CashSession.closed_at.is_(None))
+        .with_for_update()
+    )
+    if cash_session is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Ouvrez une session de caisse pour ce point avant cette opération.",
+        )
+    if cash_session.opened_by != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La caisse est ouverte par un autre agent. Celui-ci doit la clôturer avant le relais.",
+        )
+    return cash_session
 
 
 def serialize_operation_receipt(operation: Operation) -> OperationReceiptSummary:
@@ -605,7 +759,6 @@ async def create_cash_deposit(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Vous n’êtes pas affecté au point de départ.",
         )
-
     fee_rule = await session.scalar(
         select(FeeRule).where(
             FeeRule.source_country == source_point.country_code,
@@ -633,6 +786,11 @@ async def create_cash_deposit(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail=str(error),
         ) from error
+    deposit_cash_session = await require_active_cash_session(
+        session,
+        source_point.id,
+        user,
+    )
 
     now = datetime.now(timezone.utc)
     receipt_number = f"TT-{uuid4().hex[:20].upper()}"
@@ -656,6 +814,7 @@ async def create_cash_deposit(
         payout_fee_amount=payout_fee_amount,
         source_point=source_point,
         destination_point=destination_point,
+        deposit_cash_session_id=deposit_cash_session.id,
         recorder=user,
         recorded_by=user.id,
         request_key=idempotency_key,
@@ -746,12 +905,18 @@ async def confirm_operation_refund(
             status_code=status.HTTP_409_CONFLICT,
             detail="Le montant doit correspondre au montant encaissé lors du dépôt.",
         )
+    refund_cash_session = await require_active_cash_session(
+        session,
+        operation.source_point_id,
+        user,
+    )
 
     now = datetime.now(timezone.utc)
     operation.status = "cancelled_refunded"
     operation.refunded_by = user.id
     operation.refund_agent = user
     operation.refunded_at = now
+    operation.refund_cash_session_id = refund_cash_session.id
     session.add(
         OperationEvent(
             id=uuid4(),
@@ -918,6 +1083,13 @@ async def confirm_operation_payout(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             detail="Le paiement Wave est disponible uniquement pour les transferts Tchad → Sénégal.",
         )
+    payout_cash_session = None
+    if confirmation.payout_method == "cash":
+        payout_cash_session = await require_active_cash_session(
+            session,
+            operation.destination_point_id,
+            user,
+        )
     if operation.exchange_rate is None:
         if confirmation.payout_method == "wave":
             raise HTTPException(
@@ -952,6 +1124,9 @@ async def confirm_operation_payout(
     operation.payout_reference = confirmation.payout_reference
     operation.status = "paid"
     operation.paid_by = user.id
+    operation.payout_cash_session_id = (
+        payout_cash_session.id if payout_cash_session is not None else None
+    )
     paid_at = datetime.now(timezone.utc)
     operation.paid_at = paid_at
     session.add(

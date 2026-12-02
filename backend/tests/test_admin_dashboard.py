@@ -444,9 +444,28 @@ def test_financial_csv_includes_cash_closing_adjustment_details(
         adjustments=[adjustment],
         business_date=date(2026, 12, 2),
     )
+    cash_session = SimpleNamespace(
+        point=SimpleNamespace(name="Agence Dakar", city="Dakar"),
+        currency="XOF",
+        opened_by=SimpleNamespace(full_name="Agent Dakar"),
+        opened_at=datetime(2026, 12, 2, 8, tzinfo=timezone.utc),
+        closed_at=datetime(2026, 12, 2, 17, tzinfo=timezone.utc),
+        cash_deposits=Decimal("100.00"),
+        cash_payouts=Decimal("30.00"),
+        theoretical_balance=Decimal("95.00"),
+        counted_balance=Decimal("95.00"),
+        variance=Decimal("0.00"),
+        adjustment_total=Decimal("25.00"),
+        adjustments=[adjustment],
+    )
 
     async def report_for_period(session, start_date, end_date):
-        return SimpleNamespace(operations=[], payouts=[], cash_closings=[closing])
+        return SimpleNamespace(
+            operations=[],
+            payouts=[],
+            cash_closings=[closing],
+            cash_sessions=[cash_session],
+        )
 
     monkeypatch.setattr(admin, "build_admin_financial_report", report_for_period)
     response = asyncio.run(
@@ -460,6 +479,12 @@ def test_financial_csv_includes_cash_closing_adjustment_details(
     rows = list(csv.reader(StringIO(response.body.decode("utf-8-sig"))))
     assert rows[0][-3:] == ["ajustement_net", "details_ajustements", "date"]
     assert rows[1][-3:] == [
+        "25.00",
+        "in:25.00 - '=SUM(1,1)",
+        "2026-12-02",
+    ]
+    assert rows[2][0] == "session_caisse"
+    assert rows[2][-3:] == [
         "25.00",
         "in:25.00 - '=SUM(1,1)",
         "2026-12-02",

@@ -198,6 +198,16 @@ class CashClosingCreateRequest(BaseModel):
     adjustments: list[CashClosingAdjustmentRequest] = Field(default_factory=list, max_length=50)
 
 
+class CashSessionOpenRequest(BaseModel):
+    point_id: UUID
+    opening_balance: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+
+
+class CashSessionCloseRequest(BaseModel):
+    counted_balance: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+    adjustments: list[CashClosingAdjustmentRequest] = Field(default_factory=list, max_length=50)
+
+
 class CashClosingAdjustmentSummary(BaseModel):
     id: UUID
     direction: Literal["in", "out"]
@@ -221,6 +231,48 @@ class CashClosingSummary(BaseModel):
     closed_by: CashClosingActorSummary
     closed_at: datetime
     adjustments: list[CashClosingAdjustmentSummary]
+
+
+class CashSessionAdjustmentSummary(BaseModel):
+    id: UUID
+    direction: Literal["in", "out"]
+    amount: Decimal
+    reason: str
+    created_at: datetime
+
+
+class CashSessionSummary(BaseModel):
+    id: UUID
+    point: PointSummary
+    currency: Literal["XOF", "XAF"]
+    opened_by: CashClosingActorSummary
+    opened_at: datetime
+    opening_balance: Decimal
+    opening_expected_balance: Decimal | None
+    opening_variance: Decimal
+    closed_by: CashClosingActorSummary | None
+    closed_at: datetime | None
+    cash_deposits: Decimal
+    cash_payouts: Decimal
+    adjustment_total: Decimal | None
+    theoretical_balance: Decimal | None
+    counted_balance: Decimal | None
+    variance: Decimal | None
+    adjustments: list[CashSessionAdjustmentSummary]
+
+
+class CashSessionStatusResponse(BaseModel):
+    active_session: CashSessionSummary | None
+    last_closed_session: CashSessionSummary | None
+    history: list[CashSessionSummary]
+
+
+class CashSessionPreview(BaseModel):
+    cash_deposits: Decimal
+    cash_payouts: Decimal
+    adjustment_total: Decimal
+    theoretical_balance: Decimal
+    currency: Literal["XOF", "XAF"]
 
 
 class CashClosingPreview(BaseModel):
@@ -268,6 +320,7 @@ class AdminFinancialReportResponse(BaseModel):
     operations: list[FinancialReportOperationRow]
     payouts: list[FinancialReportPayoutRow]
     cash_closings: list[CashClosingSummary]
+    cash_sessions: list[CashSessionSummary] = Field(default_factory=list)
 
 
 class AuditEventSummary(BaseModel):

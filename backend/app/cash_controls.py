@@ -1,15 +1,18 @@
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from uuid import UUID
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from .models import CashClosing, Operation, PointOfSale
+from .models import CashClosing, CashSession, Operation, PointOfSale
 from .operations_schemas import (
     CashClosingActorSummary,
     CashClosingAdjustmentSummary,
     CashClosingPreview,
     CashClosingSummary,
+    CashSessionAdjustmentSummary,
+    CashSessionSummary,
     PointSummary,
 )
 
@@ -115,5 +118,136 @@ def serialize_cash_closing(closing: CashClosing) -> CashClosingSummary:
                 created_at=adjustment.created_at,
             )
             for adjustment in closing.adjustments
+        ],
+    )
+
+
+async def cash_session_totals(
+    session: AsyncSession,
+    cash_session: CashSession,
+) -> tuple[Decimal, Decimal]:
+    collected_expression = Operation.amount_sent + case(
+        (Operation.sender_pays_fee.is_(True), Operation.fee_amount),
+        else_=ZERO,
+    )
+    deposits = await session.scalar(
+        select(func.coalesce(func.sum(collected_expression), ZERO)).where(
+            Operation.deposit_cash_session_id == cash_session.id,
+        )
+    )
+    payouts = await session.scalar(
+        select(func.coalesce(func.sum(Operation.amount_to_receive), ZERO)).where(
+            Operation.payout_cash_session_id == cash_session.id,
+        )
+    )
+    refunds = await session.scalar(
+        select(func.coalesce(func.sum(Operation.refund_amount), ZERO)).where(
+            Operation.refund_cash_session_id == cash_session.id,
+        )
+    )
+    return deposits or ZERO, (payouts or ZERO) + (refunds or ZERO)
+
+
+async def cash_sessions_totals(
+    session: AsyncSession,
+    cash_sessions: list[CashSession],
+) -> dict[UUID, tuple[Decimal, Decimal]]:
+    session_ids = [cash_session.id for cash_session in cash_sessions]
+    if not session_ids:
+        return {}
+    collected_expression = Operation.amount_sent + case(
+        (Operation.sender_pays_fee.is_(True), Operation.fee_amount),
+        else_=ZERO,
+    )
+    deposit_rows = await session.execute(
+        select(
+            Operation.deposit_cash_session_id,
+            func.coalesce(func.sum(collected_expression), ZERO),
+        )
+        .where(Operation.deposit_cash_session_id.in_(session_ids))
+        .group_by(Operation.deposit_cash_session_id)
+    )
+    payout_rows = await session.execute(
+        select(
+            Operation.payout_cash_session_id,
+            func.coalesce(func.sum(Operation.amount_to_receive), ZERO),
+        )
+        .where(Operation.payout_cash_session_id.in_(session_ids))
+        .group_by(Operation.payout_cash_session_id)
+    )
+    refund_rows = await session.execute(
+        select(
+            Operation.refund_cash_session_id,
+            func.coalesce(func.sum(Operation.refund_amount), ZERO),
+        )
+        .where(Operation.refund_cash_session_id.in_(session_ids))
+        .group_by(Operation.refund_cash_session_id)
+    )
+    deposits = {row[0]: row[1] for row in deposit_rows.all()}
+    payouts = {row[0]: row[1] for row in payout_rows.all()}
+    refunds = {row[0]: row[1] for row in refund_rows.all()}
+    return {
+        session_id: (
+            deposits.get(session_id, ZERO) or ZERO,
+            (payouts.get(session_id, ZERO) or ZERO)
+            + (refunds.get(session_id, ZERO) or ZERO),
+        )
+        for session_id in session_ids
+    }
+
+
+def cash_session_options():
+    return (
+        selectinload(CashSession.point),
+        selectinload(CashSession.opener),
+        selectinload(CashSession.closer),
+        selectinload(CashSession.adjustments),
+    )
+
+
+async def serialize_cash_session(
+    session: AsyncSession,
+    cash_session: CashSession,
+    totals: tuple[Decimal, Decimal] | None = None,
+) -> CashSessionSummary:
+    deposits, payouts = totals or await cash_session_totals(session, cash_session)
+    return CashSessionSummary(
+        id=cash_session.id,
+        point=PointSummary.model_validate(cash_session.point),
+        currency=cash_session.currency,
+        opened_by=CashClosingActorSummary(
+            id=cash_session.opener.id,
+            full_name=cash_session.opener.full_name,
+            phone=cash_session.opener.phone,
+        ),
+        opened_at=cash_session.opened_at,
+        opening_balance=cash_session.opening_balance,
+        opening_expected_balance=cash_session.opening_expected_balance,
+        opening_variance=cash_session.opening_variance,
+        closed_by=(
+            CashClosingActorSummary(
+                id=cash_session.closer.id,
+                full_name=cash_session.closer.full_name,
+                phone=cash_session.closer.phone,
+            )
+            if cash_session.closer is not None
+            else None
+        ),
+        closed_at=cash_session.closed_at,
+        cash_deposits=deposits,
+        cash_payouts=payouts,
+        adjustment_total=cash_session.adjustment_total,
+        theoretical_balance=cash_session.theoretical_balance,
+        counted_balance=cash_session.counted_balance,
+        variance=cash_session.variance,
+        adjustments=[
+            CashSessionAdjustmentSummary(
+                id=adjustment.id,
+                direction=adjustment.direction,
+                amount=adjustment.amount,
+                reason=adjustment.reason,
+                created_at=adjustment.created_at,
+            )
+            for adjustment in cash_session.adjustments
         ],
     )

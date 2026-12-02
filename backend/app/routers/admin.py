@@ -15,6 +15,7 @@ from ..database import DatabaseSession
 from ..models import (
     AuditEvent,
     CashClosing,
+    CashSession,
     FeeRule,
     Operation,
     OperationEvent,
@@ -49,6 +50,11 @@ from ..operations_schemas import (
     PointSummary,
 )
 from ..security import CurrentUser, require_csrf, require_roles
+from ..cash_controls import (
+    cash_session_options,
+    cash_sessions_totals,
+    serialize_cash_session,
+)
 
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 COUNTRY_CURRENCIES = {"SN": "XOF", "TD": "XAF"}
@@ -810,6 +816,37 @@ async def export_admin_financial_report(
                 row.business_date.isoformat(),
             ]
         )
+    for row in report.cash_sessions:
+        csv_writer.writerow(
+            [
+                "session_caisse",
+                safe_csv_text(row.point.name),
+                safe_csv_text(row.point.city),
+                row.currency,
+                safe_csv_text(row.opened_by.full_name),
+                (
+                    f"ouverte:{row.opened_at.isoformat()};"
+                    f"fermée:{row.closed_at.isoformat() if row.closed_at else 'non'}"
+                ),
+                "",
+                "",
+                row.cash_deposits,
+                "",
+                row.cash_payouts,
+                row.theoretical_balance or "",
+                row.counted_balance or "",
+                row.variance or "",
+                row.adjustment_total or "",
+                " | ".join(
+                    (
+                        f"{adjustment.direction}:{adjustment.amount} - "
+                        f"{safe_csv_text(adjustment.reason)}"
+                    )
+                    for adjustment in row.adjustments
+                ),
+                row.opened_at.date().isoformat(),
+            ]
+        )
     filename = f"rapport-financier-{start_date.isoformat()}-{end_date.isoformat()}.csv"
     return Response(
         content="\ufeff" + buffer.getvalue(),
@@ -921,6 +958,18 @@ async def build_admin_financial_report(
         )
         .order_by(CashClosing.business_date, CashClosing.point_id, CashClosing.currency)
     )
+    cash_session_rows = await session.scalars(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(
+            CashSession.opened_at >= start,
+            CashSession.opened_at < end,
+        )
+        .order_by(CashSession.opened_at, CashSession.point_id)
+        .limit(500)
+    )
+    cash_sessions = list(cash_session_rows)
+    session_totals = await cash_sessions_totals(session, cash_sessions)
     return AdminFinancialReportResponse(
         start_date=start_date,
         end_date=end_date,
@@ -933,6 +982,10 @@ async def build_admin_financial_report(
             for row in payout_rows
         ],
         cash_closings=[serialize_cash_closing(item) for item in closing_rows],
+        cash_sessions=[
+            await serialize_cash_session(session, item, session_totals[item.id])
+            for item in cash_sessions
+        ],
     )
 
 

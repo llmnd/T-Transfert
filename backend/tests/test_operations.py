@@ -23,6 +23,14 @@ class QueueSession:
     async def commit(self) -> None:
         self.committed = True
 
+    async def flush(self) -> None:
+        for instance in self.added:
+            if hasattr(instance, "id") and getattr(instance, "id") is None:
+                instance.id = uuid4()
+
+    def add_all(self, instances: list[object]) -> None:
+        self.added.extend(instances)
+
     async def rollback(self) -> None:
         self.committed = False
 
@@ -281,15 +289,20 @@ def test_reverse_route_net_amount_reflects_fee_payer_and_wave_choice(
 
 
 @pytest.mark.parametrize(
-    ("sender_pays_fee", "expected_receive"),
-    [(False, "980.00"), (True, "1000.00")],
+    ("sender_pays_fee", "has_open_cash_session", "expected_receive"),
+    [
+        (False, True, "980.00"),
+        (True, True, "1000.00"),
+        (False, False, None),
+    ],
 )
 def test_agent_records_cash_deposit_using_fixed_exchange_parity(
     api_for_user: tuple[TestClient, object],
     sender_pays_fee: bool,
-    expected_receive: str,
+    has_open_cash_session: bool,
+    expected_receive: str | None,
 ) -> None:
-    from app.models import FeeRule, PointAgent, PointOfSale, Role, User
+    from app.models import CashSession, FeeRule, PointAgent, PointOfSale, Role, User
 
     client, state = api_for_user
     agent_id = uuid4()
@@ -328,7 +341,16 @@ def test_agent_records_cash_deposit_using_fixed_exchange_parity(
         exchange_rate=Decimal("1.5"),
         active=True,
     )
-    session = QueueSession([None, source, destination, assignment, fee_rule])
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=source.id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("500.00"),
+    )
+    session = QueueSession(
+        [None, source, destination, assignment, fee_rule, cash_session if has_open_cash_session else None]
+    )
     state["user"] = agent
     state["session"] = session
     key = uuid4()
@@ -348,6 +370,12 @@ def test_agent_records_cash_deposit_using_fixed_exchange_parity(
         },
     )
 
+    if not has_open_cash_session:
+        assert response.status_code == 409
+        assert "Ouvrez une session" in response.json()["detail"]
+        assert not session.committed
+        return
+
     assert response.status_code == 201
     assert response.json()["fee_amount"] == "20.00"
     assert response.json()["amount_to_receive"] == expected_receive
@@ -356,6 +384,8 @@ def test_agent_records_cash_deposit_using_fixed_exchange_parity(
     assert response.json()["destination_currency"] == "XAF"
     assert response.json()["exchange_rate"] == "1"
     assert response.json()["qr_reference"]
+    operation = next(item for item in session.added if getattr(item, "receipt_number", None))
+    assert operation.deposit_cash_session_id == cash_session.id
     assert session.committed
 
 
@@ -414,6 +444,134 @@ def test_agent_cannot_record_transfer_without_configured_fee_rule(
     assert "frais" in response.json()["detail"]
     assert session.added == []
     assert not session.committed
+
+
+def test_agent_opens_cash_session_and_traces_handover_variance(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import CashSession, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent = User(
+        id=uuid4(),
+        full_name="Incoming Agent",
+        phone="+221770000090",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    previous_agent = User(
+        id=uuid4(),
+        full_name="Previous Agent",
+        phone="+221770000091",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    previous = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=previous_agent.id,
+        opening_balance=Decimal("1000.00"),
+        opening_expected_balance=None,
+        opening_variance=Decimal("0.00"),
+        closed_by=previous_agent.id,
+        closed_at=datetime.now(timezone.utc),
+        adjustment_total=Decimal("0.00"),
+        theoretical_balance=Decimal("1200.00"),
+        counted_balance=Decimal("1200.00"),
+        variance=Decimal("0.00"),
+        point=point,
+        opener=previous_agent,
+        closer=previous_agent,
+        adjustments=[],
+    )
+    state["user"] = agent
+    queue_session = QueueSession(
+        [point, None, previous, Decimal("0"), Decimal("0"), Decimal("0")]
+    )
+    state["session"] = queue_session
+    response = client.post(
+        "/api/agent/cash-sessions/open",
+        json={"point_id": str(point.id), "opening_balance": "1180.00"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["opening_expected_balance"] == "1200.00"
+    assert response.json()["opening_variance"] == "-20.00"
+    assert response.json()["opened_by"]["id"] == str(agent.id)
+    assert queue_session.committed
+
+
+def test_agent_closes_owned_cash_session_with_a_counted_variance(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import CashSession, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent = User(
+        id=uuid4(),
+        full_name="Closing Agent",
+        phone="+221770000092",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("100.00"),
+        opening_expected_balance=Decimal("100.00"),
+        opening_variance=Decimal("0.00"),
+        opened_at=datetime.now(timezone.utc),
+        point=point,
+        opener=agent,
+        adjustments=[],
+    )
+    state["user"] = agent
+    queue_session = QueueSession(
+        [
+            cash_session,
+            Decimal("20.00"),
+            Decimal("5.00"),
+            Decimal("0.00"),
+            Decimal("20.00"),
+            Decimal("5.00"),
+            Decimal("0.00"),
+        ]
+    )
+    state["session"] = queue_session
+    response = client.post(
+        f"/api/agent/cash-sessions/{cash_session.id}/close",
+        json={
+            "counted_balance": "110.00",
+            "adjustments": [{"direction": "out", "amount": "5.00", "reason": "Frais divers"}],
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["theoretical_balance"] == "110.00"
+    assert response.json()["variance"] == "0.00"
+    assert response.json()["adjustments"][0]["reason"] == "Frais divers"
+    assert cash_session.closed_by == agent.id
+    assert queue_session.committed
 
 
 def test_client_transfer_list_is_scoped_to_the_authenticated_phone(
@@ -855,7 +1013,7 @@ def test_sender_can_generate_transfer_receipt(
 def test_destination_agent_can_confirm_payout_after_verification(
     api_for_user: tuple[TestClient, object],
 ) -> None:
-    from app.models import AuditEvent, OperationEvent, PointAgent, Role, User
+    from app.models import AuditEvent, CashSession, OperationEvent, PointAgent, Role, User
 
     client, state = api_for_user
     operation = build_test_operation()
@@ -872,7 +1030,14 @@ def test_destination_agent_can_confirm_payout_after_verification(
         agent_id=agent.id,
         assigned_at=datetime.now(timezone.utc),
     )
-    session = QueueSession([operation, assignment])
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=operation.destination_point_id,
+        currency="XAF",
+        opened_by=agent.id,
+        opening_balance=Decimal("500.00"),
+    )
+    session = QueueSession([operation, assignment, cash_session])
     state["user"] = agent
     state["session"] = session
 
@@ -899,12 +1064,55 @@ def test_destination_agent_can_confirm_payout_after_verification(
     assert audit_event.details["identity_visually_verified"] is True
     assert operation.payout_method == "cash"
     assert operation.payout_fee_amount == Decimal("0.00")
+    assert operation.payout_cash_session_id == cash_session.id
+
+
+def test_agent_cannot_pay_cash_from_another_agents_open_session(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import CashSession, PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Relief Agent",
+        phone="+235660000093",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.destination_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=operation.destination_point_id,
+        currency="XAF",
+        opened_by=uuid4(),
+        opening_balance=Decimal("500.00"),
+    )
+    queue_session = QueueSession([operation, assignment, cash_session])
+    state["user"] = agent
+    state["session"] = queue_session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={"identity_and_payout_confirmed": True, "payout_method": "cash"},
+    )
+
+    assert response.status_code == 409
+    assert "autre agent" in response.json()["detail"]
+    assert operation.status == "awaiting_payout"
+    assert not queue_session.committed
 
 
 def test_source_agent_confirms_physical_refund_and_debits_cash(
     api_for_user: tuple[TestClient, object],
 ) -> None:
-    from app.models import AuditEvent, OperationEvent, PointAgent, Role, User
+    from app.models import AuditEvent, CashSession, OperationEvent, PointAgent, Role, User
 
     client, state = api_for_user
     operation = build_test_operation()
@@ -926,7 +1134,14 @@ def test_source_agent_confirms_physical_refund_and_debits_cash(
         agent_id=agent.id,
         assigned_at=datetime.now(timezone.utc),
     )
-    session = QueueSession([operation, assignment])
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=operation.source_point_id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("500.00"),
+    )
+    session = QueueSession([operation, assignment, cash_session])
     state["user"] = agent
     state["session"] = session
 
@@ -941,6 +1156,7 @@ def test_source_agent_confirms_physical_refund_and_debits_cash(
     assert response.json()["refund_amount"] == "1000.00"
     assert operation.refunded_by == agent.id
     assert operation.refunded_at is not None
+    assert operation.refund_cash_session_id == cash_session.id
     assert session.committed
     event = next(item for item in session.added if isinstance(item, OperationEvent))
     audit = next(item for item in session.added if isinstance(item, AuditEvent))
