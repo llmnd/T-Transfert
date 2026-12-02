@@ -13,6 +13,7 @@ from sqlalchemy import (
     Index,
     MetaData,
     Numeric,
+    SmallInteger,
     String,
     Text,
     UniqueConstraint,
@@ -527,6 +528,52 @@ class AuditEvent(Base):
     )
 
     actor: Mapped[User] = relationship()
+
+
+class CashAlertConfig(Base):
+    __tablename__ = "cash_alert_config"
+    __table_args__ = (
+        CheckConstraint("id = 1", name="ck_cash_alert_config_singleton"),
+        CheckConstraint(
+            "variance_threshold_xof >= 0 AND variance_threshold_xaf >= 0",
+            name="ck_cash_alert_config_nonnegative_thresholds",
+        ),
+        CheckConstraint(
+            "open_session_hours >= 0",
+            name="ck_cash_alert_config_nonnegative_hours",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, default=1)
+    variance_threshold_xof: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2),
+        nullable=False,
+        default=Decimal("0"),
+        server_default="0",
+    )
+    variance_threshold_xaf: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2),
+        nullable=False,
+        default=Decimal("0"),
+        server_default="0",
+    )
+    open_session_hours: Mapped[int] = mapped_column(
+        SmallInteger,
+        nullable=False,
+        default=12,
+        server_default="12",
+    )
+    updated_by: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", ondelete="RESTRICT"),
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        nullable=False,
+        server_default=func.now(),
+    )
+
+    updater: Mapped[User | None] = relationship()
 
 
 class CashSession(Base):

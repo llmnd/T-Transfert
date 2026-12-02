@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import Date, case, cast, func, or_, select
+from sqlalchemy import Date, String, case, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -15,6 +15,7 @@ from ..database import DatabaseSession
 from ..models import (
     AuditEvent,
     CashClosing,
+    CashAlertConfig,
     CashSession,
     FeeRule,
     Operation,
@@ -26,6 +27,10 @@ from ..models import (
 )
 from ..operations_schemas import (
     AdminFinancialReportResponse,
+    CashAlertSettingsRequest,
+    CashAlertSettingsSummary,
+    CashAlertSummary,
+    CashAlertsResponse,
     AdminDashboardDay,
     AdminDashboardSummary,
     AdminOperationActorSummary,
@@ -294,19 +299,75 @@ async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSumma
 )
 async def list_admin_operations(
     session: DatabaseSession,
-    status_filter: Literal["awaiting_payout", "paid", "cancelled"] | None = Query(
+    status_filter: Literal[
+        "awaiting_payout",
+        "paid",
+        "cancelled",
+        "cancelled_pending_refund",
+        "cancelled_refunded",
+    ] | None = Query(
         default=None,
         alias="status",
     ),
     search: str | None = Query(default=None, min_length=1, max_length=100),
+    source_point_id: UUID | None = None,
+    destination_point_id: UUID | None = None,
+    recorded_by: UUID | None = None,
+    paid_by: UUID | None = None,
+    created_start_date: date | None = None,
+    created_end_date: date | None = None,
+    paid_start_date: date | None = None,
+    paid_end_date: date | None = None,
     limit: int = Query(default=25, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
 ) -> AdminOperationsResponse:
+    if (
+        created_start_date is not None
+        and created_end_date is not None
+        and created_end_date < created_start_date
+    ) or (
+        paid_start_date is not None
+        and paid_end_date is not None
+        and paid_end_date < paid_start_date
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="La date de fin doit être égale ou postérieure à la date de début.",
+        )
+
     filters = []
     if status_filter == "cancelled":
         filters.append(Operation.status.in_(CANCELLED_STATUSES))
     elif status_filter is not None:
         filters.append(Operation.status == status_filter)
+    if source_point_id is not None:
+        filters.append(Operation.source_point_id == source_point_id)
+    if destination_point_id is not None:
+        filters.append(Operation.destination_point_id == destination_point_id)
+    if recorded_by is not None:
+        filters.append(Operation.recorded_by == recorded_by)
+    if paid_by is not None:
+        filters.append(Operation.paid_by == paid_by)
+    if created_start_date is not None:
+        filters.append(
+            Operation.created_at
+            >= datetime.combine(created_start_date, time.min, tzinfo=timezone.utc)
+        )
+    if created_end_date is not None:
+        filters.append(
+            Operation.created_at
+            < datetime.combine(created_end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
+    if paid_start_date is not None:
+        filters.append(
+            Operation.paid_at
+            >= datetime.combine(paid_start_date, time.min, tzinfo=timezone.utc)
+        )
+    if paid_end_date is not None:
+        filters.append(
+            Operation.paid_at
+            < datetime.combine(paid_end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
 
     normalized_search = search.strip() if search else ""
     if normalized_search:
@@ -476,6 +537,7 @@ async def list_points(session: DatabaseSession) -> list[AdminPointSummary]:
 )
 async def create_point(
     payload: PointCreateRequest,
+    actor: CurrentUser,
     session: DatabaseSession,
 ) -> PointSummary:
     point = PointOfSale(
@@ -485,6 +547,21 @@ async def create_point(
         active=True,
     )
     session.add(point)
+    await session.flush()
+    session.add(
+        AuditEvent(
+            actor_id=actor.id,
+            action="point_created",
+            entity_type="point",
+            entity_id=point.id,
+            details={
+                "name": point.name,
+                "city": point.city,
+                "country_code": point.country_code,
+                "reason": "Création d’un point de vente.",
+            },
+        )
+    )
     await session.commit()
     return PointSummary.model_validate(point)
 
@@ -559,6 +636,7 @@ async def list_agent_assignments(
 )
 async def assign_agent(
     payload: AgentAssignmentRequest,
+    actor: CurrentUser,
     session: DatabaseSession,
 ) -> None:
     point = await session.scalar(
@@ -588,8 +666,25 @@ async def assign_agent(
             detail="Cet agent est déjà affecté à ce point de vente.",
         )
 
-    session.add(PointAgent(point_id=point.id, agent_id=agent.id))
+    assignment = PointAgent(point_id=point.id, agent_id=agent.id)
+    session.add(assignment)
     try:
+        await session.flush()
+        session.add(
+            AuditEvent(
+                actor_id=actor.id,
+                action="agent_assigned_to_point",
+                entity_type="point_assignment",
+                entity_id=agent.id,
+                details={
+                    "point_id": str(point.id),
+                    "point_name": point.name,
+                    "agent_id": str(agent.id),
+                    "agent_name": agent.full_name,
+                    "reason": "Affectation d’un agent à un point de vente.",
+                },
+            )
+        )
         await session.commit()
     except IntegrityError as error:
         await session.rollback()
@@ -606,6 +701,7 @@ async def assign_agent(
 )
 async def end_agent_assignment(
     payload: AgentAssignmentRequest,
+    actor: CurrentUser,
     session: DatabaseSession,
 ) -> None:
     assignment = await session.scalar(
@@ -622,6 +718,20 @@ async def end_agent_assignment(
         )
 
     assignment.ended_at = datetime.now(timezone.utc)
+    session.add(
+        AuditEvent(
+            actor_id=actor.id,
+            action="agent_assignment_ended",
+            entity_type="point_assignment",
+            entity_id=assignment.agent_id,
+            details={
+                "point_id": str(assignment.point_id),
+                "agent_id": str(assignment.agent_id),
+                "ended_at": assignment.ended_at.isoformat(),
+                "reason": "Fin de l’affectation d’un agent à un point de vente.",
+            },
+        )
+    )
     await session.commit()
 
 
@@ -654,6 +764,8 @@ async def configure_fee_rule(
             FeeRule.destination_country == payload.destination_country,
         )
     )
+    previous_fee_percent = rule.fee_rate * Decimal("100") if rule is not None else None
+    previous_active = rule.active if rule is not None else None
     fee_rate = payload.fee_percent / Decimal("100")
     if rule is None:
         rule = FeeRule(
@@ -678,9 +790,14 @@ async def configure_fee_rule(
                 details={
                     "source_country": payload.source_country,
                     "destination_country": payload.destination_country,
+                    "previous_fee_percent": (
+                        str(previous_fee_percent) if previous_fee_percent is not None else None
+                    ),
+                    "previous_active": previous_active,
                     "fee_percent": str(payload.fee_percent),
                     "exchange_rate": str(PARITY_EXCHANGE_RATE),
                     "active": payload.active,
+                    "reason": payload.reason or "Modification du tarif par un administrateur.",
                 },
             )
         )
@@ -738,8 +855,16 @@ async def get_admin_financial_report(
     session: DatabaseSession,
     start_date: date = Query(),
     end_date: date = Query(),
+    point_id: UUID | None = None,
+    agent_id: UUID | None = None,
 ) -> AdminFinancialReportResponse:
-    return await build_admin_financial_report(session, start_date, end_date)
+    return await build_admin_financial_report(
+        session,
+        start_date,
+        end_date,
+        point_id=point_id,
+        agent_id=agent_id,
+    )
 
 
 @router.get(
@@ -750,8 +875,16 @@ async def export_admin_financial_report(
     session: DatabaseSession,
     start_date: date = Query(),
     end_date: date = Query(),
+    point_id: UUID | None = None,
+    agent_id: UUID | None = None,
 ) -> Response:
-    report = await build_admin_financial_report(session, start_date, end_date)
+    report = await build_admin_financial_report(
+        session,
+        start_date,
+        end_date,
+        point_id=point_id,
+        agent_id=agent_id,
+    )
     buffer = StringIO()
     csv_writer = csv.writer(buffer)
     csv_writer.writerow(
@@ -804,7 +937,7 @@ async def export_admin_financial_report(
                 safe_csv_text(row.point_name),
                 safe_csv_text(row.city),
                 row.currency,
-                "",
+                safe_csv_text(row.agent_name),
                 "payé",
                 row.payout_method,
                 row.operations,
@@ -896,6 +1029,9 @@ async def build_admin_financial_report(
     session: DatabaseSession,
     start_date: date,
     end_date: date,
+    *,
+    point_id: UUID | None = None,
+    agent_id: UUID | None = None,
 ) -> AdminFinancialReportResponse:
     if end_date < start_date:
         raise HTTPException(
@@ -908,6 +1044,12 @@ async def build_admin_financial_report(
         (Operation.sender_pays_fee.is_(True), Operation.fee_amount),
         else_=Decimal("0"),
     )
+    operation_filters = [Operation.created_at >= start, Operation.created_at < end]
+    if point_id is not None:
+        operation_filters.append(Operation.source_point_id == point_id)
+    if agent_id is not None:
+        operation_filters.append(Operation.recorded_by == agent_id)
+
     operation_rows = await session.execute(
         select(
             PointOfSale.id.label("point_id"),
@@ -940,7 +1082,7 @@ async def build_admin_financial_report(
         )
         .join(PointOfSale, PointOfSale.id == Operation.source_point_id)
         .join(User, User.id == Operation.recorded_by)
-        .where(Operation.created_at >= start, Operation.created_at < end)
+        .where(*operation_filters)
         .group_by(
             PointOfSale.id,
             PointOfSale.name,
@@ -951,32 +1093,43 @@ async def build_admin_financial_report(
         )
         .order_by(PointOfSale.name, User.full_name, Operation.source_currency)
     )
+    payout_filters = [
+        Operation.status == "paid",
+        Operation.paid_at >= start,
+        Operation.paid_at < end,
+    ]
+    if point_id is not None:
+        payout_filters.append(Operation.destination_point_id == point_id)
+    if agent_id is not None:
+        payout_filters.append(Operation.paid_by == agent_id)
+
     payout_rows = await session.execute(
         select(
             PointOfSale.id.label("point_id"),
             PointOfSale.name.label("point_name"),
             PointOfSale.city.label("city"),
             Operation.destination_currency.label("currency"),
+            User.id.label("agent_id"),
+            User.full_name.label("agent_name"),
             Operation.payout_method.label("payout_method"),
             func.count(Operation.id).label("operations"),
             func.coalesce(func.sum(Operation.amount_to_receive), 0).label("paid_amount"),
         )
         .join(PointOfSale, PointOfSale.id == Operation.destination_point_id)
-        .where(
-            Operation.status == "paid",
-            Operation.paid_at >= start,
-            Operation.paid_at < end,
-        )
+        .join(User, User.id == Operation.paid_by)
+        .where(*payout_filters)
         .group_by(
             PointOfSale.id,
             PointOfSale.name,
             PointOfSale.city,
             Operation.destination_currency,
+            User.id,
+            User.full_name,
             Operation.payout_method,
         )
-        .order_by(PointOfSale.name, Operation.destination_currency, Operation.payout_method)
+        .order_by(PointOfSale.name, User.full_name, Operation.destination_currency, Operation.payout_method)
     )
-    closing_rows = await session.scalars(
+    closing_query = (
         select(CashClosing)
         .options(
             selectinload(CashClosing.point),
@@ -989,7 +1142,13 @@ async def build_admin_financial_report(
         )
         .order_by(CashClosing.business_date, CashClosing.point_id, CashClosing.currency)
     )
-    cash_session_rows = await session.scalars(
+    if point_id is not None:
+        closing_query = closing_query.where(CashClosing.point_id == point_id)
+    if agent_id is not None:
+        closing_query = closing_query.where(CashClosing.closed_by == agent_id)
+    closing_rows = await session.scalars(closing_query)
+
+    cash_session_query = (
         select(CashSession)
         .options(*cash_session_options())
         .where(
@@ -999,6 +1158,11 @@ async def build_admin_financial_report(
         .order_by(CashSession.opened_at, CashSession.point_id)
         .limit(500)
     )
+    if point_id is not None:
+        cash_session_query = cash_session_query.where(CashSession.point_id == point_id)
+    if agent_id is not None:
+        cash_session_query = cash_session_query.where(CashSession.opened_by == agent_id)
+    cash_session_rows = await session.scalars(cash_session_query)
     cash_sessions = list(cash_session_rows)
     session_totals = await cash_sessions_totals(session, cash_sessions)
     return AdminFinancialReportResponse(
@@ -1029,14 +1193,52 @@ async def list_audit_events(
     session: DatabaseSession,
     action: str | None = Query(default=None, min_length=1, max_length=100),
     entity_type: str | None = Query(default=None, min_length=1, max_length=50),
+    actor_id: UUID | None = None,
+    start_date: date | None = None,
+    end_date: date | None = None,
+    search: str | None = Query(default=None, min_length=1, max_length=100),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
 ) -> AuditEventsResponse:
     filters = []
+    if start_date is not None and end_date is not None and end_date < start_date:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="La date de fin doit être égale ou postérieure à la date de début.",
+        )
     if action:
         filters.append(AuditEvent.action == action)
     if entity_type:
         filters.append(AuditEvent.entity_type == entity_type)
+    if actor_id is not None:
+        filters.append(AuditEvent.actor_id == actor_id)
+    if start_date is not None:
+        filters.append(
+            AuditEvent.created_at
+            >= datetime.combine(start_date, time.min, tzinfo=timezone.utc)
+        )
+    if end_date is not None:
+        filters.append(
+            AuditEvent.created_at
+            < datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=timezone.utc)
+        )
+    normalized_search = search.strip() if search else ""
+    if normalized_search:
+        pattern = f"%{normalized_search}%"
+        filters.append(
+            or_(
+                AuditEvent.action.ilike(pattern),
+                AuditEvent.entity_type.ilike(pattern),
+                cast(AuditEvent.entity_id, String).ilike(pattern),
+                cast(AuditEvent.details, String).ilike(pattern),
+                AuditEvent.actor.has(
+                    or_(
+                        User.full_name.ilike(pattern),
+                        User.phone.ilike(pattern),
+                    )
+                ),
+            )
+        )
     total = await session.scalar(
         select(func.count(AuditEvent.id)).where(*filters)
     )
@@ -1068,6 +1270,194 @@ async def list_audit_events(
         total=total or 0,
         limit=limit,
         offset=offset,
+    )
+
+
+def serialize_cash_alert_settings(
+    settings: CashAlertConfig | None,
+) -> CashAlertSettingsSummary:
+    return CashAlertSettingsSummary(
+        variance_threshold_xof=(
+            settings.variance_threshold_xof if settings else Decimal("0")
+        ),
+        variance_threshold_xaf=(
+            settings.variance_threshold_xaf if settings else Decimal("0")
+        ),
+        open_session_hours=settings.open_session_hours if settings else 12,
+        updated_at=settings.updated_at if settings else None,
+        updated_by=(
+            CashClosingActorSummary(
+                id=settings.updater.id,
+                full_name=settings.updater.full_name,
+                phone=settings.updater.phone,
+            )
+            if settings and settings.updater
+            else None
+        ),
+    )
+
+
+def variance_exceeds_threshold(value: Decimal | None, threshold: Decimal) -> bool:
+    if value is None or value == 0:
+        return False
+    return threshold == 0 or abs(value) >= threshold
+
+
+@router.get(
+    "/cash-alerts",
+    response_model=CashAlertsResponse,
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def list_cash_alerts(session: DatabaseSession) -> CashAlertsResponse:
+    config = await session.scalar(
+        select(CashAlertConfig)
+        .options(selectinload(CashAlertConfig.updater))
+        .where(CashAlertConfig.id == 1)
+    )
+    threshold_xof = config.variance_threshold_xof if config else Decimal("0")
+    threshold_xaf = config.variance_threshold_xaf if config else Decimal("0")
+    open_session_hours = config.open_session_hours if config else 12
+
+    variance_filters = []
+    for currency, threshold in (("XOF", threshold_xof), ("XAF", threshold_xaf)):
+        if threshold == 0:
+            variance_filters.extend(
+                [
+                    (CashSession.currency == currency)
+                    & (CashSession.opening_variance != 0),
+                    (CashSession.currency == currency) & (CashSession.variance != 0),
+                ]
+            )
+        else:
+            variance_filters.extend(
+                [
+                    (CashSession.currency == currency)
+                    & (func.abs(CashSession.opening_variance) >= threshold),
+                    (CashSession.currency == currency)
+                    & (func.abs(CashSession.variance) >= threshold),
+                ]
+            )
+
+    matching_sessions = await session.scalars(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(or_(CashSession.closed_at.is_(None), *variance_filters))
+        .order_by(CashSession.opened_at.desc())
+        .limit(500)
+    )
+    now = datetime.now(timezone.utc)
+    alerts: list[CashAlertSummary] = []
+    for cash_session in matching_sessions:
+        common = {
+            "point": PointSummary.model_validate(cash_session.point),
+            "currency": cash_session.currency,
+            "opened_by": CashClosingActorSummary(
+                id=cash_session.opener.id,
+                full_name=cash_session.opener.full_name,
+                phone=cash_session.opener.phone,
+            ),
+            "opened_at": cash_session.opened_at,
+            "closed_at": cash_session.closed_at,
+        }
+        threshold = threshold_xof if cash_session.currency == "XOF" else threshold_xaf
+        if cash_session.closed_at is None and open_session_hours > 0:
+            elapsed = now - cash_session.opened_at
+            if elapsed >= timedelta(hours=open_session_hours):
+                alerts.append(
+                    CashAlertSummary(
+                        id=f"{cash_session.id}:open",
+                        type="open_session",
+                        **common,
+                        amount=None,
+                        threshold=Decimal(open_session_hours),
+                        elapsed_hours=int(elapsed.total_seconds() // 3600),
+                    )
+                )
+        if variance_exceeds_threshold(cash_session.opening_variance, threshold):
+            alerts.append(
+                CashAlertSummary(
+                    id=f"{cash_session.id}:opening",
+                    type="opening_variance",
+                    **common,
+                    amount=cash_session.opening_variance,
+                    threshold=threshold,
+                    elapsed_hours=None,
+                )
+            )
+        if variance_exceeds_threshold(cash_session.variance, threshold):
+            alerts.append(
+                CashAlertSummary(
+                    id=f"{cash_session.id}:closing",
+                    type="closing_variance",
+                    **common,
+                    amount=cash_session.variance,
+                    threshold=threshold,
+                    elapsed_hours=None,
+                )
+            )
+
+    return CashAlertsResponse(
+        settings=serialize_cash_alert_settings(config),
+        alerts=alerts,
+    )
+
+
+@router.put(
+    "/cash-alert-settings",
+    response_model=CashAlertSettingsSummary,
+    dependencies=[Depends(require_roles("admin")), Depends(require_csrf)],
+)
+async def update_cash_alert_settings(
+    payload: CashAlertSettingsRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> CashAlertSettingsSummary:
+    config = await session.scalar(
+        select(CashAlertConfig)
+        .options(selectinload(CashAlertConfig.updater))
+        .where(CashAlertConfig.id == 1)
+    )
+    previous = serialize_cash_alert_settings(config)
+    if config is None:
+        config = CashAlertConfig(id=1)
+        session.add(config)
+    config.variance_threshold_xof = payload.variance_threshold_xof
+    config.variance_threshold_xaf = payload.variance_threshold_xaf
+    config.open_session_hours = payload.open_session_hours
+    config.updated_by = user.id
+    config.updater = user
+    config.updated_at = datetime.now(timezone.utc)
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="cash_alert_settings_updated",
+            entity_type="cash_alert_settings",
+            details={
+                "reason": payload.reason,
+                "previous": {
+                    "variance_threshold_xof": str(previous.variance_threshold_xof),
+                    "variance_threshold_xaf": str(previous.variance_threshold_xaf),
+                    "open_session_hours": previous.open_session_hours,
+                },
+                "updated": {
+                    "variance_threshold_xof": str(payload.variance_threshold_xof),
+                    "variance_threshold_xaf": str(payload.variance_threshold_xaf),
+                    "open_session_hours": payload.open_session_hours,
+                },
+            },
+        )
+    )
+    await session.commit()
+    return CashAlertSettingsSummary(
+        variance_threshold_xof=config.variance_threshold_xof,
+        variance_threshold_xaf=config.variance_threshold_xaf,
+        open_session_hours=config.open_session_hours,
+        updated_at=config.updated_at,
+        updated_by=CashClosingActorSummary(
+            id=user.id,
+            full_name=user.full_name,
+            phone=user.phone,
+        ),
     )
 
 

@@ -37,15 +37,31 @@ class QueueSession:
 
 
 class RowsSession:
-    def __init__(self, rows: list[object], expected_phone: str) -> None:
+    def __init__(
+        self,
+        rows: list[object],
+        expected_phone: str,
+        expected_search: str | None = None,
+    ) -> None:
         self.rows = rows
         self.expected_phone = expected_phone
+        self.expected_search = expected_search
+
+    async def scalar(self, statement):
+        parameters = statement.compile().params.values()
+        assert self.expected_phone in parameters
+        assert "count(operations.id)" in str(statement)
+        return len(self.rows)
 
     async def scalars(self, statement):
         statement_text = str(statement)
         assert self.expected_phone in statement.compile().params.values()
         assert "operations.sender_phone" in statement_text
         assert "operations.recipient_phone" in statement_text
+        if self.expected_search:
+            assert f"%{self.expected_search}%" in statement.compile().params.values()
+        assert "LIMIT" in statement_text
+        assert "OFFSET" in statement_text
         return self.rows
 
 
@@ -596,12 +612,20 @@ def test_client_transfer_list_is_scoped_to_the_authenticated_phone(
         status="active",
     )
     state["user"] = user
-    state["session"] = RowsSession([build_test_operation()], expected_phone=phone)
+    state["session"] = RowsSession(
+        [build_test_operation()],
+        expected_phone=phone,
+        expected_search="TT-TEST-1",
+    )
 
-    response = client.get("/api/client/transfers")
+    response = client.get(
+        "/api/client/transfers",
+        params={"search": "TT-TEST-1", "limit": 1, "offset": 0},
+    )
 
     assert response.status_code == 200
     assert len(response.json()["items"]) == 1
+    assert response.json()["total"] == 1
     assert response.json()["items"][0]["recipient_name"] == "Recipient Test"
     assert response.json()["items"][0]["direction"] == "received"
     assert "recipient_phone" not in response.json()["items"][0]
@@ -631,6 +655,7 @@ def test_client_transfer_list_includes_transfers_sent_by_authenticated_phone(
 
     assert response.status_code == 200
     assert len(response.json()["items"]) == 1
+    assert response.json()["total"] == 1
     assert response.json()["items"][0]["direction"] == "sent"
 
 

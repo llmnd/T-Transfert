@@ -20,6 +20,7 @@ def test_documented_business_tables_and_relationships_are_mapped() -> None:
         "audit_events",
         "cash_sessions",
         "cash_session_adjustments",
+        "cash_alert_config",
     }
 
 

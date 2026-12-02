@@ -22,6 +22,9 @@ class FakeSession:
             instance.id = uuid4()
         self.added.append(instance)
 
+    async def flush(self) -> None:
+        return None
+
     async def commit(self) -> None:
         return None
 

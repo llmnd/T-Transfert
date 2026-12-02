@@ -517,7 +517,18 @@ def test_financial_csv_includes_cash_closing_adjustment_details(
         adjustments=[adjustment],
     )
 
-    async def report_for_period(session, start_date, end_date):
+    point_id = uuid4()
+    agent_id = uuid4()
+    received_filters = []
+
+    async def report_for_period(
+        session,
+        start_date,
+        end_date,
+        point_id=None,
+        agent_id=None,
+    ):
+        received_filters.append((point_id, agent_id))
         return SimpleNamespace(
             operations=[],
             payouts=[],
@@ -531,9 +542,12 @@ def test_financial_csv_includes_cash_closing_adjustment_details(
             object(),
             start_date=date(2026, 12, 2),
             end_date=date(2026, 12, 2),
+            point_id=point_id,
+            agent_id=agent_id,
         )
     )
 
+    assert received_filters == [(point_id, agent_id)]
     rows = list(csv.reader(StringIO(response.body.decode("utf-8-sig"))))
     assert rows[0][-3:] == ["ajustement_net", "details_ajustements", "date"]
     assert rows[1][-3:] == [
@@ -547,3 +561,114 @@ def test_financial_csv_includes_cash_closing_adjustment_details(
         "in:25.00 - '=SUM(1,1)",
         "2026-12-02",
     ]
+
+
+def test_cash_alert_settings_are_saved_with_an_audit_reason() -> None:
+    from app.models import AuditEvent, CashAlertConfig, Role, User
+    from app.operations_schemas import CashAlertSettingsRequest
+    from app.routers.admin import update_cash_alert_settings
+
+    admin = User(
+        id=uuid4(),
+        full_name="Test Admin",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+    )
+
+    class SettingsSession:
+        def __init__(self) -> None:
+            self.added = []
+            self.committed = False
+
+        async def scalar(self, statement):
+            return None
+
+        def add(self, instance) -> None:
+            self.added.append(instance)
+
+        async def commit(self) -> None:
+            self.committed = True
+
+    session = SettingsSession()
+    result = asyncio.run(
+        update_cash_alert_settings(
+            CashAlertSettingsRequest(
+                variance_threshold_xof=Decimal("10.00"),
+                variance_threshold_xaf=Decimal("20.00"),
+                open_session_hours=0,
+                reason="Seuil validé par la direction",
+            ),
+            admin,
+            session,
+        )
+    )
+
+    config = next(item for item in session.added if isinstance(item, CashAlertConfig))
+    audit = next(item for item in session.added if isinstance(item, AuditEvent))
+    assert session.committed
+    assert config.variance_threshold_xof == Decimal("10.00")
+    assert config.open_session_hours == 0
+    assert result.updated_by.id == admin.id
+    assert audit.action == "cash_alert_settings_updated"
+    assert audit.details["reason"] == "Seuil validé par la direction"
+
+
+def test_cash_alert_variance_threshold_includes_all_nonzero_when_disabled() -> None:
+    from app.routers.admin import variance_exceeds_threshold
+
+    assert variance_exceeds_threshold(Decimal("0.01"), Decimal("0"))
+    assert variance_exceeds_threshold(Decimal("-10.00"), Decimal("10.00"))
+    assert not variance_exceeds_threshold(Decimal("9.99"), Decimal("10.00"))
+    assert not variance_exceeds_threshold(None, Decimal("0"))
+
+
+def test_audit_search_returns_filtered_page_with_actor_details() -> None:
+    from app.models import AuditEvent, Role, User
+    from app.routers.admin import list_audit_events
+
+    actor = User(
+        id=uuid4(),
+        full_name="Test Admin",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+    )
+    event = AuditEvent(
+        id=uuid4(),
+        actor_id=actor.id,
+        actor=actor,
+        action="cash_alert_settings_updated",
+        entity_type="cash_alert_settings",
+        details={"reason": "seuil ajusté"},
+        created_at=datetime.now(timezone.utc),
+    )
+
+    class AuditSession:
+        async def scalar(self, statement):
+            assert "%seuil%" in statement.compile().params.values()
+            return 1
+
+        async def scalars(self, statement):
+            query = str(statement)
+            assert "%seuil%" in statement.compile().params.values()
+            assert "LIMIT" in query
+            assert "OFFSET" in query
+            return [event]
+
+    result = asyncio.run(
+        list_audit_events(
+            AuditSession(),
+            search="seuil",
+            limit=1,
+            offset=2,
+        )
+    )
+
+    assert result.total == 1
+    assert result.limit == 1
+    assert result.offset == 2
+    assert result.items[0].actor.full_name == "Test Admin"
+    assert result.items[0].details["reason"] == "seuil ajusté"

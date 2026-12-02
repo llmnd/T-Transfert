@@ -34,6 +34,7 @@ from ..operations_schemas import (
     AdminDashboardDay,
     ClientOperationSummary,
     ClientOperationsResponse,
+    ClientTransferTimelineEvent,
     CashSessionCloseRequest,
     CashSessionOpenRequest,
     CashSessionPreview,
@@ -348,6 +349,14 @@ async def close_agent_cash_session(
                     "counted_balance": str(payload.counted_balance),
                     "variance": str(cash_session.variance),
                     "adjustment_count": len(payload.adjustments),
+                    "adjustments": [
+                        {
+                            "direction": adjustment.direction,
+                            "amount": str(adjustment.amount),
+                            "reason": adjustment.reason,
+                        }
+                        for adjustment in payload.adjustments
+                    ],
                 },
                 created_at=now,
             )
@@ -838,6 +847,24 @@ async def create_cash_deposit(
             created_at=now,
         )
     )
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="deposit_recorded",
+            entity_type="operation",
+            entity_id=operation.id,
+            details={
+                "receipt_number": receipt_number,
+                "amount_sent": str(payload.amount_sent),
+                "source_currency": operation.source_currency,
+                "amount_to_receive": str(amount_to_receive),
+                "destination_currency": operation.destination_currency,
+                "source_point_id": str(source_point.id),
+                "destination_point_id": str(destination_point.id),
+            },
+            created_at=now,
+        )
+    )
     session.add(operation)
     try:
         await session.commit()
@@ -939,6 +966,7 @@ async def confirm_operation_refund(
                 "amount": str(confirmation.amount),
                 "currency": operation.source_currency,
                 "source_point_id": str(operation.source_point_id),
+                "reason": "Remboursement physique confirmé après annulation.",
             },
             created_at=now,
         )
@@ -1156,6 +1184,10 @@ async def confirm_operation_payout(
                 "identity_visually_verified": True,
                 "payout_method": confirmation.payout_method,
                 "payout_reference": confirmation.payout_reference,
+                "amount_paid": str(amount_to_receive),
+                "currency": operation.destination_currency,
+                "destination_point_id": str(operation.destination_point_id),
+                "reason": "Identité vérifiée et fonds remis au bénéficiaire.",
             },
             created_at=paid_at,
         )
@@ -1172,7 +1204,33 @@ async def confirm_operation_payout(
 async def list_client_transfers(
     user: CurrentUser,
     session: DatabaseSession,
+    search: str | None = Query(default=None, min_length=1, max_length=100),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
 ) -> ClientOperationsResponse:
+    filters = [
+        or_(
+            Operation.sender_phone == user.phone,
+            Operation.recipient_phone == user.phone,
+        )
+    ]
+    normalized_search = search.strip() if search else ""
+    if normalized_search:
+        pattern = f"%{normalized_search}%"
+        point_match = or_(PointOfSale.name.ilike(pattern), PointOfSale.city.ilike(pattern))
+        filters.append(
+            or_(
+                Operation.receipt_number.ilike(pattern),
+                Operation.sender_name.ilike(pattern),
+                Operation.sender_phone.ilike(pattern),
+                Operation.recipient_name.ilike(pattern),
+                Operation.recipient_phone.ilike(pattern),
+                Operation.source_point.has(point_match),
+                Operation.destination_point.has(point_match),
+                Operation.status.ilike(pattern),
+            )
+        )
+    total = await session.scalar(select(func.count(Operation.id)).where(*filters))
     operations = await session.scalars(
         select(Operation)
         .options(
@@ -1180,24 +1238,31 @@ async def list_client_transfers(
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
             selectinload(Operation.refund_agent),
+            selectinload(Operation.events),
         )
-        .where(
-            or_(
-                Operation.sender_phone == user.phone,
-                Operation.recipient_phone == user.phone,
-            )
-        )
+        .where(*filters)
         .order_by(Operation.created_at.desc(), Operation.id.desc())
-        .limit(200)
+        .limit(limit)
+        .offset(offset)
     )
     return ClientOperationsResponse(
         items=[
             ClientOperationSummary(
                 **serialize_operation(operation).model_dump(),
                 direction="sent" if operation.sender_phone == user.phone else "received",
+                timeline=[
+                    ClientTransferTimelineEvent(
+                        event_type=event.event_type,
+                        created_at=event.created_at,
+                    )
+                    for event in sorted(operation.events, key=lambda item: item.created_at)
+                ],
             )
             for operation in operations
-        ]
+        ],
+        total=total or 0,
+        limit=limit,
+        offset=offset,
     )
 
 

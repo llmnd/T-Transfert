@@ -63,6 +63,7 @@ class FeeRuleRequest(BaseModel):
     fee_percent: FeePercent
     exchange_rate: ExchangeRate
     active: bool = True
+    reason: Annotated[str | None, Field(max_length=500)] = None
 
     @model_validator(mode="after")
     def validate_corridor(self) -> "FeeRuleRequest":
@@ -271,6 +272,47 @@ class CashSessionStatusResponse(BaseModel):
     history: list[CashSessionSummary]
 
 
+class CashAlertSettingsRequest(BaseModel):
+    variance_threshold_xof: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+    variance_threshold_xaf: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
+    open_session_hours: Annotated[int, Field(ge=0, le=8760)]
+    reason: Annotated[str, Field(min_length=3, max_length=500)]
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("Le motif doit contenir au moins trois caractères.")
+        return normalized
+
+
+class CashAlertSettingsSummary(BaseModel):
+    variance_threshold_xof: Decimal
+    variance_threshold_xaf: Decimal
+    open_session_hours: int
+    updated_at: datetime | None
+    updated_by: CashClosingActorSummary | None
+
+
+class CashAlertSummary(BaseModel):
+    id: str
+    type: Literal["open_session", "opening_variance", "closing_variance"]
+    point: PointSummary
+    currency: Literal["XOF", "XAF"]
+    opened_by: CashClosingActorSummary
+    opened_at: datetime
+    closed_at: datetime | None
+    amount: Decimal | None
+    threshold: Decimal | None
+    elapsed_hours: int | None
+
+
+class CashAlertsResponse(BaseModel):
+    settings: CashAlertSettingsSummary
+    alerts: list[CashAlertSummary]
+
+
 class CashSessionPreview(BaseModel):
     cash_deposits: Decimal
     cash_payouts: Decimal
@@ -313,6 +355,8 @@ class FinancialReportPayoutRow(BaseModel):
     point_name: str
     city: str
     currency: Literal["XOF", "XAF"]
+    agent_id: UUID
+    agent_name: str
     payout_method: Literal["cash", "wave"]
     operations: int
     paid_amount: Decimal
@@ -415,12 +459,26 @@ class OperationReceiptSummary(OperationSummary):
     recipient_phone: str | None
 
 
+class ClientTransferTimelineEvent(BaseModel):
+    event_type: Literal[
+        "deposit_recorded",
+        "payout_confirmed",
+        "operation_cancelled",
+        "refund_confirmed",
+    ]
+    created_at: datetime
+
+
 class ClientOperationSummary(OperationSummary):
     direction: Literal["sent", "received"]
+    timeline: list[ClientTransferTimelineEvent] = Field(default_factory=list)
 
 
 class ClientOperationsResponse(BaseModel):
     items: list[ClientOperationSummary]
+    total: int
+    limit: int
+    offset: int
 
 
 class OperationsResponse(BaseModel):

@@ -7,7 +7,7 @@ from sqlalchemy.orm import selectinload
 
 from ..auth_schemas import AccountProvisionRequest, AuthResponse, LoginRequest, UserSummary
 from ..database import DatabaseSession
-from ..models import Role, User
+from ..models import AuditEvent, Role, User
 from ..security import (
     CSRF_COOKIE_NAME,
     CurrentUser,
@@ -102,6 +102,7 @@ async def logout() -> Response:
 )
 async def create_account(
     payload: AccountProvisionRequest,
+    actor: CurrentUser,
     session: DatabaseSession,
 ) -> UserSummary:
     role = await session.scalar(select(Role).where(Role.name == payload.role))
@@ -120,6 +121,21 @@ async def create_account(
     )
     session.add(user)
     try:
+        await session.flush()
+        session.add(
+            AuditEvent(
+                actor_id=actor.id,
+                action="account_created",
+                entity_type="user",
+                entity_id=user.id,
+                details={
+                    "full_name": user.full_name,
+                    "phone": user.phone,
+                    "role": payload.role,
+                    "reason": "Création d’un compte d’équipe ou client par un administrateur.",
+                },
+            )
+        )
         await session.commit()
     except IntegrityError as error:
         await session.rollback()
