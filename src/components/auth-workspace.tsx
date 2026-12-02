@@ -1,7 +1,25 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Building2, Eye, EyeOff, LogOut, Plus, ShieldCheck, Trash2, UserRound } from "lucide-react";
+import Image from "next/image";
+import {
+  ArrowRight,
+  BadgePercent,
+  Building2,
+  ChevronRight,
+  Clock3,
+  Eye,
+  EyeOff,
+  Globe2,
+  Home,
+  LogOut,
+  Plus,
+  QrCode,
+  ShieldCheck,
+  Trash2,
+  UserRound,
+} from "lucide-react";
+import QRCode from "qrcode";
 import { apiFetch } from "@/lib/api";
 import type { Locale } from "@/lib/types";
 import styles from "@/styles/auth-workspace.module.css";
@@ -17,7 +35,8 @@ type SessionResponse = {
   user: WorkspaceUser;
   csrf_token: string;
 };
-type WorkspacePage = "overview" | "accounts" | "points" | "agents" | "pricing" | "operations" | "payouts" | "transfers";
+type WorkspacePage = "overview" | "accounts" | "points" | "agents" | "pricing" | "operations" | "payouts" | "transfers" | "security";
+type ClientPage = "overview" | "transfers" | "pricing" | "security";
 type CountryCode = "SN" | "TD";
 type CurrencyCode = "XOF" | "XAF";
 type PointSummary = {
@@ -71,6 +90,7 @@ type TransferOperation = {
   status: "awaiting_payout" | "paid" | "cancelled";
   created_at: string;
   paid_at: string | null;
+  qr_reference: string | null;
 };
 type TransferPreview = {
   feeCents: bigint;
@@ -399,6 +419,8 @@ function SecureWorkspace({
       : [
           { id: "overview", label: "Mon espace" },
           { id: "transfers", label: "Mes transferts" },
+          { id: "pricing", label: "Tarifs" },
+          { id: "security", label: "Sécurité" },
         ];
 
   useEffect(() => {
@@ -431,11 +453,17 @@ function SecureWorkspace({
             setFeeRules(loadedFees);
           }
         } else {
-          const loadedTransfers = await fetchJson<{ items: TransferOperation[] }>(
-            "/api/client/transfers",
-            "Chargement des transferts impossible.",
-          );
-          if (active) setOperations(loadedTransfers.items);
+          const [loadedTransfers, loadedFees] = await Promise.all([
+            fetchJson<{ items: TransferOperation[] }>(
+              "/api/client/transfers",
+              "Chargement des transferts impossible.",
+            ),
+            fetchJson<FeeRule[]>("/api/fees", "Chargement des tarifs impossible."),
+          ]);
+          if (active) {
+            setOperations(loadedTransfers.items);
+            setFeeRules(loadedFees);
+          }
         }
       } catch (loadError: unknown) {
         if (active) setError(loadError instanceof Error ? loadError.message : "Chargement des données impossible.");
@@ -700,6 +728,27 @@ function SecureWorkspace({
       totals[operation.destination_currency] += cents;
       return totals;
     }, { XOF: BigInt(0), XAF: BigInt(0) });
+
+  if (user.role === "client") {
+    return (
+      <ClientWorkspace
+        error={error}
+        feeRules={feeRules}
+        loading={loading}
+        notice={notice}
+        onNavigate={(nextPage) => {
+          setPage(nextPage);
+          setNotice("");
+          setError("");
+        }}
+        onSignOut={() => void signOut()}
+        operations={operations}
+        page={page}
+        pendingByCurrency={pendingByCurrency}
+        user={user}
+      />
+    );
+  }
 
   return (
     <main className={styles.workspace}>
@@ -989,37 +1038,329 @@ function SecureWorkspace({
             </div>
           </section>
         ) : null}
-        {page === "overview" && user.role === "client" ? (
-          <section className={styles.panel}>
-            <div className={styles.panelHeading}>
-              <h2>Bienvenue, {user.full_name}</h2>
-              <p>Votre espace présente uniquement les transferts entrants associés à votre numéro. Il ne s’agit pas d’un portefeuille.</p>
-            </div>
-            <div className={styles.pendingSummary}>
-              <div><span>En attente de retrait</span><strong>{formatCents(pendingByCurrency.XAF, "XAF")}</strong></div>
-              <div><span>En attente de retrait</span><strong>{formatCents(pendingByCurrency.XOF, "XOF")}</strong></div>
-            </div>
-            <button className={styles.secondaryButton} onClick={() => setPage("transfers")} type="button">Voir mes transferts</button>
-          </section>
-        ) : null}
-        {page === "transfers" && user.role === "client" ? (
-          <section className={styles.panel}>
-            <div className={styles.panelHeading}><h2>Transferts entrants</h2><p>Historique associé à votre numéro de téléphone. Les montants en attente ne sont pas un solde de portefeuille.</p></div>
-            <OperationList operations={operations} clientView />
-          </section>
-        ) : null}
       </section>
     </main>
   );
 }
 
-function OperationList({ operations, clientView = false }: { operations: TransferOperation[]; clientView?: boolean }) {
+function ClientWorkspace({
+  error,
+  feeRules,
+  loading,
+  notice,
+  onNavigate,
+  onSignOut,
+  operations,
+  page,
+  pendingByCurrency,
+  user,
+}: {
+  error: string;
+  feeRules: FeeRule[];
+  loading: boolean;
+  notice: string;
+  onNavigate: (page: ClientPage) => void;
+  onSignOut: () => void;
+  operations: TransferOperation[];
+  page: WorkspacePage;
+  pendingByCurrency: Record<CurrencyCode, bigint>;
+  user: WorkspaceUser;
+}) {
+  const [selectedReceiptId, setSelectedReceiptId] = useState("");
+  const [generatedQr, setGeneratedQr] = useState<{ reference: string; dataUrl: string } | null>(null);
+  const [qrErrorReference, setQrErrorReference] = useState("");
+  const pendingOperations = operations.filter((operation) => operation.status === "awaiting_payout");
+  const activeReceipt = pendingOperations.find((operation) => operation.id === selectedReceiptId) ?? pendingOperations[0];
+  const qrReference = activeReceipt?.qr_reference ?? "";
+  const navigation = [
+    { id: "overview", label: "Accueil", icon: Home },
+    { id: "transfers", label: "Historique", icon: Clock3 },
+    { id: "pricing", label: "Tarifs", icon: BadgePercent },
+    { id: "security", label: "Sécurité", icon: ShieldCheck },
+  ] as const;
+  const pageTitles: Partial<Record<WorkspacePage, string>> = {
+    overview: "Accueil",
+    transfers: "Historique des transferts",
+    pricing: "Tarifs",
+    security: "Sécurité du compte",
+  };
+
+  useEffect(() => {
+    if (!qrReference) return;
+    let active = true;
+    QRCode.toDataURL(qrReference, {
+      errorCorrectionLevel: "M",
+      margin: 2,
+      width: 220,
+    })
+      .then((dataUrl) => {
+        if (active) setGeneratedQr({ reference: qrReference, dataUrl });
+      })
+      .catch(() => {
+        if (active) setQrErrorReference(qrReference);
+      });
+    return () => {
+      active = false;
+    };
+  }, [qrReference]);
+
+  function showReceipt(operation: TransferOperation) {
+    setSelectedReceiptId(operation.id);
+    onNavigate("overview");
+  }
+
+  const initials = user.full_name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+
+  return (
+    <main className={styles.clientWorkspace}>
+      <aside className={styles.clientSidebar}>
+        <div className={styles.clientBrand}>
+          <span className={styles.clientBrandIcon}><Building2 size={21} /></span>
+          <span><strong>T TRANSFERT</strong><small>Sénégal <ChevronRight size={11} /> Tchad</small></span>
+        </div>
+        <div className={styles.clientProfile}>
+          <span className={styles.clientAvatar}>{initials}</span>
+          <span><strong>{user.full_name}</strong><small>Compte bénéficiaire</small></span>
+        </div>
+        <p className={styles.clientNavLabel}>VOTRE ESPACE</p>
+        <nav aria-label="Navigation du compte client" className={styles.clientNav}>
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                aria-current={page === item.id ? "page" : undefined}
+                className={page === item.id ? styles.clientNavActive : ""}
+                key={item.id}
+                onClick={() => onNavigate(item.id)}
+                type="button"
+              >
+                <Icon size={17} /> {item.label}
+              </button>
+            );
+          })}
+        </nav>
+        <div className={styles.clientSidebarNote}>
+          <ShieldCheck size={17} />
+          <p>Vos transferts sont liés au numéro {user.phone}.</p>
+        </div>
+        <button className={styles.clientSignOut} onClick={onSignOut} type="button">
+          <LogOut size={16} /> Déconnexion
+        </button>
+      </aside>
+
+      <section className={styles.clientMain}>
+        <header className={styles.clientTopbar}>
+          <div className={styles.clientBreadcrumb}>
+            <span>Votre espace</span><ChevronRight size={15} /><strong>{pageTitles[page] ?? "Accueil"}</strong>
+          </div>
+          <div className={styles.clientTopbarMeta}>
+            <span><Globe2 size={16} /> FR</span>
+            <span className={styles.clientRoleBadge}>Bénéficiaire</span>
+          </div>
+        </header>
+        <div className={styles.clientContent}>
+          <div className={styles.clientBanner}>
+            <ShieldCheck size={17} />
+            <span>Consultez vos transferts entrants et présentez le reçu à l’agent lors du retrait.</span>
+          </div>
+          {error ? <p className={styles.alert} role="alert">{error}</p> : null}
+          {notice ? <p className={styles.success} role="status">{notice}</p> : null}
+          {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
+
+          {page === "overview" ? (
+            <div className={styles.clientDashboard}>
+              <section className={styles.clientHero}>
+                <div className={styles.clientHeroTop}>
+                  <span><Building2 size={17} /> T TRANSFERT</span>
+                  <span className={styles.clientHeroTag}>ESPACE BÉNÉFICIAIRE</span>
+                </div>
+                <div className={styles.clientHeroBody}>
+                  <div className={styles.clientHeroCopy}>
+                    <p className={styles.clientHeroEyebrow}>VOS RETRAITS EN ESPÈCES</p>
+                    <h1>Bonjour {user.full_name.split(/\s+/)[0]},<br />vos transferts vous attendent.</h1>
+                    <p>Les sommes ci-dessous correspondent uniquement aux transferts en attente de retrait. Ce n’est pas un solde de portefeuille.</p>
+                  </div>
+                  <div className={styles.clientHeroStats}>
+                    <div><span>Transferts à retirer</span><strong>{pendingOperations.length}</strong></div>
+                    <div><span>Total en XAF</span><strong>{formatCents(pendingByCurrency.XAF, "XAF")}</strong></div>
+                    <div><span>Total en XOF</span><strong>{formatCents(pendingByCurrency.XOF, "XOF")}</strong></div>
+                  </div>
+                </div>
+              </section>
+
+              <section className={styles.clientReceiptCard}>
+                <div className={styles.clientQrBox}>
+                  {activeReceipt?.qr_reference ? (
+                    generatedQr?.reference === activeReceipt.qr_reference ? (
+                      <Image
+                        alt={`QR du reçu ${activeReceipt.receipt_number}`}
+                        height={126}
+                        src={generatedQr.dataUrl}
+                        unoptimized
+                        width={126}
+                      />
+                    ) : qrErrorReference === activeReceipt.qr_reference ? (
+                      <div className={styles.qrUnavailable}><QrCode size={28} /><span>QR indisponible</span></div>
+                    ) : (
+                      <div className={styles.qrLoading}><QrCode size={28} /><span>Préparation du QR…</span></div>
+                    )
+                  ) : (
+                    <div className={styles.qrLoading}><QrCode size={28} /><span>Aucun transfert en attente</span></div>
+                  )}
+                  {activeReceipt ? <small>REÇU SÉCURISÉ</small> : null}
+                </div>
+                <div className={styles.clientReceiptInfo}>
+                  <p className={styles.clientReceiptEyebrow}>VOTRE REÇU DE TRANSFERT</p>
+                  {activeReceipt ? (
+                    <>
+                      <h2>Présentez votre reçu au point de retrait.</h2>
+                      <p>{activeReceipt.destination_point.name} · {activeReceipt.destination_point.city}</p>
+                      <div className={styles.clientReceiptMeta}>
+                        <span>Référence<strong>{activeReceipt.receipt_number}</strong></span>
+                        <span>À retirer<strong>{formatAmount(activeReceipt.amount_to_receive, activeReceipt.destination_currency)}</strong></span>
+                      </div>
+                      <small className={styles.clientQrNote}>Le QR contient une référence de reçu; il ne remplace pas la vérification de votre identité. La lecture par scanner n’est pas encore activée.</small>
+                      <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">
+                        Voir tous mes transferts <ArrowRight size={16} />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <h2>Vous n’avez pas de retrait en attente.</h2>
+                      <p>Les nouveaux transferts associés à votre numéro apparaîtront ici.</p>
+                      <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">
+                        Consulter l’historique <ArrowRight size={16} />
+                      </button>
+                    </>
+                  )}
+                </div>
+              </section>
+
+              <div className={styles.clientQuickActions}>
+                <button onClick={() => onNavigate("transfers")} type="button">
+                  <span className={styles.quickIcon}><Clock3 size={19} /></span><strong>Historique</strong><small>Voir mes transferts</small>
+                </button>
+                <button onClick={() => onNavigate("pricing")} type="button">
+                  <span className={styles.quickIcon}><BadgePercent size={19} /></span><strong>Tarifs</strong><small>Consulter les frais</small>
+                </button>
+                <button onClick={() => onNavigate("security")} type="button">
+                  <span className={styles.quickIcon}><ShieldCheck size={19} /></span><strong>Sécurité</strong><small>Conseils du compte</small>
+                </button>
+              </div>
+
+              {pendingOperations.length > 1 ? (
+                <section className={styles.clientRecent}>
+                  <div className={styles.clientSectionHeading}>
+                    <div><p>À RETIRER</p><h2>Autres transferts en attente</h2></div>
+                    <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">Tout voir <ArrowRight size={16} /></button>
+                  </div>
+                  <div className={styles.clientPendingChoices}>
+                    {pendingOperations.slice(0, 5).map((operation) => (
+                      <button
+                        aria-pressed={activeReceipt?.id === operation.id}
+                        className={activeReceipt?.id === operation.id ? styles.clientPendingActive : ""}
+                        key={operation.id}
+                        onClick={() => setSelectedReceiptId(operation.id)}
+                        type="button"
+                      >
+                        <span>{operation.receipt_number}</span>
+                        <strong>{formatAmount(operation.amount_to_receive, operation.destination_currency)}</strong>
+                        <small>{operation.destination_point.city}</small>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+            </div>
+          ) : null}
+
+          {page === "transfers" ? (
+            <section className={styles.clientPagePanel}>
+              <div className={styles.clientSectionHeading}>
+                <div><p>VOTRE ACTIVITÉ</p><h1>Historique des transferts</h1></div>
+                <span className={styles.clientCountBadge}>{operations.length} transfert(s)</span>
+              </div>
+              <OperationList
+                clientView
+                onShowQr={showReceipt}
+                operations={operations}
+              />
+            </section>
+          ) : null}
+
+          {page === "pricing" ? (
+            <section className={styles.clientPagePanel}>
+              <div className={styles.clientSectionHeading}>
+                <div><p>INFORMATIONS DE TRANSFERT</p><h1>Tarifs des trajets</h1></div>
+              </div>
+              <p className={styles.clientIntro}>Les frais sont déduits du montant remis par l’expéditeur. Les taux de change sont configurés par l’administrateur et peuvent évoluer.</p>
+              {feeRules.length ? (
+                <div className={styles.clientFeeGrid}>
+                  {feeRules.map((rule) => (
+                    <article className={styles.clientFeeCard} key={`${rule.source_country}-${rule.destination_country}`}>
+                      <span className={styles.quickIcon}><BadgePercent size={19} /></span>
+                      <p>{countryName(rule.source_country)} <ArrowRight size={14} /> {countryName(rule.destination_country)}</p>
+                      <strong>{rule.fee_percent} %</strong>
+                      <span>frais retenus sur le montant remis</span>
+                      <small>
+                        {rule.exchange_rate
+                          ? `1 ${currencyForCountry(rule.source_country)} = ${rule.exchange_rate} ${currencyForCountry(rule.destination_country)}`
+                          : "Taux de change non configuré"}
+                      </small>
+                    </article>
+                  ))}
+                </div>
+              ) : <p className={styles.muted}>Les tarifs ne sont pas encore configurés.</p>}
+            </section>
+          ) : null}
+
+          {page === "security" ? (
+            <section className={styles.clientPagePanel}>
+              <div className={styles.clientSectionHeading}>
+                <div><p>PROTECTION DU COMPTE</p><h1>Sécurité</h1></div>
+              </div>
+              <div className={styles.clientSecurityCard}>
+                <ShieldCheck size={24} />
+                <div><strong>Votre compte</strong><p>{user.full_name}<br />{user.phone}</p></div>
+              </div>
+              <div className={styles.clientSecurityNotice}>
+                <strong>Au moment du retrait</strong>
+                <p>Présentez votre pièce d’identité à l’agent. Le QR affiche une référence de reçu et ne remplace pas le contrôle d’identité.</p>
+                <p>Les comptes clients créés manuellement pour les tests ne sont pas vérifiés par SMS. Ne partagez pas votre reçu avec une personne inconnue.</p>
+              </div>
+            </section>
+          ) : null}
+        </div>
+      </section>
+    </main>
+  );
+}
+
+function OperationList({
+  operations,
+  clientView = false,
+  onShowQr,
+}: {
+  operations: TransferOperation[];
+  clientView?: boolean;
+  onShowQr?: (operation: TransferOperation) => void;
+}) {
   if (!operations.length) return <p className={styles.muted}>Aucun transfert n’est disponible pour le moment.</p>;
   return (
     <div className={styles.operationList}>
       {operations.map((operation) => (
         <article className={styles.operationCard} key={operation.id}>
           <OperationDetails clientView={clientView} operation={operation} />
+          {clientView && operation.status === "awaiting_payout" && onShowQr ? (
+            <button className={styles.clientTextButton} onClick={() => onShowQr(operation)} type="button">
+              <QrCode size={16} /> Voir le QR du reçu
+            </button>
+          ) : null}
         </article>
       ))}
     </div>
