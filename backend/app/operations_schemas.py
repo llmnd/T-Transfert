@@ -90,6 +90,7 @@ class OperationCreateRequest(BaseModel):
     recipient_name: Annotated[str, Field(min_length=2, max_length=200)]
     recipient_phone: Annotated[str, Field(min_length=8, max_length=32)]
     amount_sent: Amount
+    sender_pays_fee: bool = False
     source_point_id: UUID
     destination_point_id: UUID
 
@@ -114,7 +115,23 @@ class OperationCreateRequest(BaseModel):
 
 
 class PayoutConfirmation(BaseModel):
-    identity_and_cash_confirmed: bool
+    identity_and_payout_confirmed: bool
+    payout_method: Literal["cash", "wave"]
+    payout_reference: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+
+    @field_validator("payout_reference")
+    @classmethod
+    def normalize_payout_reference(cls, value: str | None) -> str | None:
+        normalized = value.strip() if value else None
+        return normalized or None
+
+    @model_validator(mode="after")
+    def validate_payout_reference(self) -> "PayoutConfirmation":
+        if self.payout_method == "wave" and not self.payout_reference:
+            raise ValueError("La référence de la transaction Wave est obligatoire.")
+        if self.payout_method == "cash" and self.payout_reference:
+            raise ValueError("Une référence Wave ne s’applique pas à un retrait en espèces.")
+        return self
 
 
 class OperationQrScanRequest(BaseModel):
@@ -143,12 +160,21 @@ class OperationSummary(BaseModel):
     fee_amount: Decimal
     exchange_rate: Decimal | None
     amount_to_receive: Decimal
+    sender_pays_fee: bool
+    payout_method: Literal["cash", "wave"] | None
+    payout_reference: str | None
+    payout_fee_amount: Decimal
     source_point: PointSummary
     destination_point: PointSummary
     status: Literal["awaiting_payout", "paid", "cancelled"]
     created_at: datetime
     paid_at: datetime | None
     qr_reference: str | None
+
+
+class OperationReceiptSummary(OperationSummary):
+    sender_phone: str | None
+    recipient_phone: str | None
 
 
 class OperationsResponse(BaseModel):

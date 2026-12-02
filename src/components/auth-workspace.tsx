@@ -9,12 +9,14 @@ import {
   Camera,
   ChevronRight,
   Clock3,
+  Download,
   Eye,
   EyeOff,
   Globe2,
   Home,
   LogOut,
   Plus,
+  Printer,
   QrCode,
   Settings,
   ShieldCheck,
@@ -77,6 +79,7 @@ type FeeRule = {
   exchange_rate: string | null;
   active: boolean;
 };
+type PayoutMethod = "cash" | "wave";
 type AgentPoints = {
   assigned_points: PointSummary[];
   available_destinations: PointSummary[];
@@ -93,8 +96,12 @@ type TransferOperation = {
   amount_sent: string;
   fee_percent: string;
   fee_amount: string;
+  sender_pays_fee: boolean;
   exchange_rate: string | null;
   amount_to_receive: string;
+  payout_method: PayoutMethod | null;
+  payout_reference: string | null;
+  payout_fee_amount: string;
   source_point: PointSummary;
   destination_point: PointSummary;
   status: "awaiting_payout" | "paid" | "cancelled";
@@ -102,9 +109,16 @@ type TransferOperation = {
   paid_at: string | null;
   qr_reference: string | null;
 };
+type TransferReceipt = TransferOperation & {
+  sender_phone: string | null;
+  recipient_phone: string | null;
+};
 type TransferPreview = {
   feeCents: bigint;
-  receiveCents: bigint;
+  collectionCents: bigint;
+  cashReceiveCents: bigint;
+  waveFeeCents: bigint;
+  waveReceiveCents: bigint | null;
 };
 
 interface AuthWorkspaceProps {
@@ -190,7 +204,21 @@ function formatCents(cents: bigint, currency: CurrencyCode): string {
   return `${whole},${fraction} ${currency}`;
 }
 
-function calculatePreview(amount: string, rule: FeeRule | undefined): TransferPreview | null {
+function calculateWaveFeeCents(amount: string, exchangeRate: string | null): bigint | null {
+  if (!exchangeRate) return null;
+  const amountCents = parseScaledDecimal(amount, 2);
+  const rate = parseScaledDecimal(exchangeRate, 8);
+  if (amountCents === null || rate === null) return null;
+  const numerator = amountCents * rate * BigInt(10000);
+  const denominator = BigInt(100000000000000);
+  return (numerator + denominator / BigInt(2)) / denominator;
+}
+
+function calculatePreview(
+  amount: string,
+  rule: FeeRule | undefined,
+  senderPaysFee: boolean,
+): TransferPreview | null {
   if (!rule?.exchange_rate) return null;
   const amountCents = parseScaledDecimal(amount, 2);
   const feePercent = parseScaledDecimal(rule.fee_percent, 4);
@@ -201,9 +229,23 @@ function calculatePreview(amount: string, rule: FeeRule | undefined): TransferPr
 
   const feeCents = (amountCents * feePercent + BigInt(500000)) / BigInt(1000000);
   const amountAfterFee = amountCents - feeCents;
-  const receiveCents = (amountAfterFee * exchangeRate + BigInt(50000000)) / BigInt(100000000);
-  if (amountAfterFee <= BigInt(0) || receiveCents <= BigInt(0)) return null;
-  return { feeCents, receiveCents };
+  const toDestinationCurrency = (sourceCents: bigint) =>
+    (sourceCents * exchangeRate + BigInt(50000000)) / BigInt(100000000);
+  const cashReceiveCents = toDestinationCurrency(senderPaysFee ? amountCents : amountAfterFee);
+  if (amountAfterFee <= BigInt(0) || cashReceiveCents <= BigInt(0)) return null;
+  const waveEligible = rule.source_country === "TD" && rule.destination_country === "SN";
+  const waveFeeCents = waveEligible
+    ? calculateWaveFeeCents(amount, rule.exchange_rate) ?? BigInt(0)
+    : BigInt(0);
+  const waveReceiveCents = waveEligible ? cashReceiveCents - waveFeeCents : null;
+  if (waveReceiveCents !== null && waveReceiveCents <= BigInt(0)) return null;
+  return {
+    feeCents,
+    collectionCents: amountCents + (senderPaysFee ? feeCents : BigInt(0)),
+    cashReceiveCents,
+    waveFeeCents,
+    waveReceiveCents,
+  };
 }
 
 function countryName(code: CountryCode): string {
@@ -410,6 +452,7 @@ function SecureWorkspace({
   const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
   const [agentPoints, setAgentPoints] = useState<AgentPoints | null>(null);
   const [operations, setOperations] = useState<TransferOperation[]>([]);
+  const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
   const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrLookupError, setQrLookupError] = useState("");
@@ -418,6 +461,7 @@ function SecureWorkspace({
   const [selectedSourcePointId, setSelectedSourcePointId] = useState("");
   const [selectedDestinationPointId, setSelectedDestinationPointId] = useState("");
   const [amountInput, setAmountInput] = useState("");
+  const [senderPaysFee, setSenderPaysFee] = useState(false);
 
   const navigation: { id: WorkspacePage; label: string }[] = user.role === "admin"
     ? [
@@ -657,6 +701,7 @@ function SecureWorkspace({
     setSubmitting(true);
     setError("");
     setNotice("");
+    setDepositReceiptId(null);
     const form = event.currentTarget;
     const values = new FormData(form);
     const requestKey = depositKey || crypto.randomUUID();
@@ -675,6 +720,7 @@ function SecureWorkspace({
           recipient_name: String(values.get("recipient_name") ?? ""),
           recipient_phone: String(values.get("recipient_phone") ?? ""),
           amount_sent: String(values.get("amount_sent") ?? ""),
+          sender_pays_fee: senderPaysFee,
           source_point_id: String(values.get("source_point_id") ?? ""),
           destination_point_id: String(values.get("destination_point_id") ?? ""),
         }),
@@ -682,16 +728,32 @@ function SecureWorkspace({
       await ensureSuccess(response, "Enregistrement du transfert impossible.");
       const created: Pick<
         TransferOperation,
-        "receipt_number" | "fee_amount" | "source_currency" | "amount_to_receive" | "destination_currency"
+        | "id"
+        | "receipt_number"
+        | "amount_sent"
+        | "fee_amount"
+        | "sender_pays_fee"
+        | "source_currency"
+        | "amount_to_receive"
+        | "destination_currency"
       > = await response.json();
+      setDepositReceiptId(created.id);
+      const principalCents = parseScaledDecimal(created.amount_sent, 2);
+      const feeCents = parseScaledDecimal(created.fee_amount, 2);
+      if (principalCents === null || feeCents === null) {
+        throw new Error("Le serveur a renvoyé un montant de reçu invalide.");
+      }
+      const amountToCollect = principalCents + (created.sender_pays_fee ? feeCents : BigInt(0));
       setNotice(
         `Transfert ${created.receipt_number} enregistré. Frais : ${formatAmount(created.fee_amount, created.source_currency)}. ` +
-        `Montant à remettre : ${formatAmount(created.amount_to_receive, created.destination_currency)}.`,
+        `À encaisser : ${formatCents(amountToCollect, created.source_currency)}. ` +
+        `Montant bénéficiaire estimé en espèces : ${formatAmount(created.amount_to_receive, created.destination_currency)}.`,
       );
       setDepositKey("");
       setSelectedSourcePointId("");
       setSelectedDestinationPointId("");
       setAmountInput("");
+      setSenderPaysFee(false);
       form.reset();
       setReloadVersion((version) => version + 1);
     } catch (depositError: unknown) {
@@ -701,7 +763,12 @@ function SecureWorkspace({
     }
   }
 
-  async function confirmPayout(event: FormEvent<HTMLFormElement>, operationId: string) {
+  async function confirmPayout(
+    event: FormEvent<HTMLFormElement>,
+    operationId: string,
+    payoutMethod: PayoutMethod,
+    payoutReference: string,
+  ) {
     event.preventDefault();
     setSubmitting(true);
     setError("");
@@ -710,10 +777,16 @@ function SecureWorkspace({
       const response = await apiFetch(`/api/agent/operations/${encodeURIComponent(operationId)}/payout`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ identity_and_cash_confirmed: true }),
+        body: JSON.stringify({
+          identity_and_payout_confirmed: true,
+          payout_method: payoutMethod,
+          payout_reference: payoutMethod === "wave" ? payoutReference : null,
+        }),
       });
       await ensureSuccess(response, "Confirmation du paiement impossible.");
-      setNotice("Le paiement a été confirmé.");
+      setNotice(payoutMethod === "wave"
+        ? "Le paiement Wave a été enregistré avec sa référence."
+        : "Le retrait en espèces a été confirmé.");
       setScannedOperation((current) => current?.id === operationId ? null : current);
       setReloadVersion((version) => version + 1);
     } catch (payoutError: unknown) {
@@ -771,7 +844,7 @@ function SecureWorkspace({
     (rule) => rule.source_country === selectedSourcePoint?.country_code
       && rule.destination_country === selectedDestinationPoint?.country_code,
   );
-  const transferPreview = calculatePreview(amountInput, selectedFeeRule);
+  const transferPreview = calculatePreview(amountInput, selectedFeeRule, senderPaysFee);
   const eligibleDestinations = agentPoints?.available_destinations.filter(
     (point) => !selectedSourcePoint || point.country_code !== selectedSourcePoint.country_code,
   ) ?? [];
@@ -1025,8 +1098,8 @@ function SecureWorkspace({
           <div className={styles.contentGrid}>
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
-                <h2>Enregistrer un dépôt en espèces</h2>
-                <p>Choisissez votre point de départ et un point de retrait déjà créé. Les frais sont retenus sur le montant saisi.</p>
+                <h2>Enregistrer un dépôt</h2>
+                <p>Saisissez le montant du transfert et indiquez si l’expéditeur règle les frais ou s’ils seront déduits à destination.</p>
               </div>
               <form className={styles.form} onSubmit={(event) => void recordDeposit(event)}>
                 <label>Point de départ
@@ -1063,7 +1136,7 @@ function SecureWorkspace({
                 <label>Téléphone de l’expéditeur (facultatif)<input autoComplete="tel" maxLength={32} name="sender_phone" onChange={() => setDepositKey("")} /></label>
                 <label>Nom du bénéficiaire<input maxLength={200} minLength={2} name="recipient_name" onChange={() => setDepositKey("")} required /></label>
                 <label>Téléphone du bénéficiaire<input autoComplete="tel" maxLength={32} name="recipient_phone" onChange={() => setDepositKey("")} required /></label>
-                <label>Montant remis par l’expéditeur
+                <label>Montant du transfert (hors frais)
                   <input
                     min="0.01"
                     name="amount_sent"
@@ -1077,12 +1150,45 @@ function SecureWorkspace({
                     value={amountInput}
                   />
                 </label>
+                <fieldset className={styles.feePayerChoices}>
+                  <legend>Qui paie les frais de transfert ?</legend>
+                  <label>
+                    <input
+                      checked={senderPaysFee}
+                      name="sender_pays_fee"
+                      onChange={() => {
+                        setSenderPaysFee(true);
+                        setDepositKey("");
+                      }}
+                      type="radio"
+                    />
+                    L’expéditeur paie les frais au dépôt
+                  </label>
+                  <label>
+                    <input
+                      checked={!senderPaysFee}
+                      name="sender_pays_fee"
+                      onChange={() => {
+                        setSenderPaysFee(false);
+                        setDepositKey("");
+                      }}
+                      type="radio"
+                    />
+                    Les frais sont déduits à destination
+                  </label>
+                </fieldset>
                 {transferPreview && selectedFeeRule?.exchange_rate && selectedSourcePoint && selectedDestinationPoint ? (
                   <div className={styles.quotePanel} aria-live="polite">
                     <strong>Estimation avant enregistrement</strong>
-                    <span>Frais retenus : {formatCents(transferPreview.feeCents, currencyForCountry(selectedSourcePoint.country_code))} ({selectedFeeRule.fee_percent} %)</span>
-                    <span>Montant à remettre : {formatCents(transferPreview.receiveCents, currencyForCountry(selectedDestinationPoint.country_code))}</span>
-                    <small>Le calcul final est effectué et enregistré par le serveur.</small>
+                    <span>Frais transfert ({selectedFeeRule.fee_percent} %) : {formatCents(transferPreview.feeCents, currencyForCountry(selectedSourcePoint.country_code))}</span>
+                    <span>À encaisser au dépôt : {formatCents(transferPreview.collectionCents, currencyForCountry(selectedSourcePoint.country_code))}</span>
+                    <span>Remis en espèces : {formatCents(transferPreview.cashReceiveCents, currencyForCountry(selectedDestinationPoint.country_code))}</span>
+                    {transferPreview.waveReceiveCents !== null ? (
+                      <>
+                        <span>Remis par Wave : {formatCents(transferPreview.waveReceiveCents, currencyForCountry(selectedDestinationPoint.country_code))} (supplément Wave 1 % déduit au retrait)</span>
+                      </>
+                    ) : null}
+                    <small>Le bénéficiaire choisira espèces ou Wave au retrait. L’agent effectuera lui-même l’envoi Wave hors de l’application et enregistrera sa référence.</small>
                   </div>
                 ) : null}
                 {depositBlockReason ? <p className={styles.alert} role="status">{depositBlockReason}</p> : null}
@@ -1090,6 +1196,12 @@ function SecureWorkspace({
                   {submitting ? "Enregistrement…" : "Enregistrer le transfert"} <ArrowRight size={17} />
                 </button>
               </form>
+              {depositReceiptId ? (
+                <ReceiptDownloadButton
+                  endpoint={`/api/agent/operations/${encodeURIComponent(depositReceiptId)}/receipt`}
+                  label="Télécharger le ticket de dépôt"
+                />
+              ) : null}
             </section>
             <section className={styles.panel}>
               <div className={styles.panelHeading}><h2>Opérations récentes</h2><p>Transferts associés à vos points de vente.</p></div>
@@ -1101,7 +1213,7 @@ function SecureWorkspace({
           <section className={styles.panel}>
             <div className={styles.panelHeading}>
               <h2>Confirmer un retrait</h2>
-              <p>Scannez le QR du reçu, vérifiez l’identité du bénéficiaire et remettez les espèces avant confirmation.</p>
+              <p>Scannez le reçu, vérifiez l’identité et remettez les espèces ou effectuez l’envoi Wave avant d’enregistrer le paiement.</p>
             </div>
             <button
               className={styles.secondaryButton}
@@ -1166,16 +1278,68 @@ function PayoutConfirmationForm({
 }: {
   operation: TransferOperation;
   submitting: boolean;
-  onConfirm: (event: FormEvent<HTMLFormElement>, operationId: string) => Promise<void>;
+  onConfirm: (
+    event: FormEvent<HTMLFormElement>,
+    operationId: string,
+    payoutMethod: PayoutMethod,
+    payoutReference: string,
+  ) => Promise<void>;
 }) {
+  const waveAllowed =
+    operation.source_country === "TD"
+    && operation.destination_country === "SN"
+    && operation.exchange_rate !== null;
+  const [payoutMethod, setPayoutMethod] = useState<PayoutMethod>("cash");
+  const waveFeeCents = calculateWaveFeeCents(operation.amount_sent, operation.exchange_rate);
+  const currentReceiveCents = parseScaledDecimal(operation.amount_to_receive, 2);
+  const waveReceiveCents =
+    currentReceiveCents !== null && waveFeeCents !== null
+      ? currentReceiveCents - waveFeeCents
+      : null;
+
   return (
-    <form className={styles.payoutForm} onSubmit={(event) => void onConfirm(event, operation.id)}>
+    <form
+      className={styles.payoutForm}
+      onSubmit={(event) => {
+        const values = new FormData(event.currentTarget);
+        void onConfirm(
+          event,
+          operation.id,
+          payoutMethod,
+          String(values.get("payout_reference") ?? ""),
+        );
+      }}
+    >
+      <label className={styles.payoutMethodLabel}>Mode de remise
+        <select
+          onChange={(event) => setPayoutMethod(event.target.value === "wave" ? "wave" : "cash")}
+          value={payoutMethod}
+        >
+          <option value="cash">Espèces</option>
+          {waveAllowed ? <option value="wave">Wave · supplément 1 %</option> : null}
+        </select>
+      </label>
+      {payoutMethod === "wave" ? (
+        <>
+          <label className={styles.payoutMethodLabel}>Référence de la transaction Wave
+            <input autoComplete="off" maxLength={100} minLength={1} name="payout_reference" required />
+          </label>
+          <p className={styles.payoutMethodHint}>
+            Envoyez {waveReceiveCents === null
+              ? "le montant affiché diminué du supplément"
+              : formatCents(waveReceiveCents, operation.destination_currency)} via Wave, puis saisissez sa référence.
+            Supplément Wave déduit : {waveFeeCents === null
+              ? "calcul indisponible"
+              : formatCents(waveFeeCents, operation.destination_currency)}.
+          </p>
+        </>
+      ) : null}
       <label className={styles.checkboxLabel}>
         <input required type="checkbox" />
-        Identité vérifiée et espèces remises
+        Identité vérifiée et {payoutMethod === "wave" ? "envoi Wave effectué" : "espèces remises"}
       </label>
       <button className={styles.primaryButton} disabled={submitting} type="submit">
-        Confirmer le paiement <ArrowRight size={17} />
+        Enregistrer le retrait <ArrowRight size={17} />
       </button>
     </form>
   );
@@ -1478,7 +1642,7 @@ function ClientWorkspace({
                       <div><span>En attente · XAF</span><strong>{showPendingAmounts ? formatCents(pendingByCurrency.XAF, "XAF") : "••••••"}</strong></div>
                       <div><span>En attente · XOF</span><strong>{showPendingAmounts ? formatCents(pendingByCurrency.XOF, "XOF") : "••••••"}</strong></div>
                     </div>
-                    <small className={styles.clientBalanceNote}>Montants à retirer uniquement · aucun solde de portefeuille</small>
+                    <small className={styles.clientBalanceNote}>Estimations espèces, pas un solde. Sur Tchad → Sénégal, le retrait Wave réduit le montant de 1 %.</small>
                   </div>
                 </div>
               </section>
@@ -1591,7 +1755,9 @@ function ClientWorkspace({
               <div className={styles.clientSectionHeading}>
                 <div><p>INFORMATIONS DE TRANSFERT</p><h1>Tarifs des trajets</h1></div>
               </div>
-              <p className={styles.clientIntro}>Les frais sont déduits du montant remis par l’expéditeur. Les taux de change sont configurés par l’administrateur et peuvent évoluer.</p>
+              <p className={styles.clientIntro}>
+                L’expéditeur peut régler les frais au dépôt ou les laisser déduire à destination. Sur le trajet Tchad → Sénégal, un retrait Wave ajoute 1 % déduit du montant remis; le paiement Wave est effectué hors de l’application.
+              </p>
               {feeRules.length ? (
                 <div className={styles.clientFeeGrid}>
                   {feeRules.map((rule) => (
@@ -1599,7 +1765,10 @@ function ClientWorkspace({
                       <span className={styles.quickIcon}><BadgePercent size={19} /></span>
                       <p>{countryName(rule.source_country)} <ArrowRight size={14} /> {countryName(rule.destination_country)}</p>
                       <strong>{rule.fee_percent} %</strong>
-                      <span>frais retenus sur le montant remis</span>
+                      <span>frais réglés au dépôt ou déduits à destination</span>
+                      {rule.source_country === "TD" && rule.destination_country === "SN" ? (
+                        <small>Wave au retrait : supplément de 1 % déduit du montant remis.</small>
+                      ) : null}
                       <small>
                         {rule.exchange_rate
                           ? `1 ${currencyForCountry(rule.source_country)} = ${rule.exchange_rate} ${currencyForCountry(rule.destination_country)}`
@@ -1671,6 +1840,12 @@ function OperationList({
               <QrCode size={16} /> Voir le QR du reçu
             </button>
           ) : null}
+          {clientView && operation.status === "paid" ? (
+            <ReceiptDownloadButton
+              endpoint={`/api/client/transfers/${encodeURIComponent(operation.id)}/receipt`}
+              label="Télécharger le reçu de paiement"
+            />
+          ) : null}
         </article>
       ))}
     </div>
@@ -1689,10 +1864,200 @@ function OperationDetails({ operation, clientView = false }: { operation: Transf
         <p className={styles.people}>{operation.sender_name} → {operation.recipient_name}</p>
       )}
       <div className={styles.amountGrid}>
-        <div><span>Montant remis</span><strong>{formatAmount(operation.amount_sent, operation.source_currency)}</strong></div>
+        <div><span>Montant du transfert</span><strong>{formatAmount(operation.amount_sent, operation.source_currency)}</strong></div>
         <div><span>Frais ({operation.fee_percent} %)</span><strong>{formatAmount(operation.fee_amount, operation.source_currency)}</strong></div>
         <div><span>À remettre</span><strong>{formatAmount(operation.amount_to_receive, operation.destination_currency)}</strong></div>
       </div>
+      <p className={styles.people}>
+        {operation.sender_pays_fee ? "Frais réglés par l’expéditeur au dépôt." : "Frais déduits à destination."}
+      </p>
+      {operation.status === "awaiting_payout"
+        && operation.source_country === "TD"
+        && operation.destination_country === "SN" ? (
+          <p className={styles.people}>Si le bénéficiaire choisit Wave au retrait, le supplément de 1 % sera déduit du montant remis.</p>
+        ) : null}
+      {operation.payout_method ? (
+        <p className={styles.people}>
+          Remise : {operation.payout_method === "wave" ? "Wave" : "espèces"}
+          {operation.payout_fee_amount !== "0.00"
+            ? ` · supplément Wave ${formatAmount(operation.payout_fee_amount, operation.destination_currency)}`
+            : ""}
+          {operation.payout_reference ? ` · référence ${operation.payout_reference}` : ""}
+        </p>
+      ) : null}
     </div>
+  );
+}
+
+function ReceiptDownloadButton({ endpoint, label }: { endpoint: string; label: string }) {
+  const [receipt, setReceipt] = useState<TransferReceipt | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  async function loadReceipt() {
+    setLoading(true);
+    setError("");
+    try {
+      const response = await apiFetch(endpoint);
+      await ensureSuccess(response, "Chargement du reçu impossible.");
+      const loadedReceipt: TransferReceipt = await response.json();
+      setReceipt(loadedReceipt);
+    } catch (receiptError: unknown) {
+      setError(receiptError instanceof Error ? receiptError.message : "Chargement du reçu impossible.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <>
+      <button className={styles.receiptDownloadButton} disabled={loading} onClick={() => void loadReceipt()} type="button">
+        <Download size={16} /> {loading ? "Préparation du reçu…" : label}
+      </button>
+      {error ? <p className={styles.alert} role="alert">{error}</p> : null}
+      {receipt ? <ThermalReceiptPreview onClose={() => setReceipt(null)} receipt={receipt} /> : null}
+    </>
+  );
+}
+
+function ThermalReceiptPreview({
+  receipt,
+  onClose,
+}: {
+  receipt: TransferReceipt;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [qrError, setQrError] = useState("");
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) dialog.showModal();
+    return () => {
+      if (dialog?.open) dialog.close();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (receipt.status !== "awaiting_payout" || !receipt.qr_reference) return;
+    let active = true;
+    QRCode.toDataURL(receipt.qr_reference, {
+      errorCorrectionLevel: "M",
+      margin: 1,
+      width: 240,
+    })
+      .then((dataUrl) => {
+        if (active) setQrDataUrl(dataUrl);
+      })
+      .catch(() => {
+        if (active) setQrError("Le QR du reçu n’a pas pu être préparé.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [receipt.qr_reference, receipt.status]);
+
+  const qrPending =
+    receipt.status === "awaiting_payout" && Boolean(receipt.qr_reference) && !qrDataUrl && !qrError;
+
+  return (
+    <dialog
+      aria-labelledby="thermal-receipt-title"
+      className={styles.receiptDialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      ref={dialogRef}
+    >
+      <div className={styles.receiptActions}>
+        <p>Format ticket thermique · largeur 80 mm</p>
+        <button className={styles.primaryButton} disabled={qrPending} onClick={() => window.print()} type="button">
+          <Printer size={17} /> {qrPending ? "Préparation du QR…" : "Imprimer ou enregistrer en PDF"}
+        </button>
+        <small>Dans la fenêtre d’impression, choisissez une imprimante thermique 80 mm ou « Enregistrer au format PDF ».</small>
+        <button className={styles.clientTextButton} onClick={onClose} type="button">Fermer l’aperçu</button>
+      </div>
+      <article className={styles.thermalReceipt}>
+        <header className={styles.thermalBrand}>
+          <span className={styles.thermalBrandSeal}>T</span>
+          <div><strong>T TRANSFERT</strong><small>SÉNÉGAL · TCHAD</small></div>
+        </header>
+        <h2 id="thermal-receipt-title" className={styles.thermalReceiptTitle}>
+          {receipt.status === "paid" ? "REÇU DE PAIEMENT" : "REÇU DE DÉPÔT"}
+        </h2>
+        <p className={styles.thermalReceiptReference}>N° {receipt.receipt_number}</p>
+        <div className={styles.thermalDivider} />
+        <p className={styles.thermalReceiptDate}>Dépôt : {new Date(receipt.created_at).toLocaleString("fr-FR")}</p>
+        {receipt.paid_at ? <p className={styles.thermalReceiptDate}>Paiement : {new Date(receipt.paid_at).toLocaleString("fr-FR")}</p> : null}
+        <div className={styles.thermalDivider} />
+        <section className={styles.thermalReceiptSection}>
+          <h3>EXPÉDITEUR</h3>
+          <p>{receipt.sender_name}</p>
+          <p>{receipt.sender_phone || "Téléphone non renseigné"}</p>
+        </section>
+        <section className={styles.thermalReceiptSection}>
+          <h3>BÉNÉFICIAIRE</h3>
+          <p>{receipt.recipient_name}</p>
+          <p>{receipt.recipient_phone || "Téléphone non renseigné"}</p>
+        </section>
+        <div className={styles.thermalDivider} />
+        <section className={styles.thermalReceiptSection}>
+          <h3>TRAJET</h3>
+          <p>{receipt.source_point.name} · {receipt.source_point.city} ({countryName(receipt.source_country)})</p>
+          <p>vers</p>
+          <p>{receipt.destination_point.name} · {receipt.destination_point.city} ({countryName(receipt.destination_country)})</p>
+        </section>
+        <div className={styles.thermalDivider} />
+        <div className={styles.thermalAmountRow}>
+          <span>Montant du transfert</span>
+          <strong>{formatAmount(receipt.amount_sent, receipt.source_currency)}</strong>
+        </div>
+        <div className={styles.thermalAmountRow}>
+          <span>Frais ({receipt.fee_percent} %)</span>
+          <strong>{formatAmount(receipt.fee_amount, receipt.source_currency)}</strong>
+        </div>
+        <div className={styles.thermalAmountTotal}>
+          <span>Montant à remettre</span>
+          <strong>{formatAmount(receipt.amount_to_receive, receipt.destination_currency)}</strong>
+        </div>
+        <p className={styles.thermalReceiptDate}>
+          Frais de transfert : {formatAmount(receipt.fee_amount, receipt.source_currency)} · {receipt.sender_pays_fee
+            ? "payés par l’expéditeur"
+            : "déduits à destination"}
+        </p>
+        {receipt.payout_method ? (
+          <>
+            <p className={styles.thermalReceiptDate}>
+              Mode de remise : {receipt.payout_method === "wave" ? "Wave" : "espèces"}
+            </p>
+            {receipt.payout_fee_amount !== "0.00" ? (
+              <p className={styles.thermalReceiptDate}>
+                Supplément Wave : {formatAmount(receipt.payout_fee_amount, receipt.destination_currency)}
+              </p>
+            ) : null}
+            {receipt.payout_reference ? (
+              <p className={styles.thermalReceiptDate}>Référence Wave : {receipt.payout_reference}</p>
+            ) : null}
+          </>
+        ) : null}
+        <p className={styles.thermalReceiptStatus}>Statut : {operationStatus(receipt.status)}</p>
+        {qrDataUrl ? (
+          <div className={styles.thermalReceiptQr}>
+            <Image alt="QR à présenter au point de retrait" height={120} src={qrDataUrl} unoptimized width={120} />
+            <small>Référence de retrait · pièce d’identité obligatoire</small>
+          </div>
+        ) : null}
+        {qrError ? <p className={styles.thermalReceiptQrError}>{qrError}</p> : null}
+        <footer className={styles.thermalReceiptFooter}>
+          <p>Merci d’avoir choisi T Transfert.</p>
+          <small>Conservez ce reçu comme preuve de l’opération.</small>
+        </footer>
+      </article>
+    </dialog>
   );
 }

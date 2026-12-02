@@ -31,13 +31,13 @@ Le backend est dans `backend/`. Il remplace les anciennes routes API Next.js, se
 4. Toujours depuis `backend/`, lancer `uvicorn app.main:app --reload`. La documentation interactive est disponible sur `http://localhost:8000/docs`.
 5. Dans un autre terminal, démarrer l’interface avec `npm run dev`. Par défaut, elle appelle `http://localhost:8000`. Pour une autre adresse, définir `NEXT_PUBLIC_API_URL` avant de lancer/build l’interface.
 
-Le backend fournit la connexion par téléphone/mot de passe, les sessions HttpOnly et la création admin des comptes de chaque rôle. L’admin gère les points de vente, les affectations et les tarifs; l’agent enregistre un dépôt idempotent et confirme le paiement; le client consulte ses transferts entrants par téléphone. Aucun solde de portefeuille ni donnée de démonstration n’est utilisé.
+Le backend fournit la connexion par téléphone/mot de passe, les sessions HttpOnly et la création admin des comptes de chaque rôle. L’admin gère les points de vente, les affectations et les tarifs; l’agent enregistre un dépôt idempotent et confirme le retrait en espèces ou un envoi Wave manuel avec sa référence; le client consulte ses transferts entrants par téléphone. L’expéditeur peut régler les frais au dépôt ou les laisser déduire à destination. Pour le trajet Tchad → Sénégal, le retrait Wave ajoute 1 % déduit du montant remis; aucun transfert Wave n’est déclenché par l’application. Aucun solde de portefeuille ni donnée de démonstration n’est utilisé.
 
 ### Schéma et migrations
 
-Les modèles SQLAlchemy et les migrations Alembic sont dans `backend/app/models.py` et `backend/alembic/versions/`. La migration `0001_initial_schema` crée le schéma initial; `0002_cash_transfer_pricing` ajoute le taux de change et la clé d’idempotence. Les rôles `agent`, `admin` et `client` sont initialisés par la migration; aucun compte utilisateur, point de vente ou tarif n’est créé automatiquement. Les tables ne sont pas créées au démarrage de l’API.
+Les modèles SQLAlchemy et les migrations Alembic sont dans `backend/app/models.py` et `backend/alembic/versions/`. La migration `0001_initial_schema` crée le schéma initial; `0002_cash_transfer_pricing` ajoute le taux de change et la clé d’idempotence; `0003_manual_wave_payouts` enregistre le choix du payeur des frais et les détails du retrait espèces/Wave. Les rôles `agent`, `admin` et `client` sont initialisés par la migration; aucun compte utilisateur, point de vente ou tarif n’est créé automatiquement. Les tables ne sont pas créées au démarrage de l’API.
 
-Le VPS utilise actuellement la révision `0001_initial_schema`. La migration `0002_cash_transfer_pricing` n’a pas été exécutée et ne doit être appliquée qu’après validation de la cible, sauvegarde PostgreSQL et instruction explicite. Pour préparer localement une migration, vérifier son SQL hors ligne; ne jamais pointer ces commandes vers la base de production par défaut :
+Le VPS utilise actuellement la révision `0001_initial_schema`. Les migrations `0002_cash_transfer_pricing` et `0003_manual_wave_payouts` n’ont pas été exécutées et ne doivent être appliquées qu’après validation de la cible, sauvegarde PostgreSQL et instruction explicite. Pour préparer localement une migration, vérifier son SQL hors ligne; ne jamais pointer ces commandes vers la base de production par défaut :
 
 ```bash
 source .venv/bin/activate
@@ -63,4 +63,4 @@ Les spécifications, diagrammes et exigences restent documentés dans `spec/`; l
 
 ## Suite du travail
 
-Le MVP permet des essais locaux avec des comptes et points de vente configurés manuellement. Le taux de change doit être fourni par l’administrateur; les limites d’opération, les contrôles d’identité, les annulations, les rapports et la conformité restent à définir et valider avant tout transfert réel. La migration 0002 et le code ne sont pas déployés sur le VPS.
+Le MVP permet des essais locaux avec des comptes et points de vente configurés manuellement. Le taux de change doit être fourni par l’administrateur; les limites d’opération, les contrôles d’identité, les annulations, les rapports et la conformité restent à définir et valider avant tout transfert réel. Les migrations 0002 et 0003 ainsi que le code Wave ne sont pas déployés sur le VPS.

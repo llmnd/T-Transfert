@@ -16,23 +16,24 @@ from ..models import (
     PointAgent,
     PointOfSale,
     Receipt,
-    User,
 )
 from ..operations_schemas import (
     AgentPointsResponse,
     FeeRuleSummary,
     OperationCreateRequest,
     OperationQrScanRequest,
+    OperationReceiptSummary,
     OperationSummary,
     OperationsResponse,
     PayoutConfirmation,
     PointSummary,
 )
 from ..security import CurrentUser, require_csrf, require_roles
-from ..transfer_pricing import calculate_transfer_amounts
+from ..transfer_pricing import calculate_payout_amounts
 
 router = APIRouter(prefix="/api")
 COUNTRY_CURRENCIES = {"SN": "XOF", "TD": "XAF"}
+WAVE_PAYOUT_FEE_RATE = Decimal("0.01")
 
 
 def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
@@ -60,12 +61,24 @@ def serialize_operation(operation: Operation) -> OperationSummary:
         fee_amount=operation.fee_amount,
         exchange_rate=operation.exchange_rate,
         amount_to_receive=operation.amount_to_receive,
+        sender_pays_fee=operation.sender_pays_fee,
+        payout_method=operation.payout_method,
+        payout_reference=operation.payout_reference,
+        payout_fee_amount=operation.payout_fee_amount,
         source_point=PointSummary.model_validate(operation.source_point),
         destination_point=PointSummary.model_validate(operation.destination_point),
         status=operation.status,
         created_at=operation.created_at,
         paid_at=operation.paid_at,
         qr_reference=operation.receipt.qr_reference if operation.receipt else None,
+    )
+
+
+def serialize_operation_receipt(operation: Operation) -> OperationReceiptSummary:
+    return OperationReceiptSummary(
+        **serialize_operation(operation).model_dump(),
+        sender_phone=operation.sender_phone,
+        recipient_phone=operation.recipient_phone,
     )
 
 
@@ -79,6 +92,7 @@ def request_matches_operation(
         and payload.recipient_name == operation.recipient_name
         and payload.recipient_phone == operation.recipient_phone
         and payload.amount_sent == operation.amount_sent
+        and payload.sender_pays_fee == operation.sender_pays_fee
         and payload.source_point_id == operation.source_point_id
         and payload.destination_point_id == operation.destination_point_id
     )
@@ -254,10 +268,12 @@ async def create_cash_deposit(
         )
 
     try:
-        fee_amount, amount_to_receive = calculate_transfer_amounts(
+        fee_amount, payout_fee_amount, amount_to_receive = calculate_payout_amounts(
             payload.amount_sent,
             fee_rule.fee_rate,
             fee_rule.exchange_rate,
+            payload.sender_pays_fee,
+            "cash",
         )
     except ValueError as error:
         raise HTTPException(
@@ -283,6 +299,8 @@ async def create_cash_deposit(
         exchange_rate=fee_rule.exchange_rate,
         fee_amount=fee_amount,
         amount_to_receive=amount_to_receive,
+        sender_pays_fee=payload.sender_pays_fee,
+        payout_fee_amount=payout_fee_amount,
         source_point=source_point,
         destination_point=destination_point,
         recorder=user,
@@ -357,21 +375,60 @@ async def find_operation_by_qr(
     return serialize_operation(operation)
 
 
+@router.get(
+    "/agent/operations/{operation_id}/receipt",
+    response_model=OperationReceiptSummary,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def get_agent_operation_receipt(
+    operation_id: UUID,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> OperationReceiptSummary:
+    assigned_point_ids = select(PointAgent.point_id).where(
+        PointAgent.agent_id == user.id,
+        PointAgent.ended_at.is_(None),
+    )
+    operation = await session.scalar(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(
+            Operation.id == operation_id,
+            or_(
+                Operation.recorded_by == user.id,
+                Operation.paid_by == user.id,
+                Operation.source_point_id.in_(assigned_point_ids),
+                Operation.destination_point_id.in_(assigned_point_ids),
+            ),
+        )
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reçu introuvable pour un transfert auquel vous êtes autorisé.",
+        )
+    return serialize_operation_receipt(operation)
+
+
 @router.post(
     "/agent/operations/{operation_id}/payout",
     response_model=OperationSummary,
     dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
 )
-async def confirm_cash_payout(
+async def confirm_operation_payout(
     operation_id: UUID,
     confirmation: PayoutConfirmation,
     user: CurrentUser,
     session: DatabaseSession,
 ) -> OperationSummary:
-    if not confirmation.identity_and_cash_confirmed:
+    if not confirmation.identity_and_payout_confirmed:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail="Confirme la vérification d’identité et la remise des espèces.",
+            detail="Confirme la vérification d’identité et l’envoi ou la remise des fonds.",
         )
 
     operation = await session.scalar(
@@ -408,6 +465,45 @@ async def confirm_cash_payout(
             detail="Vous n’êtes pas affecté au point d’arrivée.",
         )
 
+    if confirmation.payout_method == "wave" and (
+        operation.source_country != "TD" or operation.destination_country != "SN"
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Le paiement Wave est disponible uniquement pour les transferts Tchad → Sénégal.",
+        )
+    if operation.exchange_rate is None:
+        if confirmation.payout_method == "wave":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Le taux de change historique ne permet pas de calculer les frais Wave.",
+            )
+        fee_amount = operation.fee_amount
+        payout_fee_amount = Decimal("0")
+        amount_to_receive = operation.amount_to_receive
+    else:
+        try:
+            fee_amount, payout_fee_amount, amount_to_receive = calculate_payout_amounts(
+                operation.amount_sent,
+                operation.fee_rate,
+                operation.exchange_rate,
+                operation.sender_pays_fee,
+                confirmation.payout_method,
+                WAVE_PAYOUT_FEE_RATE
+                if confirmation.payout_method == "wave"
+                else Decimal("0"),
+            )
+        except ValueError as error:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(error),
+            ) from error
+
+    operation.fee_amount = fee_amount
+    operation.payout_fee_amount = payout_fee_amount
+    operation.amount_to_receive = amount_to_receive
+    operation.payout_method = confirmation.payout_method
+    operation.payout_reference = confirmation.payout_reference
     operation.status = "paid"
     operation.paid_by = user.id
     paid_at = datetime.now(timezone.utc)
@@ -418,6 +514,11 @@ async def confirm_cash_payout(
             operation_id=operation.id,
             actor_id=user.id,
             event_type="payout_confirmed",
+            reason=(
+                f"Mode: {confirmation.payout_method}; "
+                f"référence: {confirmation.payout_reference or 'non applicable'}; "
+                f"frais de retrait: {payout_fee_amount} {operation.destination_currency}"
+            ),
             created_at=paid_at,
         )
     )
@@ -446,3 +547,38 @@ async def list_client_transfers(
         .limit(200)
     )
     return OperationsResponse(items=[serialize_operation(item) for item in operations])
+
+
+@router.get(
+    "/client/transfers/{operation_id}/receipt",
+    response_model=OperationReceiptSummary,
+    dependencies=[Depends(require_roles("client"))],
+)
+async def get_client_payment_receipt(
+    operation_id: UUID,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> OperationReceiptSummary:
+    operation = await session.scalar(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(
+            Operation.id == operation_id,
+            Operation.recipient_phone == user.phone,
+        )
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reçu introuvable.",
+        )
+    if operation.status != "paid":
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le paiement du transfert n’a pas encore été confirmé.",
+        )
+    return serialize_operation_receipt(operation)

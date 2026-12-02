@@ -59,6 +59,25 @@ class QrLookupSession:
         return self.result
 
 
+class ReceiptLookupSession:
+    def __init__(
+        self,
+        result: object | None,
+        expected_parameters: list[object],
+        required_fragments: list[str],
+    ) -> None:
+        self.result = result
+        self.expected_parameters = expected_parameters
+        self.required_fragments = required_fragments
+
+    async def scalar(self, statement):
+        parameters = statement.compile().params.values()
+        assert all(value in parameters for value in self.expected_parameters)
+        statement_text = str(statement)
+        assert all(fragment in statement_text for fragment in self.required_fragments)
+        return self.result
+
+
 @pytest.fixture
 def api_for_user(
     monkeypatch: pytest.MonkeyPatch,
@@ -128,6 +147,8 @@ def build_test_operation():
         exchange_rate=Decimal("1.5"),
         fee_amount=Decimal("20.00"),
         amount_to_receive=Decimal("1470.00"),
+        sender_pays_fee=False,
+        payout_fee_amount=Decimal("0.00"),
         source_point_id=source.id,
         destination_point_id=destination.id,
         source_point=source,
@@ -147,20 +168,59 @@ def build_test_operation():
 
 
 def test_reverse_route_fee_is_deducted_before_currency_conversion() -> None:
-    from app.transfer_pricing import calculate_transfer_amounts
+    from app.transfer_pricing import calculate_payout_amounts
 
-    fee, receive = calculate_transfer_amounts(
+    fee, payout_fee, receive = calculate_payout_amounts(
         Decimal("1000.00"),
         Decimal("0.07"),
         Decimal("1.5"),
+        sender_pays_fee=False,
+        payout_method="cash",
     )
 
     assert fee == Decimal("70.00")
+    assert payout_fee == Decimal("0.00")
     assert receive == Decimal("1395.00")
 
 
+@pytest.mark.parametrize(
+    ("sender_pays_fee", "payout_method", "expected_receive"),
+    [
+        (False, "cash", Decimal("4650.00")),
+        (False, "wave", Decimal("4600.00")),
+        (True, "cash", Decimal("5000.00")),
+        (True, "wave", Decimal("4950.00")),
+    ],
+)
+def test_reverse_route_net_amount_reflects_fee_payer_and_wave_choice(
+    sender_pays_fee: bool,
+    payout_method: str,
+    expected_receive: Decimal,
+) -> None:
+    from app.transfer_pricing import calculate_payout_amounts
+
+    fee, payout_fee, receive = calculate_payout_amounts(
+        Decimal("5000.00"),
+        Decimal("0.07"),
+        Decimal("1"),
+        sender_pays_fee,
+        payout_method,
+        Decimal("0.01"),
+    )
+
+    assert fee == Decimal("350.00")
+    assert payout_fee == (Decimal("50.00") if payout_method == "wave" else Decimal("0.00"))
+    assert receive == expected_receive
+
+
+@pytest.mark.parametrize(
+    ("sender_pays_fee", "expected_receive"),
+    [(False, "1470.00"), (True, "1500.00")],
+)
 def test_agent_records_cash_deposit_using_configured_fee_and_rate(
     api_for_user: tuple[TestClient, object],
+    sender_pays_fee: bool,
+    expected_receive: str,
 ) -> None:
     from app.models import FeeRule, PointAgent, PointOfSale, Role, User
 
@@ -215,6 +275,7 @@ def test_agent_records_cash_deposit_using_configured_fee_and_rate(
             "recipient_name": "Recipient Test",
             "recipient_phone": "+235660000000",
             "amount_sent": "1000.00",
+            "sender_pays_fee": sender_pays_fee,
             "source_point_id": str(source.id),
             "destination_point_id": str(destination.id),
         },
@@ -222,7 +283,8 @@ def test_agent_records_cash_deposit_using_configured_fee_and_rate(
 
     assert response.status_code == 201
     assert response.json()["fee_amount"] == "20.00"
-    assert response.json()["amount_to_receive"] == "1470.00"
+    assert response.json()["amount_to_receive"] == expected_receive
+    assert response.json()["sender_pays_fee"] is sender_pays_fee
     assert response.json()["source_currency"] == "XOF"
     assert response.json()["destination_currency"] == "XAF"
     assert response.json()["qr_reference"]
@@ -411,6 +473,7 @@ def test_agent_can_retry_the_same_deposit_without_creating_a_duplicate(
             "recipient_name": operation.recipient_name,
             "recipient_phone": operation.recipient_phone,
             "amount_sent": str(operation.amount_sent),
+            "sender_pays_fee": False,
             "source_point_id": str(operation.source_point_id),
             "destination_point_id": str(operation.destination_point_id),
         },
@@ -418,6 +481,45 @@ def test_agent_can_retry_the_same_deposit_without_creating_a_duplicate(
 
     assert response.status_code == 201
     assert response.json()["id"] == str(operation.id)
+    assert session.added == []
+    assert not session.committed
+
+
+def test_agent_cannot_change_fee_payer_when_reusing_deposit_key(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=operation.recorded_by,
+        full_name="Test Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    session = QueueSession([operation])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        "/api/agent/operations",
+        headers={"Idempotency-Key": str(operation.request_key)},
+        json={
+            "sender_name": operation.sender_name,
+            "sender_phone": operation.sender_phone,
+            "recipient_name": operation.recipient_name,
+            "recipient_phone": operation.recipient_phone,
+            "amount_sent": str(operation.amount_sent),
+            "sender_pays_fee": True,
+            "source_point_id": str(operation.source_point_id),
+            "destination_point_id": str(operation.destination_point_id),
+        },
+    )
+
+    assert response.status_code == 409
     assert session.added == []
     assert not session.committed
 
@@ -444,7 +546,10 @@ def test_agent_cannot_confirm_a_payout_twice(
 
     response = client.post(
         f"/api/agent/operations/{operation.id}/payout",
-        json={"identity_and_cash_confirmed": True},
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+        },
     )
 
     assert response.status_code == 409
@@ -533,6 +638,95 @@ def test_agent_qr_scan_rejects_blank_reference(
     assert response.status_code == 422
 
 
+def test_agent_can_download_receipt_with_transfer_contacts(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Source Agent",
+        phone="+221770000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["user"] = agent
+    state["session"] = ReceiptLookupSession(
+        operation,
+        [operation.id, agent.id],
+        ["point_agents", "recorded_by", "paid_by"],
+    )
+
+    response = client.get(f"/api/agent/operations/{operation.id}/receipt")
+
+    assert response.status_code == 200
+    assert response.json()["sender_phone"] == operation.sender_phone
+    assert response.json()["recipient_phone"] == operation.recipient_phone
+
+
+def test_client_can_download_receipt_only_after_payment(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    operation.status = "paid"
+    operation.paid_at = datetime.now(timezone.utc)
+    operation.payout_method = "cash"
+    recipient = User(
+        id=uuid4(),
+        full_name="Recipient Test",
+        phone=operation.recipient_phone,
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="client", permissions=[]),
+        status="active",
+    )
+    state["user"] = recipient
+    state["session"] = ReceiptLookupSession(
+        operation,
+        [operation.id, recipient.phone],
+        ["recipient_phone"],
+    )
+
+    response = client.get(f"/api/client/transfers/{operation.id}/receipt")
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "paid"
+    assert response.json()["sender_phone"] == operation.sender_phone
+    assert response.json()["recipient_phone"] == operation.recipient_phone
+
+
+def test_client_cannot_download_unpaid_payment_receipt(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    recipient = User(
+        id=uuid4(),
+        full_name="Recipient Test",
+        phone=operation.recipient_phone,
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="client", permissions=[]),
+        status="active",
+    )
+    state["user"] = recipient
+    state["session"] = ReceiptLookupSession(
+        operation,
+        [operation.id, recipient.phone],
+        ["recipient_phone"],
+    )
+
+    response = client.get(f"/api/client/transfers/{operation.id}/receipt")
+
+    assert response.status_code == 409
+
+
 def test_destination_agent_can_confirm_payout_after_verification(
     api_for_user: tuple[TestClient, object],
 ) -> None:
@@ -559,7 +753,10 @@ def test_destination_agent_can_confirm_payout_after_verification(
 
     response = client.post(
         f"/api/agent/operations/{operation.id}/payout",
-        json={"identity_and_cash_confirmed": True},
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+        },
     )
 
     assert response.status_code == 200
@@ -572,3 +769,127 @@ def test_destination_agent_can_confirm_payout_after_verification(
     assert event.operation_id == operation.id
     assert event.actor_id == agent.id
     assert event.event_type == "payout_confirmed"
+    assert operation.payout_method == "cash"
+    assert operation.payout_fee_amount == Decimal("0.00")
+
+
+def test_destination_agent_records_manual_wave_payout_and_net_amount(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import OperationEvent, PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    operation.source_country = "TD"
+    operation.destination_country = "SN"
+    operation.source_currency = "XAF"
+    operation.destination_currency = "XOF"
+    operation.source_point.country_code = "TD"
+    operation.destination_point.country_code = "SN"
+    operation.amount_sent = Decimal("5000.00")
+    operation.fee_rate = Decimal("0.07")
+    operation.exchange_rate = Decimal("1")
+    operation.fee_amount = Decimal("350.00")
+    operation.amount_to_receive = Decimal("4650.00")
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+221770000002",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.destination_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([operation, assignment])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "wave",
+            "payout_reference": "WV-20261202-001",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["payout_method"] == "wave"
+    assert response.json()["payout_reference"] == "WV-20261202-001"
+    assert response.json()["payout_fee_amount"] == "50.00"
+    assert response.json()["amount_to_receive"] == "4600.00"
+    assert operation.status == "paid"
+    assert session.committed
+    event = session.added[0]
+    assert isinstance(event, OperationEvent)
+    assert "WV-20261202-001" in (event.reason or "")
+
+
+def test_wave_payout_requires_reference(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+221770000003",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["session"] = QueueSession([])
+
+    response = client.post(
+        f"/api/agent/operations/{uuid4()}/payout",
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "wave",
+            "payout_reference": "  ",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_wave_payout_is_rejected_outside_chad_to_senegal(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000004",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.destination_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([operation, assignment])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "wave",
+            "payout_reference": "WV-12345",
+        },
+    )
+
+    assert response.status_code == 422
+    assert operation.status == "awaiting_payout"
+    assert not session.committed

@@ -181,6 +181,23 @@ class Operation(Base):
         CheckConstraint("amount_sent > 0", name="ck_operations_amount_sent_positive"),
         CheckConstraint("fee_rate >= 0 AND fee_rate <= 1", name="ck_operations_fee_rate"),
         CheckConstraint("fee_amount >= 0", name="ck_operations_fee_amount"),
+        CheckConstraint("payout_fee_amount >= 0", name="ck_operations_payout_fee_amount"),
+        CheckConstraint(
+            "payout_method IS NULL OR payout_method IN ('cash', 'wave')",
+            name="ck_operations_payout_method",
+        ),
+        CheckConstraint(
+            "(payout_method = 'wave' AND payout_reference IS NOT NULL "
+            "AND length(trim(payout_reference)) > 0) "
+            "OR (payout_method = 'cash' AND payout_reference IS NULL) "
+            "OR payout_method IS NULL",
+            name="ck_operations_payout_reference",
+        ),
+        CheckConstraint(
+            "(status = 'paid' AND payout_method IS NOT NULL) "
+            "OR (status <> 'paid' AND payout_method IS NULL)",
+            name="ck_operations_payout_method_status",
+        ),
         CheckConstraint(
             "exchange_rate IS NULL OR exchange_rate > 0",
             name="ck_operations_exchange_rate",
@@ -232,6 +249,19 @@ class Operation(Base):
     exchange_rate: Mapped[Decimal | None] = mapped_column(Numeric(18, 8))
     fee_amount: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
     amount_to_receive: Mapped[Decimal] = mapped_column(Numeric(18, 2), nullable=False)
+    sender_pays_fee: Mapped[bool] = mapped_column(
+        nullable=False,
+        default=False,
+        server_default="false",
+    )
+    payout_method: Mapped[str | None] = mapped_column(String(20))
+    payout_reference: Mapped[str | None] = mapped_column(String(100))
+    payout_fee_amount: Mapped[Decimal] = mapped_column(
+        Numeric(18, 2),
+        nullable=False,
+        default=Decimal("0"),
+        server_default="0",
+    )
     source_point_id: Mapped[UUID] = mapped_column(
         Uuid,
         ForeignKey("points_of_sale.id", ondelete="RESTRICT"),
