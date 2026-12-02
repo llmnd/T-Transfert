@@ -289,7 +289,7 @@ const phoneCountryDetails: Record<CountryCode, { callingCode: string; nationalDi
   TD: { callingCode: "+235", nationalDigits: 8, placeholder: "66 00 00 00" },
 };
 
-function loginPhoneNumber(value: string, country: CountryCode): string {
+function internationalPhoneNumber(value: string, country: CountryCode): string {
   const compact = value.trim().replace(/[\s().-]/g, "");
   if (compact.startsWith("+")) return compact;
 
@@ -311,6 +311,70 @@ function operationStatus(status: TransferOperation["status"]): string {
   if (status === "awaiting_payout") return "En attente de retrait";
   if (status === "paid") return "Payé";
   return "Annulé";
+}
+
+type FeedbackNotification = {
+  id: number;
+  kind: "success" | "error";
+  message: string;
+};
+
+function useFeedbackNotification(error: string, success: string) {
+  const [notification, setNotification] = useState<FeedbackNotification | null>(null);
+  const notificationSequence = useRef(0);
+
+  useEffect(() => {
+    const message = error || success;
+    const id = message ? ++notificationSequence.current : null;
+    const kind = error ? "error" : "success";
+    let dismissTimeout: number | undefined;
+    const showTimeout = window.setTimeout(() => {
+      if (!message || id === null) {
+        setNotification(null);
+        return;
+      }
+
+      setNotification({ id, kind, message });
+      dismissTimeout = window.setTimeout(
+        () => setNotification((current) => current?.id === id ? null : current),
+        kind === "success" ? 4500 : 6500,
+      );
+    }, 0);
+    return () => {
+      window.clearTimeout(showTimeout);
+      if (dismissTimeout !== undefined) window.clearTimeout(dismissTimeout);
+    };
+  }, [error, success]);
+
+  return { notification, dismiss: () => setNotification(null) };
+}
+
+function FeedbackNotificationView({
+  notification,
+  onDismiss,
+}: {
+  notification: FeedbackNotification | null;
+  onDismiss: () => void;
+}) {
+  if (!notification) return null;
+  const isSuccess = notification.kind === "success";
+
+  return (
+    <div
+      aria-atomic="true"
+      aria-live={isSuccess ? "polite" : "assertive"}
+      className={`${styles.feedbackToast} ${isSuccess ? styles.feedbackToastSuccess : styles.feedbackToastError}`}
+      role={isSuccess ? "status" : "alert"}
+    >
+      <span className={styles.feedbackToastIcon}>
+        {isSuccess ? <ShieldCheck size={19} /> : <X size={19} />}
+      </span>
+      <p>{notification.message}</p>
+      <button aria-label="Fermer la notification" onClick={onDismiss} type="button">
+        <X size={17} />
+      </button>
+    </div>
+  );
 }
 
 export function AuthWorkspace({ initialLocale }: AuthWorkspaceProps) {
@@ -390,6 +454,7 @@ function SignIn({
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const { notification, dismiss } = useFeedbackNotification(error || serviceError, "");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -400,7 +465,7 @@ function SignIn({
       const response = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: loginPhoneNumber(phone, phoneCountry), password }),
+        body: JSON.stringify({ phone: internationalPhoneNumber(phone, phoneCountry), password }),
       });
       if (!response.ok) {
         if (response.status === 401 || response.status === 422) {
@@ -421,6 +486,7 @@ function SignIn({
 
   return (
     <main className={styles.authPage}>
+      <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       <section className={styles.authStory} aria-label={locale === "fr" ? "À propos de T Transfert" : "About T Transfert"}>
         <div className={styles.authStoryTop}>
           <div className={styles.authStoryBrand}>
@@ -501,8 +567,6 @@ function SignIn({
               ? "Utilisez votre numéro pour accéder à votre espace T Transfert."
               : "Sign in with your phone number to access your T Transfert workspace."}
           </p>
-          {serviceError ? <p className={styles.alert} role="alert">{serviceError}</p> : null}
-          {error ? <p className={styles.alert} role="alert">{error}</p> : null}
           <form className={styles.form} onSubmit={submit}>
             <label>
               {locale === "fr" ? "Numéro de téléphone" : "Phone number"}
@@ -614,17 +678,24 @@ function SecureWorkspace({
   const [operations, setOperations] = useState<TransferOperation[]>([]);
   const [adminStats, setAdminStats] = useState<AdminDashboardStats | null>(null);
   const [agentStats, setAgentStats] = useState<AgentDashboardStats | null>(null);
+  const [teamPhoneCountry, setTeamPhoneCountry] = useState<CountryCode>("SN");
+  const [clientPhoneCountry, setClientPhoneCountry] = useState<CountryCode>("TD");
   const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
   const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrLookupError, setQrLookupError] = useState("");
   const [qrLookupLoading, setQrLookupLoading] = useState(false);
   const [depositKey, setDepositKey] = useState("");
+  const [senderPhoneCountry, setSenderPhoneCountry] = useState<CountryCode>("TD");
+  const [recipientPhoneCountry, setRecipientPhoneCountry] = useState<CountryCode>("SN");
   const [selectedSourcePointId, setSelectedSourcePointId] = useState("");
   const [selectedDestinationPointId, setSelectedDestinationPointId] = useState("");
   const [amountInput, setAmountInput] = useState("");
   const [senderPaysFee, setSenderPaysFee] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
+  const [payoutSearch, setPayoutSearch] = useState("");
+  const [recentOperationsOpen, setRecentOperationsOpen] = useState(false);
+  const { notification, dismiss } = useFeedbackNotification(qrLookupError || error, notice);
 
   const navigation: { id: WorkspacePage; label: string; icon: typeof Home }[] = user.role === "admin"
     ? [
@@ -733,9 +804,10 @@ function SecureWorkspace({
     setNotice("");
     const form = event.currentTarget;
     const formData = new FormData(form);
+    const phoneCountry = fixedRole === "client" ? clientPhoneCountry : teamPhoneCountry;
     const body = {
       full_name: String(formData.get("full_name") ?? ""),
-      phone: String(formData.get("phone") ?? ""),
+      phone: internationalPhoneNumber(String(formData.get("phone") ?? ""), phoneCountry),
       password: String(formData.get("password") ?? ""),
       role: fixedRole ?? String(formData.get("role") ?? ""),
     };
@@ -875,6 +947,8 @@ function SecureWorkspace({
     const form = event.currentTarget;
     const values = new FormData(form);
     const requestKey = depositKey || crypto.randomUUID();
+    const senderPhone = String(values.get("sender_phone") ?? "");
+    const recipientPhone = String(values.get("recipient_phone") ?? "");
     setDepositKey(requestKey);
     try {
       const response = await apiFetch("/api/agent/operations", {
@@ -886,9 +960,9 @@ function SecureWorkspace({
         },
         body: JSON.stringify({
           sender_name: String(values.get("sender_name") ?? ""),
-          sender_phone: String(values.get("sender_phone") ?? "") || null,
+          sender_phone: senderPhone ? internationalPhoneNumber(senderPhone, senderPhoneCountry) : null,
           recipient_name: String(values.get("recipient_name") ?? ""),
-          recipient_phone: String(values.get("recipient_phone") ?? ""),
+          recipient_phone: internationalPhoneNumber(recipientPhone, recipientPhoneCountry),
           amount_sent: String(values.get("amount_sent") ?? ""),
           sender_pays_fee: senderPaysFee,
           source_point_id: String(values.get("source_point_id") ?? ""),
@@ -968,6 +1042,7 @@ function SecureWorkspace({
 
   async function lookupPayoutByQr(reference: string) {
     setQrLookupLoading(true);
+    setError("");
     setQrLookupError("");
     setScannedOperation(null);
     setNotice("");
@@ -1012,6 +1087,25 @@ function SecureWorkspace({
     && assignedPointIds.has(operation.destination_point.id)
     && operation.id !== scannedOperation?.id,
   );
+  const normalizedPayoutSearch = payoutSearch.trim().toLocaleLowerCase("fr");
+  const filteredPendingPayouts = otherPendingPayouts.filter((operation) => {
+    if (!normalizedPayoutSearch) return true;
+    return [
+      operation.id,
+      operation.receipt_number,
+      operation.sender_name,
+      operation.recipient_name,
+      operation.source_point.name,
+      operation.source_point.city,
+      operation.destination_point.name,
+      operation.destination_point.city,
+      operation.amount_to_receive,
+      formatAmount(operation.amount_to_receive, operation.destination_currency),
+    ].some((value) => value.toLocaleLowerCase("fr").includes(normalizedPayoutSearch));
+  });
+  const recentOperations = [...operations]
+    .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
+    .slice(0, 8);
   const selectedSourcePoint = agentPoints?.assigned_points.find((point) => point.id === selectedSourcePointId);
   const selectedDestinationPoint = agentPoints?.available_destinations.find(
     (point) => point.id === selectedDestinationPointId,
@@ -1056,27 +1150,29 @@ function SecureWorkspace({
 
   if (user.role === "client") {
     return (
-      <ClientWorkspace
-        error={error}
-        feeRules={feeRules}
-        loading={loading}
-        notice={notice}
-        onNavigate={(nextPage) => {
-          setPage(nextPage);
-          setNotice("");
-          setError("");
-        }}
-        onSignOut={() => void signOut()}
-        operations={operations}
-        page={page}
-        pendingByCurrency={pendingByCurrency}
-        user={user}
-      />
+      <>
+        <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
+        <ClientWorkspace
+          feeRules={feeRules}
+          loading={loading}
+          onNavigate={(nextPage) => {
+            setPage(nextPage);
+            setNotice("");
+            setError("");
+          }}
+          onSignOut={() => void signOut()}
+          operations={operations}
+          page={page}
+          pendingByCurrency={pendingByCurrency}
+          user={user}
+        />
+      </>
     );
   }
 
   return (
     <main className={styles.workspace}>
+      <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       <aside className={styles.sidebar}>
         <div className={styles.brand}><Building2 size={21} /><strong>T TRANSFERT</strong></div>
         <p className={styles.sectionLabel}>ESPACE {user.role.toUpperCase()}</p>
@@ -1094,6 +1190,54 @@ function SecureWorkspace({
             </button>
           ))}
         </nav>
+        {user.role === "agent" ? (
+          <section className={styles.sidebarRecent}>
+            <button
+              aria-controls={recentOperationsOpen ? "agent-recent-operations" : undefined}
+              aria-expanded={recentOperationsOpen}
+              className={styles.sidebarRecentToggle}
+              onClick={() => setRecentOperationsOpen((open) => !open)}
+              type="button"
+            >
+              <Clock3 size={15} />
+              <span>Opérations récentes</span>
+              <span className={styles.sidebarRecentCount}>{operations.length}</span>
+              <ChevronRight
+                className={recentOperationsOpen ? styles.sidebarRecentExpanded : ""}
+                size={15}
+              />
+            </button>
+            {recentOperationsOpen ? (
+              <div aria-label="Les huit opérations les plus récentes" className={styles.sidebarRecentList} id="agent-recent-operations">
+                {recentOperations.length ? recentOperations.map((operation) => (
+                  <article className={styles.sidebarRecentItem} key={operation.id}>
+                    <div className={styles.sidebarRecentItemHeading}>
+                      <strong>{operation.receipt_number}</strong>
+                      <span className={operation.status === "awaiting_payout"
+                        ? styles.sidebarRecentPending
+                        : operation.status === "paid"
+                          ? styles.sidebarRecentPaid
+                          : styles.sidebarRecentCancelled}
+                      >
+                        {operation.status === "awaiting_payout"
+                          ? "À retirer"
+                          : operation.status === "paid" ? "Payé" : "Annulé"}
+                      </span>
+                    </div>
+                    <span className={styles.sidebarRecentPeople} title={`${operation.sender_name} → ${operation.recipient_name}`}>
+                      {operation.sender_name} → {operation.recipient_name}
+                    </span>
+                    <small>{operation.source_point.city} → {operation.destination_point.city}</small>
+                  </article>
+                )) : (
+                  <p className={styles.sidebarRecentEmpty}>
+                    {loading ? "Chargement des opérations…" : "Aucune opération enregistrée."}
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </section>
+        ) : null}
         <div className={styles.userCard}>
           <span className={styles.avatar}><UserRound size={17} /></span>
           <span><strong>{user.full_name}</strong><small>{user.phone}</small></span>
@@ -1123,8 +1267,6 @@ function SecureWorkspace({
             </button>
           </div>
         </header>
-        {error ? <p className={styles.alert} role="alert">{error}</p> : null}
-        {notice ? <p className={styles.success} role="status">{notice}</p> : null}
         {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
         {page === "dashboard" && isAdmin ? (
           <AdminDashboard
@@ -1149,7 +1291,34 @@ function SecureWorkspace({
               </div>
               <form className={styles.form} onSubmit={(event) => void createAccount(event)}>
                 <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
-                <label>Téléphone international<input autoComplete="tel" maxLength={32} name="phone" placeholder="+221 77 000 00 00" required /></label>
+                <label>
+                  Téléphone
+                  <span className={styles.phoneEntry}>
+                    <span className={styles.phoneCountryPicker}>
+                      <span
+                        aria-hidden="true"
+                        className={`${styles.phoneFlag} ${teamPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                      />
+                      <select
+                        aria-label="Pays et indicatif du compte équipe"
+                        onChange={(event) => setTeamPhoneCountry(event.target.value === "TD" ? "TD" : "SN")}
+                        value={teamPhoneCountry}
+                      >
+                        <option value="TD">+235 Tchad</option>
+                        <option value="SN">+221 Sénégal</option>
+                      </select>
+                    </span>
+                    <input
+                      autoComplete="tel-national"
+                      inputMode="tel"
+                      maxLength={32}
+                      name="phone"
+                      placeholder={phoneCountryDetails[teamPhoneCountry].placeholder}
+                      required
+                    />
+                  </span>
+                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
+                </label>
                 <label>Rôle
                   <select defaultValue="agent" name="role">
                     <option value="agent">Agent</option>
@@ -1187,7 +1356,34 @@ function SecureWorkspace({
               </div>
               <form className={styles.form} onSubmit={(event) => void createAccount(event, "client")}>
                 <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
-                <label>Téléphone international<input autoComplete="tel" maxLength={32} name="phone" placeholder="+235 66 00 00 00" required /></label>
+                <label>
+                  Téléphone
+                  <span className={styles.phoneEntry}>
+                    <span className={styles.phoneCountryPicker}>
+                      <span
+                        aria-hidden="true"
+                        className={`${styles.phoneFlag} ${clientPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                      />
+                      <select
+                        aria-label="Pays et indicatif du client"
+                        onChange={(event) => setClientPhoneCountry(event.target.value === "TD" ? "TD" : "SN")}
+                        value={clientPhoneCountry}
+                      >
+                        <option value="TD">+235 Tchad</option>
+                        <option value="SN">+221 Sénégal</option>
+                      </select>
+                    </span>
+                    <input
+                      autoComplete="tel-national"
+                      inputMode="tel"
+                      maxLength={32}
+                      name="phone"
+                      placeholder={phoneCountryDetails[clientPhoneCountry].placeholder}
+                      required
+                    />
+                  </span>
+                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
+                </label>
                 <label>Mot de passe initial (12 caractères minimum)
                   <input autoComplete="new-password" maxLength={128} minLength={12} name="password" required type="password" />
                 </label>
@@ -1344,8 +1540,7 @@ function SecureWorkspace({
           </div>
         ) : null}
         {page === "operations" && user.role === "agent" ? (
-          <div className={styles.contentGrid}>
-            <section className={styles.panel}>
+          <section className={`${styles.panel} ${styles.depositPanel}`}>
               <div className={styles.panelHeading}>
                 <h2>Enregistrer un dépôt</h2>
                 <p>Saisissez le montant du transfert et indiquez si l’expéditeur règle les frais ou s’ils seront déduits à destination.</p>
@@ -1356,7 +1551,16 @@ function SecureWorkspace({
                     value={selectedSourcePointId}
                     name="source_point_id"
                     onChange={(event) => {
-                      setSelectedSourcePointId(event.target.value);
+                      const sourcePointId = event.target.value;
+                      const sourcePoint = agentPoints?.assigned_points.find((point) => point.id === sourcePointId);
+                      setSelectedSourcePointId(sourcePointId);
+                      if (sourcePoint) {
+                        setSenderPhoneCountry(sourcePoint.country_code);
+                        const destination = agentPoints?.available_destinations.find(
+                          (point) => point.country_code !== sourcePoint.country_code,
+                        );
+                        if (destination) setRecipientPhoneCountry(destination.country_code);
+                      }
                       setSelectedDestinationPointId("");
                       setDepositKey("");
                     }}
@@ -1371,7 +1575,10 @@ function SecureWorkspace({
                     disabled={!selectedSourcePoint}
                     name="destination_point_id"
                     onChange={(event) => {
-                      setSelectedDestinationPointId(event.target.value);
+                      const destinationPointId = event.target.value;
+                      const destinationPoint = eligibleDestinations.find((point) => point.id === destinationPointId);
+                      setSelectedDestinationPointId(destinationPointId);
+                      if (destinationPoint) setRecipientPhoneCountry(destinationPoint.country_code);
                       setDepositKey("");
                     }}
                     required
@@ -1382,9 +1589,70 @@ function SecureWorkspace({
                   </select>
                 </label>
                 <label>Nom de l’expéditeur<input autoComplete="name" maxLength={200} minLength={2} name="sender_name" onChange={() => setDepositKey("")} required /></label>
-                <label>Téléphone de l’expéditeur (facultatif)<input autoComplete="tel" maxLength={32} name="sender_phone" onChange={() => setDepositKey("")} /></label>
+                <label>
+                  Téléphone de l’expéditeur (facultatif)
+                  <span className={styles.phoneEntry}>
+                    <span className={styles.phoneCountryPicker}>
+                      <span
+                        aria-hidden="true"
+                        className={`${styles.phoneFlag} ${senderPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                      />
+                      <select
+                        aria-label="Pays et indicatif de l’expéditeur"
+                        onChange={(event) => {
+                          setSenderPhoneCountry(event.target.value === "TD" ? "TD" : "SN");
+                          setDepositKey("");
+                        }}
+                        value={senderPhoneCountry}
+                      >
+                        <option value="TD">+235 Tchad</option>
+                        <option value="SN">+221 Sénégal</option>
+                      </select>
+                    </span>
+                    <input
+                      autoComplete="tel-national"
+                      inputMode="tel"
+                      maxLength={32}
+                      name="sender_phone"
+                      onChange={() => setDepositKey("")}
+                      placeholder={phoneCountryDetails[senderPhoneCountry].placeholder}
+                    />
+                  </span>
+                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
+                </label>
                 <label>Nom du bénéficiaire<input maxLength={200} minLength={2} name="recipient_name" onChange={() => setDepositKey("")} required /></label>
-                <label>Téléphone du bénéficiaire<input autoComplete="tel" maxLength={32} name="recipient_phone" onChange={() => setDepositKey("")} required /></label>
+                <label>
+                  Téléphone du bénéficiaire
+                  <span className={styles.phoneEntry}>
+                    <span className={styles.phoneCountryPicker}>
+                      <span
+                        aria-hidden="true"
+                        className={`${styles.phoneFlag} ${recipientPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                      />
+                      <select
+                        aria-label="Pays et indicatif du bénéficiaire"
+                        onChange={(event) => {
+                          setRecipientPhoneCountry(event.target.value === "TD" ? "TD" : "SN");
+                          setDepositKey("");
+                        }}
+                        value={recipientPhoneCountry}
+                      >
+                        <option value="TD">+235 Tchad</option>
+                        <option value="SN">+221 Sénégal</option>
+                      </select>
+                    </span>
+                    <input
+                      autoComplete="tel-national"
+                      inputMode="tel"
+                      maxLength={32}
+                      name="recipient_phone"
+                      onChange={() => setDepositKey("")}
+                      placeholder={phoneCountryDetails[recipientPhoneCountry].placeholder}
+                      required
+                    />
+                  </span>
+                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
+                </label>
                 <label>Montant du transfert (hors frais)
                   <input
                     min="0.01"
@@ -1451,12 +1719,7 @@ function SecureWorkspace({
                   label="Télécharger le ticket de dépôt"
                 />
               ) : null}
-            </section>
-            <section className={styles.panel}>
-              <div className={styles.panelHeading}><h2>Opérations récentes</h2><p>Transferts associés à vos points de vente.</p></div>
-              <OperationList operations={operations} />
-            </section>
-          </div>
+          </section>
         ) : null}
         {page === "payouts" && user.role === "agent" ? (
           <section className={styles.panel}>
@@ -1475,7 +1738,17 @@ function SecureWorkspace({
             >
               <Camera size={17} /> Scanner un reçu QR
             </button>
-            {qrLookupError ? <p className={styles.alert} role="alert">{qrLookupError}</p> : null}
+            <label className={styles.searchField}>
+              <Search aria-hidden="true" size={16} />
+              <input
+                aria-label="Rechercher un retrait en attente"
+                autoComplete="off"
+                onChange={(event) => setPayoutSearch(event.target.value)}
+                placeholder="Nom, numéro de reçu, ville ou montant"
+                type="search"
+                value={payoutSearch}
+              />
+            </label>
             {qrLookupLoading ? <p className={styles.loading}>Recherche du reçu…</p> : null}
             <div className={styles.operationList}>
               {scannedOperation ? (
@@ -1492,17 +1765,19 @@ function SecureWorkspace({
                   )}
                 </article>
               ) : null}
-              {otherPendingPayouts.map((operation) => (
+              {filteredPendingPayouts.map((operation) => (
                 <article className={styles.operationCard} key={operation.id}>
                   <OperationDetails operation={operation} />
                   <PayoutConfirmationForm operation={operation} submitting={submitting} onConfirm={confirmPayout} />
                 </article>
               ))}
-              {!otherPendingPayouts.length ? (
+              {!filteredPendingPayouts.length ? (
                 <p className={styles.muted}>
-                  {scannedOperation?.status === "awaiting_payout"
-                    ? "Aucun autre transfert en attente à vos points de vente."
-                    : "Aucun transfert en attente de retrait à vos points de vente."}
+                  {normalizedPayoutSearch
+                    ? "Aucun retrait en attente ne correspond à cette recherche."
+                    : scannedOperation?.status === "awaiting_payout"
+                      ? "Aucun autre transfert en attente à vos points de vente."
+                      : "Aucun transfert en attente de retrait à vos points de vente."}
                 </p>
               ) : null}
             </div>
@@ -1811,6 +2086,7 @@ function AgentQrScanner({
   const onScanRef = useRef(onScan);
   const [cameraError, setCameraError] = useState("");
   const [manualReference, setManualReference] = useState("");
+  const { notification, dismiss } = useFeedbackNotification(cameraError, "");
 
   useEffect(() => {
     onCloseRef.current = onClose;
@@ -1887,6 +2163,7 @@ function AgentQrScanner({
       }}
       ref={dialogRef}
     >
+      <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       <div className={styles.qrScannerHeader}>
         <div><p>PAIEMENT SÉCURISÉ</p><h2 id="agent-qr-title">Scanner le reçu</h2></div>
         <button aria-label="Fermer le scanner QR" className={styles.qrScannerClose} onClick={closeScanner} type="button">
@@ -1895,7 +2172,6 @@ function AgentQrScanner({
       </div>
       <video aria-label="Aperçu de la caméra pour scanner le QR" autoPlay className={styles.qrScannerVideo} muted playsInline ref={videoRef} />
       <p className={styles.qrScannerHint}>Placez le QR du reçu dans le cadre. Le scan ne remplace pas la vérification de la pièce d’identité.</p>
-      {cameraError ? <p className={styles.qrScannerError} role="status">{cameraError}</p> : null}
       <form className={styles.qrManualForm} onSubmit={submitManualReference}>
         <label htmlFor="manual-receipt-reference">Ou saisir le numéro du reçu</label>
         <input
@@ -1914,10 +2190,8 @@ function AgentQrScanner({
 }
 
 function ClientWorkspace({
-  error,
   feeRules,
   loading,
-  notice,
   onNavigate,
   onSignOut,
   operations,
@@ -1925,10 +2199,8 @@ function ClientWorkspace({
   pendingByCurrency,
   user,
 }: {
-  error: string;
   feeRules: FeeRule[];
   loading: boolean;
-  notice: string;
   onNavigate: (page: ClientPage) => void;
   onSignOut: () => void;
   operations: TransferOperation[];
@@ -2059,8 +2331,6 @@ function ClientWorkspace({
             <ShieldCheck size={17} />
             <span>Consultez vos transferts entrants et présentez le reçu à l’agent lors du retrait.</span>
           </div>
-          {error ? <p className={styles.alert} role="alert">{error}</p> : null}
-          {notice ? <p className={styles.success} role="status">{notice}</p> : null}
           {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
 
           {page === "overview" ? (
@@ -2343,6 +2613,7 @@ function ReceiptDownloadButton({ endpoint, label }: { endpoint: string; label: s
   const [receipt, setReceipt] = useState<TransferReceipt | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const { notification, dismiss } = useFeedbackNotification(error, "");
 
   async function loadReceipt() {
     setLoading(true);
@@ -2361,10 +2632,10 @@ function ReceiptDownloadButton({ endpoint, label }: { endpoint: string; label: s
 
   return (
     <>
+      <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       <button className={styles.receiptDownloadButton} disabled={loading} onClick={() => void loadReceipt()} type="button">
         <Download size={16} /> {loading ? "Préparation du reçu…" : label}
       </button>
-      {error ? <p className={styles.alert} role="alert">{error}</p> : null}
       {receipt ? <ThermalReceiptPreview onClose={() => setReceipt(null)} receipt={receipt} /> : null}
     </>
   );
@@ -2380,6 +2651,7 @@ function ThermalReceiptPreview({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [qrError, setQrError] = useState("");
+  const { notification, dismiss } = useFeedbackNotification(qrError, "");
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -2424,6 +2696,7 @@ function ThermalReceiptPreview({
       }}
       ref={dialogRef}
     >
+      <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       <div className={styles.receiptActions}>
         <p>Format ticket thermique · largeur 80 mm</p>
         <button className={styles.primaryButton} disabled={qrPending} onClick={() => window.print()} type="button">
@@ -2502,7 +2775,6 @@ function ThermalReceiptPreview({
             <small>Référence de retrait · pièce d’identité obligatoire</small>
           </div>
         ) : null}
-        {qrError ? <p className={styles.thermalReceiptQrError}>{qrError}</p> : null}
         <footer className={styles.thermalReceiptFooter}>
           <p>Merci d’avoir choisi T Transfert.</p>
           <small>Conservez ce reçu comme preuve de l’opération.</small>
