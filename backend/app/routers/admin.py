@@ -993,8 +993,8 @@ async def build_admin_financial_report(
         select(CashSession)
         .options(*cash_session_options())
         .where(
-            CashSession.opened_at >= start,
             CashSession.opened_at < end,
+            or_(CashSession.closed_at.is_(None), CashSession.closed_at >= start),
         )
         .order_by(CashSession.opened_at, CashSession.point_id)
         .limit(500)
