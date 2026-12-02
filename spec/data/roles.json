@@ -32,5 +32,5 @@
     }
   ],
   "externalActors": ["sender", "recipient"],
-  "note": "Les sessions réelles distinguent les rôles admin, agent et client. L’inscription client attend la vérification OTP par SMS; les autorisations des opérations métier restent à implémenter côté API."
+  "note": "Les sessions réelles distinguent les rôles admin, agent et client. Un administrateur peut provisionner un compte client sans OTP pour les tests; l’inscription publique reste désactivée et le numéro n’est pas vérifié. Les autorisations des opérations métier restent à implémenter côté API."
 }

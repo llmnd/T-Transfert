@@ -15,9 +15,9 @@
         "id": "personnes",
         "title": "Qui intervient ?",
         "paragraphs": [
-          "L’expéditeur remet l’argent à un agent au guichet. Le bénéficiaire se présente auprès d’un agent dans le pays d’arrivée pour récupérer les espèces. L’espace client est prévu, mais son inscription attend l’intégration d’un OTP SMS; aucun QR ni solde de démonstration n’est affiché.",
+          "L’expéditeur remet l’argent à un agent au guichet. Le bénéficiaire se présente auprès d’un agent dans le pays d’arrivée pour récupérer les espèces. Un administrateur peut créer manuellement un compte client de test sans OTP; l’inscription publique attend toujours l’intégration SMS et le téléphone n’est pas vérifié.",
           "Dans le parcours métier visé, l’agent du pays de départ saisit les informations, calcule les frais et enregistre le dépôt. L’agent du pays d’arrivée retrouve l’opération, vérifie l’identité du bénéficiaire et confirme la remise des espèces. Ces actions ne sont pas encore disponibles dans l’API.",
-          "L’administrateur peut créer des comptes admin/agent. La gestion des points de vente, des opérations et des indicateurs financiers reste à connecter.",
+          "L’administrateur peut créer des comptes admin, agent et client. La gestion des points de vente, des opérations et des indicateurs financiers reste à connecter.",
           "Les agents sont rémunérés par un salaire mensuel. Aucune commission par opération n’est prévue. Dans les indicateurs du projet, le bénéfice désigne les frais de transfert perçus ; les salaires et autres charges sont suivis séparément."
         ]
       },
@@ -76,9 +76,9 @@
         "id": "personnes",
         "title": "Who is involved?",
         "paragraphs": [
-          "The sender hands cash to an agent at the counter. The recipient visits an agent in the destination country to collect cash. A client workspace is planned, but public client registration awaits SMS OTP integration; no demo QR code or balance is shown.",
+          "The sender hands cash to an agent at the counter. The recipient visits an agent in the destination country to collect cash. An administrator can manually create a test client account without OTP; public registration still awaits SMS integration, and the phone number is not verified.",
           "In the intended business flow, the sending agent enters the details, calculates the fee, and records the deposit. The destination agent finds the operation, checks the recipient’s identity, and confirms the cash payout. These actions are not yet available through the API.",
-          "An administrator can create admin and agent accounts. Point-of-sale management, operations, and financial indicators still need to be connected.",
+          "An administrator can create admin, agent, and client accounts. Point-of-sale management, operations, and financial indicators still need to be connected.",
           "Agents receive a monthly salary. There are no per-operation commissions. In this project’s dashboard, profit means transfer fees collected; salaries and other costs are handled separately."
         ]
       },
@@ -115,7 +115,7 @@
         "id": "etat-actuel",
         "title": "What exists and what still needs confirmation",
         "paragraphs": [
-          "Phone/password login, sessions, and client/agent/admin workspaces are in place. Administrators can create agent/admin accounts. Public client registration awaits SMS OTP; transfer routes are not yet connected, and the old demo data has been removed.",
+          "Phone/password login, sessions, and client/agent/admin workspaces are in place. Administrators can manually provision all three roles; public client registration awaits SMS OTP, and manually created client accounts have no SMS verification. Transfer routes are not yet connected, and the old demo data has been removed.",
           "Before launch, the business still needs to confirm the XOF/XAF exchange rule, identity checks, limits, cancellation rules, and how accounts and data will be secured. The requirements and diagrams describe these needs."
         ]
       }

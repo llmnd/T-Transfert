@@ -8,6 +8,11 @@
 .form label { display: grid; gap: 7px; color: #56616d; font-size: 12px; font-weight: 600; }
 .form input, .form select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #dfe3e9; border-radius: 8px; outline: none; background: #fff; color: #28323c; font: inherit; font-size: 14px; }
 .form input:focus, .form select:focus { border-color: #667bb4; box-shadow: 0 0 0 3px rgb(84 110 175 / 12%); }
+.passwordInput { position: relative; display: block; }
+.passwordInput input { padding-right: 44px; }
+.passwordToggle { position: absolute; top: 50%; right: 7px; display: grid; width: 34px; height: 34px; place-items: center; transform: translateY(-50%); border: 0; border-radius: 6px; background: transparent; color: #6f7a88; cursor: pointer; }
+.passwordToggle:hover { background: #f1f3f7; color: #293d78; }
+.passwordToggle:focus-visible { outline: 2px solid #667bb4; outline-offset: 1px; }
 .primaryButton { display: inline-flex; min-height: 45px; align-items: center; justify-content: center; gap: 10px; padding: 0 17px; border: 0; border-radius: 8px; background: #293d78; color: #fff; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .primaryButton:disabled { opacity: .6; cursor: wait; }
 .alert, .success { padding: 11px 13px; border-radius: 8px; font-size: 12px; line-height: 1.5; }

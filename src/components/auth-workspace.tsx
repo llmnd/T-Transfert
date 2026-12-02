@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
-import { ArrowRight, Building2, LogOut, ShieldCheck, UserRound } from "lucide-react";
+import { ArrowRight, Building2, Eye, EyeOff, LogOut, ShieldCheck, UserRound } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import type { Locale } from "@/lib/types";
 import styles from "@/styles/auth-workspace.module.css";
@@ -143,6 +143,7 @@ function SignIn({
 }) {
   const [phone, setPhone] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
@@ -158,6 +159,11 @@ function SignIn({
         body: JSON.stringify({ phone, password }),
       });
       if (!response.ok) {
+        if (response.status === 401 || response.status === 422) {
+          throw new Error(locale === "fr"
+            ? "Téléphone ou mot de passe incorrect."
+            : "Phone number or password is incorrect.");
+        }
         const payload: unknown = await response.json();
         throw new Error(responseMessage(payload, "Connexion impossible."));
       }
@@ -193,14 +199,27 @@ function SignIn({
           </label>
           <label>
             Mot de passe
-            <input
-              autoComplete="current-password"
-              maxLength={128}
-              onChange={(event) => setPassword(event.target.value)}
-              required
-              type="password"
-              value={password}
-            />
+            <span className={styles.passwordInput}>
+              <input
+                autoComplete="current-password"
+                maxLength={128}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+                type={showPassword ? "text" : "password"}
+                value={password}
+              />
+              <button
+                aria-label={locale === "fr"
+                  ? showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"
+                  : showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className={styles.passwordToggle}
+                onClick={() => setShowPassword((visible) => !visible)}
+                type="button"
+              >
+                {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+              </button>
+            </span>
           </label>
           <button className={styles.primaryButton} disabled={submitting} type="submit">
             {submitting ? "Connexion…" : "Se connecter"} <ArrowRight size={17} />
@@ -208,9 +227,9 @@ function SignIn({
         </form>
         <div className={styles.signupNotice}>
           <ShieldCheck size={17} />
-          <p>L’inscription client sera activée après la mise en place de la vérification SMS.</p>
+          <p>L’inscription publique client reste fermée en attendant les SMS. Un administrateur peut créer un compte client de test.</p>
         </div>
-        <p className={styles.securityNote}>Les comptes admin et agent sont créés par un administrateur.</p>
+        <p className={styles.securityNote}>Un compte client créé manuellement n’a pas de vérification SMS.</p>
       </section>
     </main>
   );
@@ -260,7 +279,7 @@ function SecureWorkspace({
     }
   }
 
-  async function createStaffAccount(event: FormEvent<HTMLFormElement>) {
+  async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSubmitting(true);
     setError("");
@@ -332,16 +351,17 @@ function SecureWorkspace({
         {page === "accounts" && isAdmin ? (
           <section className={styles.panel}>
             <div className={styles.panelHeading}>
-              <h2>Créer un compte du personnel</h2>
-              <p>Les comptes admin et agent sont créés par un administrateur. Les comptes client restent suspendus jusqu’à l’ajout de l’OTP SMS.</p>
+              <h2>Créer un compte</h2>
+              <p>Vous pouvez créer un compte client pour les tests sans OTP SMS. L’inscription publique reste désactivée; ce compte n’aura pas de numéro vérifié.</p>
             </div>
-            <form className={styles.form} onSubmit={(event) => void createStaffAccount(event)}>
+            <form className={styles.form} onSubmit={(event) => void createAccount(event)}>
               <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
               <label>Téléphone international<input autoComplete="tel" maxLength={32} name="phone" placeholder="+221 77 000 00 00" required /></label>
               <label>Rôle
                 <select defaultValue="agent" name="role">
                   <option value="agent">Agent</option>
                   <option value="admin">Administrateur</option>
+                  <option value="client">Client</option>
                 </select>
               </label>
               <label>Mot de passe temporaire (12 caractères minimum)

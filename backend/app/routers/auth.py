@@ -5,7 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from ..auth_schemas import AuthResponse, LoginRequest, StaffAccountRequest, UserSummary
+from ..auth_schemas import AccountProvisionRequest, AuthResponse, LoginRequest, UserSummary
 from ..database import DatabaseSession
 from ..models import Role, User
 from ..security import (
@@ -100,8 +100,8 @@ async def logout() -> Response:
     status_code=status.HTTP_201_CREATED,
     dependencies=[Depends(require_roles("admin")), Depends(require_csrf)],
 )
-async def create_staff_account(
-    payload: StaffAccountRequest,
+async def create_account(
+    payload: AccountProvisionRequest,
     session: DatabaseSession,
 ) -> UserSummary:
     role = await session.scalar(select(Role).where(Role.name == payload.role))

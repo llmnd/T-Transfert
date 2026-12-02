@@ -3,7 +3,7 @@ from getpass import getpass
 
 from sqlalchemy import select
 
-from .auth_schemas import StaffAccountRequest
+from .auth_schemas import AccountProvisionRequest
 from .database import engine, session_factory
 from .models import Role, User
 from .security import hash_password
@@ -17,7 +17,7 @@ async def create_initial_admin() -> None:
     if password != confirmation:
         raise ValueError("Les mots de passe ne correspondent pas.")
 
-    account = StaffAccountRequest(
+    account = AccountProvisionRequest(
         full_name=name,
         phone=phone,
         password=password,

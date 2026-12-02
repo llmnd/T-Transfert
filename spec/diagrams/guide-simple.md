@@ -2,7 +2,7 @@
 
 Ces dessins expliquent le fonctionnement simple des transferts en espèces entre le Sénégal et le Tchad. Ils montrent qui intervient, ce qui se passe au guichet et quelles informations doivent être conservées.
 
-> **Important :** la connexion par téléphone et mot de passe et les espaces admin/agent/client sont en place. L’inscription publique des clients attend l’intégration d’un OTP SMS. Les opérations, reçus et QR métier ne sont pas encore disponibles dans l’application.
+> **Important :** la connexion par téléphone et mot de passe et les espaces admin/agent/client sont en place. Un administrateur peut créer un compte client de test sans OTP SMS; l’inscription publique reste fermée. Les opérations, reçus et QR métier ne sont pas encore disponibles.
 
 ## Lire les liens entre les données
 
@@ -53,7 +53,7 @@ L’administrateur gère les points de vente et les agents, suit l’activité e
 
 [Voir le diagramme source](./D03-compliance.mmd)
 
-L’expéditeur interagit avec l’agent au guichet. L’inscription du bénéficiaire/client attend l’intégration de la vérification OTP par SMS; aucun QR ni solde de démonstration n’est affiché.
+L’expéditeur interagit avec l’agent au guichet. Un administrateur peut créer un compte client de test sans SMS; l’inscription publique reste désactivée jusqu’à l’intégration OTP. Ce compte n’a pas de numéro vérifié.
 
 ### D03-support — À quoi sert le compte bénéficiaire ?
 
@@ -179,7 +179,7 @@ Une opération en attente passe à l’état « annulée » après une décision
 
 [Voir le diagramme source](./D20-account-state.mmd)
 
-Les comptes admin et agent peuvent être créés par l’administrateur. La désactivation et la réactivation depuis l’interface d’administration restent à implémenter.
+L’administrateur peut créer manuellement des comptes admin, agent et client; le compte client n’est pas vérifié par SMS. La désactivation et la réactivation depuis l’interface restent à implémenter.
 
 ### D21 — Comment protéger les opérations ?
 
@@ -191,7 +191,7 @@ Les connexions utilisent des mots de passe hachés, des cookies de session HttpO
 
 [Voir le diagramme source](./D22-risk-auth.mmd)
 
-Les espaces sont séparés selon les rôles client, agent et admin. Pour le moment, les opérations métier ne sont pas reliées à ces espaces; les actions disponibles à chaque rôle restent à implémenter côté API. L’inscription client est désactivée jusqu’à l’intégration d’un OTP SMS.
+Les espaces sont séparés selon les rôles client, agent et admin. Un administrateur peut provisionner un client manuellement pour les tests, sans vérification SMS. L’inscription publique reste désactivée et les opérations métier ne sont pas encore reliées à ces espaces.
 
 ## À retenir
 

@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: T Transfert API
   version: 0.3.0
-  description: Authentification par cookie implémentée. Les routes de transferts restent à implémenter; l’inscription client attend la vérification OTP par SMS.
+  description: Authentification par cookie implémentée. Un administrateur peut provisionner manuellement des comptes client; l’inscription publique reste désactivée jusqu’à l’intégration OTP SMS. Les routes de transferts restent à implémenter.
 servers:
   - url: https://api.example.invalid
 security:
@@ -22,7 +22,7 @@ paths:
               required: [phone, password]
               properties:
                 phone: { type: string, example: "+221770000000" }
-                password: { type: string, format: password, minLength: 12, maxLength: 128 }
+                password: { type: string, format: password, minLength: 1, maxLength: 128 }
       responses:
         "200":
           description: Session ouverte; le cookie d’accès est HttpOnly
@@ -59,8 +59,8 @@ paths:
         "403": { description: Jeton CSRF invalide }
   /api/admin/users:
     post:
-      operationId: createStaffAccount
-      summary: Créer un compte admin ou agent (admin uniquement)
+      operationId: createAccount
+      summary: Créer un compte admin, agent ou client (admin uniquement)
       parameters:
         - in: header
           name: X-CSRF-Token
@@ -77,7 +77,7 @@ paths:
                 full_name: { type: string, minLength: 2, maxLength: 200 }
                 phone: { type: string, example: "+235660000000" }
                 password: { type: string, format: password, minLength: 12, maxLength: 128 }
-                role: { type: string, enum: [admin, agent] }
+                role: { type: string, enum: [admin, agent, client] }
       responses:
         "201":
           description: Compte créé

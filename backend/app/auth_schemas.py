@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PhoneNumber = Annotated[str, Field(min_length=8, max_length=32)]
 Password = Annotated[str, Field(min_length=12, max_length=128)]
+LoginPassword = Annotated[str, Field(min_length=1, max_length=128)]
 
 
 def normalize_phone(value: str) -> str:
@@ -17,7 +18,7 @@ def normalize_phone(value: str) -> str:
 
 class LoginRequest(BaseModel):
     phone: PhoneNumber
-    password: Password
+    password: LoginPassword
 
     @field_validator("phone")
     @classmethod
@@ -25,11 +26,11 @@ class LoginRequest(BaseModel):
         return normalize_phone(value)
 
 
-class StaffAccountRequest(BaseModel):
+class AccountProvisionRequest(BaseModel):
     full_name: Annotated[str, Field(min_length=2, max_length=200)]
     phone: PhoneNumber
     password: Password
-    role: Literal["agent", "admin"]
+    role: Literal["agent", "admin", "client"]
 
     @field_validator("full_name")
     @classmethod

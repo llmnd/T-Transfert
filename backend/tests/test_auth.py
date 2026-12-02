@@ -6,14 +6,15 @@ from fastapi.testclient import TestClient
 
 
 class FakeSession:
-    def __init__(self, user, role) -> None:
+    def __init__(self, user, roles) -> None:
         self.user = user
-        self.role = role
+        self.roles = roles
         self.added = []
 
     async def scalar(self, statement):
         if "FROM roles" in str(statement):
-            return self.role
+            role_name = statement.compile().params["name_1"]
+            return self.roles.get(role_name)
         return self.user
 
     def add(self, instance) -> None:
@@ -44,7 +45,10 @@ def auth_client(
     from app.security import hash_password
 
     current_role = Role(id=uuid4(), name="admin", permissions=[])
-    target_role = Role(id=uuid4(), name="agent", permissions=[])
+    roles = {
+        role_name: Role(id=uuid4(), name=role_name, permissions=[])
+        for role_name in ("admin", "agent", "client")
+    }
     user = User(
         id=uuid4(),
         full_name="Test Account",
@@ -53,7 +57,7 @@ def auth_client(
         role=current_role,
         status="active",
     )
-    session = FakeSession(user, target_role)
+    session = FakeSession(user, roles)
 
     async def override_session():
         yield session
@@ -84,6 +88,16 @@ def test_login_session_and_csrf_logout(auth_client: TestClient) -> None:
     assert auth_client.get("/api/auth/me").status_code == 401
 
 
+def test_short_login_password_uses_generic_error(auth_client: TestClient) -> None:
+    response = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "short"},
+    )
+
+    assert response.status_code == 401
+    assert response.json() == {"detail": "Téléphone ou mot de passe incorrect."}
+
+
 def test_admin_can_create_an_agent_account(auth_client: TestClient) -> None:
     login = auth_client.post(
         "/api/auth/login",
@@ -105,6 +119,27 @@ def test_admin_can_create_an_agent_account(auth_client: TestClient) -> None:
     assert response.json()["phone"] == "+235660000000"
 
 
+def test_admin_can_create_a_client_account(auth_client: TestClient) -> None:
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    response = auth_client.post(
+        "/api/admin/users",
+        headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        json={
+            "full_name": "Client de test",
+            "phone": "+235660000002",
+            "password": "Another-secure-password-456",
+            "role": "client",
+        },
+    )
+
+    assert response.status_code == 201
+    assert response.json()["role"] == "client"
+    assert response.json()["phone"] == "+235660000002"
+
+
 def test_agent_cannot_create_accounts(auth_client: TestClient) -> None:
     from app.database import get_db
     from app.main import app
@@ -120,7 +155,7 @@ def test_agent_cannot_create_accounts(auth_client: TestClient) -> None:
         role=agent_role,
         status="active",
     )
-    session = FakeSession(agent, Role(id=uuid4(), name="agent", permissions=[]))
+    session = FakeSession(agent, {"agent": Role(id=uuid4(), name="agent", permissions=[])})
 
     async def override_agent_session():
         yield session

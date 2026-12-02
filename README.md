@@ -51,7 +51,7 @@ uvicorn app.main:app --host 127.0.0.1 --port 8000
 
 Le premier `current` peut indiquer qu’aucune révision n’est encore appliquée. Vérifier ensuite que la révision `0001_initial_schema` apparaît. Ne pas lancer cette migration sur une base partagée sans sauvegarde et confirmation de la cible.
 
-Le script `app.bootstrap_admin` demande le téléphone et le mot de passe de l’administrateur sans les inscrire dans le dépôt. L’inscription publique des clients reste désactivée jusqu’à l’intégration d’un fournisseur OTP SMS; les comptes admin/agent sont créés par l’administrateur.
+Le script `app.bootstrap_admin` demande le téléphone et le mot de passe de l’administrateur sans les inscrire dans le dépôt. L’inscription publique des clients reste désactivée jusqu’à l’intégration d’un fournisseur OTP SMS; un administrateur peut provisionner manuellement un compte client, notamment pour les tests. Un compte créé ainsi n’a pas de vérification SMS.
 
 En production, définir `AUTH_COOKIE_SECURE=true`, garder `JWT_SECRET_KEY` privé, configurer `FRONTEND_ORIGINS` avec l’origine HTTPS exacte du frontend et construire le frontend avec `NEXT_PUBLIC_API_URL` pointant vers l’API publique (ou l’origine du site si Nginx relaie `/api/` vers FastAPI). Ajouter une limite de requêtes Nginx sur `/api/auth/login` avant d’exposer l’API publiquement.
 
