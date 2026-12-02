@@ -86,6 +86,21 @@
 .pendingSummary strong { color: #293d78; font-size: 17px; }
 .secondaryButton { min-height: 40px; padding: 0 14px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #293d78; font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
 .secondaryButton:hover { background: #f4f6fb; }
+.qrScannerDialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 22px; overflow-y: auto; border: 1px solid #e7e9ee; border-radius: 16px; background: #fff; color: #27313b; box-shadow: 0 20px 70px rgb(20 30 55 / 22%); }
+.qrScannerDialog::backdrop { background: rgb(20 28 45 / 58%); backdrop-filter: blur(3px); }
+.qrScannerHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.qrScannerHeader p { margin: 0 0 5px; color: #7d8797; font-size: 9px; font-weight: 700; letter-spacing: .14em; }
+.qrScannerHeader h2 { margin: 0; color: #293d78; font-size: 19px; }
+.qrScannerClose { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 9px; background: #f3f5f8; color: #596575; cursor: pointer; }
+.qrScannerClose:hover { background: #e9edf5; color: #293d78; }
+.qrScannerVideo { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 11px; background: #141a25; object-fit: cover; }
+.qrScannerHint, .qrScannerError { margin: 11px 0 0; color: #77818e; font-size: 11px; line-height: 1.55; }
+.qrScannerError { color: #913f35; }
+.qrManualForm { display: grid; gap: 9px; margin-top: 17px; padding-top: 16px; border-top: 1px solid #eceef2; }
+.qrManualForm label { color: #56616d; font-size: 11px; font-weight: 600; }
+.qrManualForm input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #dfe3e9; border-radius: 8px; outline: none; background: #fff; color: #28323c; font: inherit; font-size: 13px; }
+.qrManualForm input:focus { border-color: #667bb4; box-shadow: 0 0 0 3px rgb(84 110 175 / 12%); }
+.qrManualForm .secondaryButton { justify-self: start; }
 .clientWorkspace { min-height: 100vh; display: grid; grid-template-columns: 258px minmax(0, 1fr); background: #f4f5f9; color: #27313b; }
 .clientSidebar { position: sticky; top: 0; display: flex; height: 100vh; flex-direction: column; padding: 25px 16px 18px; border-right: 1px solid #e4e7ef; background: #eef0f8; }
 .clientBrand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 24px; color: #28356f; }
@@ -277,4 +292,6 @@
   .amountGrid { grid-template-columns: 1fr; }
   .payoutForm { align-items: stretch; flex-direction: column; }
   .pendingSummary { grid-template-columns: 1fr; }
+  .qrScannerDialog { padding: 17px; border-radius: 13px; }
+  .qrManualForm .secondaryButton { width: 100%; }
 }

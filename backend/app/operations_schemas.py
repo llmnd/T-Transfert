@@ -117,6 +117,18 @@ class PayoutConfirmation(BaseModel):
     identity_and_cash_confirmed: bool
 
 
+class OperationQrScanRequest(BaseModel):
+    reference: Annotated[str, Field(min_length=1, max_length=100)]
+
+    @field_validator("reference")
+    @classmethod
+    def normalize_reference(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("La référence du reçu est obligatoire.")
+        return normalized
+
+
 class OperationSummary(BaseModel):
     id: UUID
     receipt_number: str

@@ -37,6 +37,28 @@ class RowsSession:
         return self.rows
 
 
+class QrLookupSession:
+    def __init__(
+        self,
+        result: object | None,
+        expected_agent_id,
+        expected_reference: str,
+    ) -> None:
+        self.result = result
+        self.expected_agent_id = expected_agent_id
+        self.expected_reference = expected_reference
+
+    async def scalar(self, statement):
+        compiled = statement.compile()
+        parameters = compiled.params.values()
+        assert self.expected_agent_id in parameters
+        assert self.expected_reference in parameters
+        assert "point_agents" in str(statement)
+        assert "destination_point_id" in str(statement)
+        assert "ended_at IS NULL" in str(statement)
+        return self.result
+
+
 @pytest.fixture
 def api_for_user(
     monkeypatch: pytest.MonkeyPatch,
@@ -427,6 +449,88 @@ def test_agent_cannot_confirm_a_payout_twice(
 
     assert response.status_code == 409
     assert not session.committed
+
+
+@pytest.mark.parametrize(
+    "reference",
+    ["test-receipt-reference", "TT-TEST-1"],
+    ids=["qr-reference", "printed-receipt-number"],
+)
+def test_agent_can_find_transfer_by_qr_at_an_assigned_destination(
+    api_for_user: tuple[TestClient, object],
+    reference: str,
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["user"] = agent
+    state["session"] = QrLookupSession(operation, agent.id, reference)
+
+    response = client.post(
+        "/api/agent/operations/scan",
+        json={"reference": reference},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["id"] == str(operation.id)
+    assert response.json()["status"] == "awaiting_payout"
+
+
+def test_agent_qr_scan_does_not_reveal_transfers_for_unassigned_points(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Unassigned Agent",
+        phone="+235660000002",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["user"] = agent
+    state["session"] = QrLookupSession(None, agent.id, operation.receipt.qr_reference)
+
+    response = client.post(
+        "/api/agent/operations/scan",
+        json={"reference": operation.receipt.qr_reference},
+    )
+
+    assert response.status_code == 404
+    assert not state["session"].result
+
+
+def test_agent_qr_scan_rejects_blank_reference(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Test Agent",
+        phone="+235660000003",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["session"] = QueueSession([])
+
+    response = client.post("/api/agent/operations/scan", json={"reference": "  "})
+
+    assert response.status_code == 422
 
 
 def test_destination_agent_can_confirm_payout_after_verification(

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
   ArrowRight,
   BadgePercent,
   Building2,
+  Camera,
   ChevronRight,
   Clock3,
   Eye,
@@ -19,8 +20,10 @@ import {
   ShieldCheck,
   Trash2,
   UserRound,
+  X,
 } from "lucide-react";
 import QRCode from "qrcode";
+import type { IScannerControls } from "@zxing/browser";
 import { apiFetch } from "@/lib/api";
 import type { Locale } from "@/lib/types";
 import styles from "@/styles/auth-workspace.module.css";
@@ -400,6 +403,10 @@ function SecureWorkspace({
   const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
   const [agentPoints, setAgentPoints] = useState<AgentPoints | null>(null);
   const [operations, setOperations] = useState<TransferOperation[]>([]);
+  const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
+  const [qrScannerOpen, setQrScannerOpen] = useState(false);
+  const [qrLookupError, setQrLookupError] = useState("");
+  const [qrLookupLoading, setQrLookupLoading] = useState(false);
   const [depositKey, setDepositKey] = useState("");
   const [selectedSourcePointId, setSelectedSourcePointId] = useState("");
   const [selectedDestinationPointId, setSelectedDestinationPointId] = useState("");
@@ -697,6 +704,7 @@ function SecureWorkspace({
       });
       await ensureSuccess(response, "Confirmation du paiement impossible.");
       setNotice("Le paiement a été confirmé.");
+      setScannedOperation((current) => current?.id === operationId ? null : current);
       setReloadVersion((version) => version + 1);
     } catch (payoutError: unknown) {
       setError(payoutError instanceof Error ? payoutError.message : "Confirmation du paiement impossible.");
@@ -705,10 +713,46 @@ function SecureWorkspace({
     }
   }
 
+  async function lookupPayoutByQr(reference: string) {
+    setQrLookupLoading(true);
+    setQrLookupError("");
+    setScannedOperation(null);
+    setNotice("");
+    try {
+      const response = await apiFetch("/api/agent/operations/scan", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({ reference }),
+      });
+      await ensureSuccess(response, "Reçu introuvable pour un point auquel vous êtes affecté.");
+      const operation: TransferOperation = await response.json();
+      setScannedOperation(operation);
+      setNotice(operation.status === "awaiting_payout"
+        ? "Reçu trouvé. Vérifiez la pièce d’identité avant toute remise d’espèces."
+        : operation.status === "paid"
+          ? "Ce transfert a déjà été payé."
+          : "Ce transfert a été annulé.");
+    } catch (lookupError: unknown) {
+      setQrLookupError(lookupError instanceof Error
+        ? lookupError.message
+        : "La recherche du reçu a échoué.");
+    } finally {
+      setQrLookupLoading(false);
+    }
+  }
+
   const pageTitle = navigation.find((item) => item.id === page)?.label ?? "Mon espace";
   const activePoints = points.filter((point) => point.active);
   const activeAgents = agents.filter((agent) => agent.role === "agent");
   const assignedPointIds = new Set(agentPoints?.assigned_points.map((point) => point.id) ?? []);
+  const otherPendingPayouts = operations.filter((operation) =>
+    operation.status === "awaiting_payout"
+    && assignedPointIds.has(operation.destination_point.id)
+    && operation.id !== scannedOperation?.id,
+  );
   const selectedSourcePoint = agentPoints?.assigned_points.find((point) => point.id === selectedSourcePointId);
   const selectedDestinationPoint = agentPoints?.available_destinations.find(
     (point) => point.id === selectedDestinationPointId,
@@ -721,6 +765,27 @@ function SecureWorkspace({
   const eligibleDestinations = agentPoints?.available_destinations.filter(
     (point) => !selectedSourcePoint || point.country_code !== selectedSourcePoint.country_code,
   ) ?? [];
+  const depositBlockReason = !agentPoints
+    ? error
+      ? "Impossible de charger les points et les tarifs. Vérifiez la connexion au backend."
+      : "Chargement des points et des tarifs…"
+    : !agentPoints.assigned_points.length
+      ? "Aucun point de départ ne vous est affecté. Contactez un administrateur."
+      : !selectedSourcePoint
+        ? "Sélectionnez le point de départ auquel vous êtes affecté."
+        : !eligibleDestinations.length
+          ? "Aucun point de retrait actif n’existe dans le pays opposé. Demandez à un administrateur d’en créer un."
+          : !selectedDestinationPoint
+            ? "Sélectionnez un point de retrait déjà configuré par un administrateur."
+            : !selectedFeeRule
+              ? "Aucun tarif actif n’est configuré pour ce trajet."
+              : !selectedFeeRule.exchange_rate
+                ? "Le taux de change de ce trajet n’est pas configuré."
+                : !amountInput
+                  ? "Saisissez le montant pour afficher l’estimation."
+                  : !transferPreview
+                    ? "Le montant saisi est invalide ou trop faible après déduction des frais."
+                    : null;
   const pendingByCurrency = operations
     .filter((operation) => operation.status === "awaiting_payout")
     .reduce<Record<CurrencyCode, bigint>>((totals, operation) => {
@@ -934,9 +999,8 @@ function SecureWorkspace({
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Enregistrer un dépôt en espèces</h2>
-                <p>Les frais configurés sont retenus sur le montant saisi. Le backend calcule le montant exact à retirer.</p>
+                <p>Choisissez votre point de départ et un point de retrait déjà créé. Les frais sont retenus sur le montant saisi.</p>
               </div>
-              {!agentPoints?.assigned_points.length ? <p className={styles.alert}>Aucun point n’est affecté à votre compte. Contactez un administrateur.</p> : null}
               <form className={styles.form} onSubmit={(event) => void recordDeposit(event)}>
                 <label>Point de départ
                   <select
@@ -986,25 +1050,16 @@ function SecureWorkspace({
                     value={amountInput}
                   />
                 </label>
-                {selectedSourcePoint && selectedDestinationPoint ? (
-                  selectedFeeRule?.exchange_rate ? (
-                    transferPreview ? (
-                      <div className={styles.quotePanel} aria-live="polite">
-                        <strong>Estimation avant enregistrement</strong>
-                        <span>Frais retenus : {formatCents(transferPreview.feeCents, currencyForCountry(selectedSourcePoint.country_code))} ({selectedFeeRule.fee_percent} %)</span>
-                        <span>Montant à remettre : {formatCents(transferPreview.receiveCents, currencyForCountry(selectedDestinationPoint.country_code))}</span>
-                        <small>Le calcul final est effectué et enregistré par le serveur.</small>
-                      </div>
-                    ) : amountInput ? (
-                      <p className={styles.alert} role="status">Le montant saisi est invalide ou trop faible après déduction des frais.</p>
-                    ) : null
-                  ) : selectedFeeRule ? (
-                    <p className={styles.alert} role="status">Le taux de change de ce trajet n’est pas configuré; le transfert ne peut pas être enregistré.</p>
-                  ) : (
-                    <p className={styles.alert} role="status">Aucun tarif actif n’est configuré pour ce trajet.</p>
-                  )
+                {transferPreview && selectedFeeRule?.exchange_rate && selectedSourcePoint && selectedDestinationPoint ? (
+                  <div className={styles.quotePanel} aria-live="polite">
+                    <strong>Estimation avant enregistrement</strong>
+                    <span>Frais retenus : {formatCents(transferPreview.feeCents, currencyForCountry(selectedSourcePoint.country_code))} ({selectedFeeRule.fee_percent} %)</span>
+                    <span>Montant à remettre : {formatCents(transferPreview.receiveCents, currencyForCountry(selectedDestinationPoint.country_code))}</span>
+                    <small>Le calcul final est effectué et enregistré par le serveur.</small>
+                  </div>
                 ) : null}
-                <button className={styles.primaryButton} disabled={submitting || !agentPoints?.assigned_points.length || !transferPreview} type="submit">
+                {depositBlockReason ? <p className={styles.alert} role="status">{depositBlockReason}</p> : null}
+                <button className={styles.primaryButton} disabled={submitting || depositBlockReason !== null} type="submit">
                   {submitting ? "Enregistrement…" : "Enregistrer le transfert"} <ArrowRight size={17} />
                 </button>
               </form>
@@ -1017,30 +1072,203 @@ function SecureWorkspace({
         ) : null}
         {page === "payouts" && user.role === "agent" ? (
           <section className={styles.panel}>
-            <div className={styles.panelHeading}><h2>Confirmer un retrait</h2><p>Vérifiez l’identité du bénéficiaire et remettez les espèces avant confirmation.</p></div>
+            <div className={styles.panelHeading}>
+              <h2>Confirmer un retrait</h2>
+              <p>Scannez le QR du reçu, vérifiez l’identité du bénéficiaire et remettez les espèces avant confirmation.</p>
+            </div>
+            <button
+              className={styles.secondaryButton}
+              disabled={qrLookupLoading}
+              onClick={() => {
+                setQrLookupError("");
+                setQrScannerOpen(true);
+              }}
+              type="button"
+            >
+              <Camera size={17} /> Scanner un reçu QR
+            </button>
+            {qrLookupError ? <p className={styles.alert} role="alert">{qrLookupError}</p> : null}
+            {qrLookupLoading ? <p className={styles.loading}>Recherche du reçu…</p> : null}
             <div className={styles.operationList}>
-              {operations.filter((operation) => operation.status === "awaiting_payout" && assignedPointIds.has(operation.destination_point.id)).map((operation) => (
+              {scannedOperation ? (
+                <article className={styles.operationCard} key={scannedOperation.id}>
+                  <OperationDetails operation={scannedOperation} />
+                  {scannedOperation.status === "awaiting_payout" ? (
+                    <PayoutConfirmationForm operation={scannedOperation} submitting={submitting} onConfirm={confirmPayout} />
+                  ) : (
+                    <p className={styles.muted}>
+                      {scannedOperation.status === "paid"
+                        ? "Ce transfert a déjà été payé; aucun nouveau paiement ne peut être confirmé."
+                        : "Ce transfert est annulé; aucun paiement ne peut être confirmé."}
+                    </p>
+                  )}
+                </article>
+              ) : null}
+              {otherPendingPayouts.map((operation) => (
                 <article className={styles.operationCard} key={operation.id}>
                   <OperationDetails operation={operation} />
-                  <form className={styles.payoutForm} onSubmit={(event) => void confirmPayout(event, operation.id)}>
-                    <label className={styles.checkboxLabel}>
-                      <input required type="checkbox" />
-                      Identité vérifiée et espèces remises
-                    </label>
-                    <button className={styles.primaryButton} disabled={submitting} type="submit">
-                      Confirmer le paiement <ArrowRight size={17} />
-                    </button>
-                  </form>
+                  <PayoutConfirmationForm operation={operation} submitting={submitting} onConfirm={confirmPayout} />
                 </article>
               ))}
-              {!operations.some((operation) => operation.status === "awaiting_payout" && assignedPointIds.has(operation.destination_point.id))
-                ? <p className={styles.muted}>Aucun transfert en attente de retrait à vos points de vente.</p>
-                : null}
+              {!otherPendingPayouts.length ? (
+                <p className={styles.muted}>
+                  {scannedOperation?.status === "awaiting_payout"
+                    ? "Aucun autre transfert en attente à vos points de vente."
+                    : "Aucun transfert en attente de retrait à vos points de vente."}
+                </p>
+              ) : null}
             </div>
           </section>
         ) : null}
       </section>
+      {user.role === "agent" ? (
+        <AgentQrScanner
+          isOpen={qrScannerOpen}
+          onClose={() => setQrScannerOpen(false)}
+          onScan={(reference) => void lookupPayoutByQr(reference)}
+        />
+      ) : null}
     </main>
+  );
+}
+
+function PayoutConfirmationForm({
+  operation,
+  submitting,
+  onConfirm,
+}: {
+  operation: TransferOperation;
+  submitting: boolean;
+  onConfirm: (event: FormEvent<HTMLFormElement>, operationId: string) => Promise<void>;
+}) {
+  return (
+    <form className={styles.payoutForm} onSubmit={(event) => void onConfirm(event, operation.id)}>
+      <label className={styles.checkboxLabel}>
+        <input required type="checkbox" />
+        Identité vérifiée et espèces remises
+      </label>
+      <button className={styles.primaryButton} disabled={submitting} type="submit">
+        Confirmer le paiement <ArrowRight size={17} />
+      </button>
+    </form>
+  );
+}
+
+function AgentQrScanner({
+  isOpen,
+  onClose,
+  onScan,
+}: {
+  isOpen: boolean;
+  onClose: () => void;
+  onScan: (reference: string) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const controlsRef = useRef<IScannerControls | null>(null);
+  const onCloseRef = useRef(onClose);
+  const onScanRef = useRef(onScan);
+  const [cameraError, setCameraError] = useState("");
+  const [manualReference, setManualReference] = useState("");
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+    onScanRef.current = onScan;
+  }, [onClose, onScan]);
+
+  const closeScanner = useCallback(() => {
+    setCameraError("");
+    setManualReference("");
+    onCloseRef.current();
+  }, []);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (isOpen && !dialog.open) dialog.showModal();
+    if (!isOpen && dialog.open) dialog.close();
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let active = true;
+
+    void import("@zxing/browser")
+      .then(({ BrowserQRCodeReader }) => {
+        const video = videoRef.current;
+        if (!active || !video) return undefined;
+        const reader = new BrowserQRCodeReader();
+        return reader.decodeFromVideoDevice(undefined, video, (result, _error, controls) => {
+          if (!result || !active) return;
+          active = false;
+          controls.stop();
+          onScanRef.current(result.getText());
+          closeScanner();
+        });
+      })
+      .then((controls) => {
+        if (!controls) return;
+        if (active) controlsRef.current = controls;
+        else controls.stop();
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        setCameraError(error instanceof Error && error.name === "NotAllowedError"
+          ? "Autorisez l’accès à la caméra, ou saisissez le numéro du reçu ci-dessous."
+          : "La caméra est indisponible. Vous pouvez saisir le numéro du reçu ci-dessous.");
+      });
+
+    return () => {
+      active = false;
+      controlsRef.current?.stop();
+      controlsRef.current = null;
+    };
+  }, [closeScanner, isOpen]);
+
+  function submitManualReference(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const reference = manualReference.trim();
+    if (!reference) return;
+    onScanRef.current(reference);
+    closeScanner();
+  }
+
+  return (
+    <dialog
+      aria-labelledby="agent-qr-title"
+      className={styles.qrScannerDialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        closeScanner();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) closeScanner();
+      }}
+      ref={dialogRef}
+    >
+      <div className={styles.qrScannerHeader}>
+        <div><p>PAIEMENT SÉCURISÉ</p><h2 id="agent-qr-title">Scanner le reçu</h2></div>
+        <button aria-label="Fermer le scanner QR" className={styles.qrScannerClose} onClick={closeScanner} type="button">
+          <X size={20} />
+        </button>
+      </div>
+      <video aria-label="Aperçu de la caméra pour scanner le QR" autoPlay className={styles.qrScannerVideo} muted playsInline ref={videoRef} />
+      <p className={styles.qrScannerHint}>Placez le QR du reçu dans le cadre. Le scan ne remplace pas la vérification de la pièce d’identité.</p>
+      {cameraError ? <p className={styles.qrScannerError} role="status">{cameraError}</p> : null}
+      <form className={styles.qrManualForm} onSubmit={submitManualReference}>
+        <label htmlFor="manual-receipt-reference">Ou saisir le numéro du reçu</label>
+        <input
+          autoComplete="off"
+          id="manual-receipt-reference"
+          maxLength={100}
+          onChange={(event) => setManualReference(event.target.value)}
+          placeholder="TT-…"
+          required
+          value={manualReference}
+        />
+        <button className={styles.secondaryButton} type="submit">Rechercher le reçu</button>
+      </form>
+    </dialog>
   );
 }
 

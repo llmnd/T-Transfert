@@ -22,6 +22,7 @@ from ..operations_schemas import (
     AgentPointsResponse,
     FeeRuleSummary,
     OperationCreateRequest,
+    OperationQrScanRequest,
     OperationSummary,
     OperationsResponse,
     PayoutConfirmation,
@@ -315,6 +316,44 @@ async def create_cash_deposit(
             detail="Le transfert n’a pas pu être enregistré; réessaie avec la même clé de requête.",
         ) from error
 
+    return serialize_operation(operation)
+
+
+@router.post(
+    "/agent/operations/scan",
+    response_model=OperationSummary,
+    dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
+)
+async def find_operation_by_qr(
+    payload: OperationQrScanRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> OperationSummary:
+    assigned_destination_points = select(PointAgent.point_id).where(
+        PointAgent.agent_id == user.id,
+        PointAgent.ended_at.is_(None),
+    )
+    operation = await session.scalar(
+        select(Operation)
+        .join(Receipt, Receipt.operation_id == Operation.id)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(
+            or_(
+                Receipt.qr_reference == payload.reference,
+                Receipt.receipt_number == payload.reference,
+            ),
+            Operation.destination_point_id.in_(assigned_destination_points),
+        )
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="QR introuvable pour un point auquel vous êtes affecté.",
+        )
     return serialize_operation(operation)
 
 
