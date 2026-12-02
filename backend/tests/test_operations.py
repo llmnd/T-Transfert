@@ -33,8 +33,37 @@ class RowsSession:
         self.expected_phone = expected_phone
 
     async def scalars(self, statement):
+        statement_text = str(statement)
         assert self.expected_phone in statement.compile().params.values()
+        assert "operations.sender_phone" in statement_text
+        assert "operations.recipient_phone" in statement_text
         return self.rows
+
+
+class AgentHistorySession:
+    def __init__(self, agent_id, operation) -> None:
+        self.agent_id = agent_id
+        self.operation = operation
+
+    async def scalar(self, statement):
+        compiled = statement.compile()
+        statement_text = str(statement)
+        assert self.agent_id in compiled.params.values()
+        assert "point_agents" in statement_text
+        assert "ended_at IS NULL" in statement_text
+        assert "operations.status =" in statement_text
+        assert "%TT-TEST-1%" in compiled.params.values()
+        return 1
+
+    async def scalars(self, statement):
+        compiled = statement.compile()
+        statement_text = str(statement)
+        assert self.agent_id in compiled.params.values()
+        assert self.operation.status in compiled.params.values()
+        assert "%TT-TEST-1%" in compiled.params.values()
+        assert "LIMIT" in statement_text
+        assert "OFFSET" in statement_text
+        return [self.operation]
 
 
 class QrLookupSession:
@@ -181,6 +210,44 @@ def test_reverse_route_fee_is_deducted_before_currency_conversion() -> None:
     assert fee == Decimal("70.00")
     assert payout_fee == Decimal("0.00")
     assert receive == Decimal("1395.00")
+
+
+def test_agent_operation_history_filters_and_paginates_assigned_point_operations(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    agent_id = uuid4()
+    agent = User(
+        id=agent_id,
+        full_name="Test Agent",
+        phone="+235660000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    operation = build_test_operation()
+    operation.status = "paid"
+    operation.paid_at = datetime.now(timezone.utc)
+    operation.paid_by = agent_id
+    operation.payout_method = "cash"
+    state["session"] = AgentHistorySession(agent_id, operation)
+    state["user"] = agent
+
+    response = client.get(
+        "/api/agent/operations/history",
+        params={"status": "paid", "search": "TT-TEST-1", "limit": 1, "offset": 0},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["limit"] == 1
+    assert data["offset"] == 0
+    assert len(data["items"]) == 1
+    assert data["items"][0]["receipt_number"] == "TT-TEST-1"
+    assert data["items"][0]["status"] == "paid"
 
 
 @pytest.mark.parametrize(
@@ -371,7 +438,35 @@ def test_client_transfer_list_is_scoped_to_the_authenticated_phone(
     assert response.status_code == 200
     assert len(response.json()["items"]) == 1
     assert response.json()["items"][0]["recipient_name"] == "Recipient Test"
+    assert response.json()["items"][0]["direction"] == "received"
     assert "recipient_phone" not in response.json()["items"][0]
+
+
+def test_client_transfer_list_includes_transfers_sent_by_authenticated_phone(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    phone = "+235660000001"
+    user = User(
+        id=uuid4(),
+        full_name="Test Sender",
+        phone=phone,
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="client", permissions=[]),
+        status="active",
+    )
+    operation = build_test_operation()
+    operation.sender_phone = phone
+    state["user"] = user
+    state["session"] = RowsSession([operation], expected_phone=phone)
+
+    response = client.get("/api/client/transfers")
+
+    assert response.status_code == 200
+    assert len(response.json()["items"]) == 1
+    assert response.json()["items"][0]["direction"] == "sent"
 
 
 def test_non_client_cannot_access_client_transfer_list(
@@ -700,7 +795,7 @@ def test_client_can_download_receipt_only_after_payment(
     assert response.json()["recipient_phone"] == operation.recipient_phone
 
 
-def test_client_cannot_download_unpaid_payment_receipt(
+def test_client_can_generate_deposit_receipt_before_payment(
     api_for_user: tuple[TestClient, object],
 ) -> None:
     from app.models import Role, User
@@ -724,7 +819,36 @@ def test_client_cannot_download_unpaid_payment_receipt(
 
     response = client.get(f"/api/client/transfers/{operation.id}/receipt")
 
-    assert response.status_code == 409
+    assert response.status_code == 200
+    assert response.json()["status"] == "awaiting_payout"
+
+
+def test_sender_can_generate_transfer_receipt(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    sender = User(
+        id=uuid4(),
+        full_name="Sender Test",
+        phone=operation.sender_phone,
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="client", permissions=[]),
+        status="active",
+    )
+    state["user"] = sender
+    state["session"] = ReceiptLookupSession(
+        operation,
+        [operation.id, sender.phone],
+        ["operations.sender_phone", "operations.recipient_phone"],
+    )
+
+    response = client.get(f"/api/client/transfers/{operation.id}/receipt")
+
+    assert response.status_code == 200
+    assert response.json()["sender_phone"] == sender.phone
 
 
 def test_destination_agent_can_confirm_payout_after_verification(

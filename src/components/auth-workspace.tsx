@@ -48,7 +48,7 @@ type SessionResponse = {
   user: WorkspaceUser;
   csrf_token: string;
 };
-type WorkspacePage = "dashboard" | "overview" | "accounts" | "clients" | "points" | "agents" | "pricing" | "operations" | "payouts" | "transfers" | "security";
+type WorkspacePage = "dashboard" | "overview" | "accounts" | "clients" | "points" | "agents" | "pricing" | "operations" | "payouts" | "admin-operations" | "agent-operations" | "agent-paid" | "agent-points" | "transfers" | "security";
 type ClientPage = "overview" | "transfers" | "pricing" | "security";
 type CountryCode = "SN" | "TD";
 type CurrencyCode = "XOF" | "XAF";
@@ -112,6 +112,7 @@ type AgentDashboardStats = {
 };
 type TransferOperation = {
   id: string;
+  direction?: "sent" | "received";
   receipt_number: string;
   sender_name: string;
   recipient_name: string;
@@ -135,6 +136,42 @@ type TransferOperation = {
   paid_at: string | null;
   qr_reference: string | null;
 };
+type AdminOperationActor = {
+  id: string;
+  full_name: string;
+  phone: string;
+};
+type AdminOperationEvent = {
+  event_type: string;
+  reason: string | null;
+  created_at: string;
+  actor: AdminOperationActor;
+};
+type AdminTransferOperation = TransferOperation & {
+  sender_phone: string | null;
+  recipient_phone: string | null;
+  recorded_by: AdminOperationActor;
+  paid_by: AdminOperationActor | null;
+  cancelled_by: AdminOperationActor | null;
+  cancelled_at: string | null;
+  cancellation_reason: string | null;
+  events: AdminOperationEvent[];
+};
+type AdminOperationsResponse = {
+  items: AdminTransferOperation[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+type AdminOperationStatusFilter = "all" | TransferOperation["status"];
+type AgentOperationsResponse = {
+  items: TransferOperation[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+type AgentOperationStatusFilter = "all" | TransferOperation["status"];
+const OPERATIONS_PAGE_SIZE = 25;
 type TransferReceipt = TransferOperation & {
   sender_phone: string | null;
   recipient_phone: string | null;
@@ -311,6 +348,23 @@ function operationStatus(status: TransferOperation["status"]): string {
   if (status === "awaiting_payout") return "En attente de retrait";
   if (status === "paid") return "Payé";
   return "Annulé";
+}
+
+function receiptActionLabel(status: TransferOperation["status"]): string {
+  if (status === "paid") return "Générer le reçu de paiement";
+  if (status === "cancelled") return "Générer le reçu du transfert annulé";
+  return "Générer le reçu de dépôt";
+}
+
+function agentStatusFilter(value: string): AgentOperationStatusFilter {
+  if (value === "awaiting_payout" || value === "paid" || value === "cancelled") return value;
+  return "all";
+}
+
+function operationEventLabel(eventType: string): string {
+  if (eventType === "deposit_recorded") return "Dépôt enregistré";
+  if (eventType === "payout_confirmed") return "Retrait confirmé";
+  return eventType.replace(/_/g, " ");
 }
 
 type FeedbackNotification = {
@@ -678,6 +732,20 @@ function SecureWorkspace({
   const [operations, setOperations] = useState<TransferOperation[]>([]);
   const [adminStats, setAdminStats] = useState<AdminDashboardStats | null>(null);
   const [agentStats, setAgentStats] = useState<AgentDashboardStats | null>(null);
+  const [adminOperations, setAdminOperations] = useState<AdminTransferOperation[]>([]);
+  const [adminOperationsTotal, setAdminOperationsTotal] = useState(0);
+  const [adminOperationsOffset, setAdminOperationsOffset] = useState(0);
+  const [adminOperationsLoading, setAdminOperationsLoading] = useState(false);
+  const [adminOperationSearch, setAdminOperationSearch] = useState("");
+  const [adminOperationStatus, setAdminOperationStatus] = useState<AdminOperationStatusFilter>("all");
+  const [agentHistoryOperations, setAgentHistoryOperations] = useState<TransferOperation[]>([]);
+  const [agentHistoryTotal, setAgentHistoryTotal] = useState(0);
+  const [agentHistoryOffset, setAgentHistoryOffset] = useState(0);
+  const [agentHistoryLoading, setAgentHistoryLoading] = useState(false);
+  const [agentHistorySearch, setAgentHistorySearch] = useState("");
+  const [agentHistoryStatus, setAgentHistoryStatus] = useState<AgentOperationStatusFilter>("all");
+  const adminOperationsRequestId = useRef(0);
+  const agentHistoryRequestId = useRef(0);
   const [teamPhoneCountry, setTeamPhoneCountry] = useState<CountryCode>("SN");
   const [clientPhoneCountry, setClientPhoneCountry] = useState<CountryCode>("TD");
   const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
@@ -700,6 +768,7 @@ function SecureWorkspace({
   const navigation: { id: WorkspacePage; label: string; icon: typeof Home }[] = user.role === "admin"
     ? [
         { id: "dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
+        { id: "admin-operations", label: "Transferts", icon: ReceiptText },
         { id: "clients", label: "Clients", icon: UsersRound },
         { id: "accounts", label: "Comptes équipe", icon: UserRound },
         { id: "points", label: "Points de vente", icon: MapPin },
@@ -758,7 +827,7 @@ function SecureWorkspace({
           const [loadedTransfers, loadedFees] = await Promise.all([
             fetchJson<{ items: TransferOperation[] }>(
               "/api/client/transfers",
-              "Chargement des transferts impossible.",
+              "Chargement de l’historique des transferts impossible.",
             ),
             fetchJson<FeeRule[]>("/api/fees", "Chargement des tarifs impossible."),
           ]);
@@ -779,6 +848,81 @@ function SecureWorkspace({
       active = false;
     };
   }, [user.role, reloadVersion]);
+
+  async function loadAdminOperations(
+    offset: number,
+    search = adminOperationSearch,
+    statusFilter = adminOperationStatus,
+  ) {
+    const requestId = ++adminOperationsRequestId.current;
+    setAdminOperationsLoading(true);
+    setError("");
+    try {
+      const parameters = new URLSearchParams({
+        limit: String(OPERATIONS_PAGE_SIZE),
+        offset: String(offset),
+      });
+      if (search.trim()) parameters.set("search", search.trim());
+      if (statusFilter !== "all") parameters.set("status", statusFilter);
+      const response = await apiFetch(`/api/admin/operations?${parameters.toString()}`);
+      await ensureSuccess(response, "Chargement des transferts impossible.");
+      const result: AdminOperationsResponse = await response.json();
+      if (requestId !== adminOperationsRequestId.current) return;
+      setAdminOperations(result.items);
+      setAdminOperationsTotal(result.total);
+      setAdminOperationsOffset(result.offset);
+    } catch (operationsError: unknown) {
+      if (requestId === adminOperationsRequestId.current) {
+        setError(operationsError instanceof Error
+          ? operationsError.message
+          : "Chargement des transferts impossible.");
+      }
+    } finally {
+      if (requestId === adminOperationsRequestId.current) setAdminOperationsLoading(false);
+    }
+  }
+
+  async function loadAgentHistory(
+    offset: number,
+    search = agentHistorySearch,
+    statusFilter: AgentOperationStatusFilter = agentHistoryStatus,
+  ) {
+    const requestId = ++agentHistoryRequestId.current;
+    setAgentHistoryLoading(true);
+    setError("");
+    try {
+      const parameters = new URLSearchParams({
+        limit: String(OPERATIONS_PAGE_SIZE),
+        offset: String(offset),
+      });
+      if (search.trim()) parameters.set("search", search.trim());
+      if (statusFilter !== "all") parameters.set("status", statusFilter);
+      const response = await apiFetch(`/api/agent/operations/history?${parameters.toString()}`);
+      await ensureSuccess(response, "Chargement des opérations impossible.");
+      const result: AgentOperationsResponse = await response.json();
+      if (requestId !== agentHistoryRequestId.current) return;
+      setAgentHistoryOperations(result.items);
+      setAgentHistoryTotal(result.total);
+      setAgentHistoryOffset(result.offset);
+    } catch (historyError: unknown) {
+      if (requestId === agentHistoryRequestId.current) {
+        setError(historyError instanceof Error
+          ? historyError.message
+          : "Chargement des opérations impossible.");
+      }
+    } finally {
+      if (requestId === agentHistoryRequestId.current) setAgentHistoryLoading(false);
+    }
+  }
+
+  function navigateAgentHistory(nextPage: "agent-operations" | "agent-paid") {
+    setPage(nextPage);
+    void loadAgentHistory(
+      0,
+      agentHistorySearch,
+      nextPage === "agent-paid" ? "paid" : agentHistoryStatus,
+    );
+  }
 
   async function signOut() {
     setError("");
@@ -1072,7 +1216,14 @@ function SecureWorkspace({
     }
   }
 
-  const pageTitle = navigation.find((item) => item.id === page)?.label ?? "Mon espace";
+  const additionalPageTitles: Partial<Record<WorkspacePage, string>> = {
+    "agent-operations": "Toutes les opérations",
+    "agent-paid": "Paiements confirmés",
+    "agent-points": "Points affectés",
+  };
+  const pageTitle = navigation.find((item) => item.id === page)?.label
+    ?? additionalPageTitles[page]
+    ?? "Mon espace";
   const activePoints = points.filter((point) => point.active);
   const activeAgents = agents.filter((agent) => agent.role === "agent");
   const filteredClients = clients.filter((client) => {
@@ -1140,7 +1291,7 @@ function SecureWorkspace({
                     ? "Le montant saisi est invalide ou trop faible après déduction des frais."
                     : null;
   const pendingByCurrency = operations
-    .filter((operation) => operation.status === "awaiting_payout")
+    .filter((operation) => operation.status === "awaiting_payout" && operation.direction !== "sent")
     .reduce<Record<CurrencyCode, bigint>>((totals, operation) => {
       const cents = parseScaledDecimal(operation.amount_to_receive, 2);
       if (cents === null) throw new Error("Montant reçu invalide.");
@@ -1182,7 +1333,14 @@ function SecureWorkspace({
               aria-current={page === item.id ? "page" : undefined}
               className={page === item.id ? styles.navActive : ""}
               key={item.id}
-              onClick={() => { setPage(item.id); setNotice(""); setError(""); }}
+              onClick={() => {
+                setPage(item.id);
+                setNotice("");
+                setError("");
+                if (item.id === "admin-operations") {
+                  void loadAdminOperations(0, adminOperationSearch, adminOperationStatus);
+                }
+              }}
               type="button"
             >
               <item.icon size={16} aria-hidden="true" />
@@ -1259,6 +1417,15 @@ function SecureWorkspace({
                 setError("");
                 setLoading(true);
                 setReloadVersion((version) => version + 1);
+                if (page === "admin-operations" && isAdmin) {
+                  void loadAdminOperations(0, adminOperationSearch, adminOperationStatus);
+                }
+                if (page === "agent-operations" && user.role === "agent") {
+                  void loadAgentHistory(0, agentHistorySearch, agentHistoryStatus);
+                }
+                if (page === "agent-paid" && user.role === "agent") {
+                  void loadAgentHistory(0, agentHistorySearch, "paid");
+                }
               }}
               type="button"
             >
@@ -1271,14 +1438,25 @@ function SecureWorkspace({
         {page === "dashboard" && isAdmin ? (
           <AdminDashboard
             loading={loading}
-            onNavigate={setPage}
+            onNavigate={(nextPage) => {
+              setPage(nextPage);
+              if (nextPage === "admin-operations") {
+                void loadAdminOperations(0, adminOperationSearch, adminOperationStatus);
+              }
+            }}
             stats={adminStats}
           />
         ) : null}
         {page === "dashboard" && user.role === "agent" ? (
           <AgentDashboard
             loading={loading}
-            onNavigate={setPage}
+            onNavigate={(nextPage) => {
+              if (nextPage === "agent-operations" || nextPage === "agent-paid") {
+                navigateAgentHistory(nextPage);
+                return;
+              }
+              setPage(nextPage);
+            }}
             stats={agentStats}
           />
         ) : null}
@@ -1539,6 +1717,57 @@ function SecureWorkspace({
             })}
           </div>
         ) : null}
+        {page === "admin-operations" && isAdmin ? (
+          <AdminOperationsPanel
+            items={adminOperations}
+            limit={OPERATIONS_PAGE_SIZE}
+            loading={adminOperationsLoading}
+            offset={adminOperationsOffset}
+            onApplyFilters={(search, statusFilter) => {
+              void loadAdminOperations(0, search, statusFilter);
+            }}
+            onPageChange={(offset) => {
+              void loadAdminOperations(offset, adminOperationSearch, adminOperationStatus);
+            }}
+            onSearchChange={setAdminOperationSearch}
+            onStatusChange={setAdminOperationStatus}
+            search={adminOperationSearch}
+            statusFilter={adminOperationStatus}
+            total={adminOperationsTotal}
+          />
+        ) : null}
+        {(page === "agent-operations" || page === "agent-paid") && user.role === "agent" ? (
+          <AgentOperationsPanel
+            items={agentHistoryOperations}
+            limit={OPERATIONS_PAGE_SIZE}
+            loading={agentHistoryLoading}
+            offset={agentHistoryOffset}
+            onApplyFilters={(search, statusFilter) => {
+              setAgentHistorySearch(search);
+              if (page === "agent-operations") setAgentHistoryStatus(statusFilter);
+              void loadAgentHistory(0, search, page === "agent-paid" ? "paid" : statusFilter);
+            }}
+            onPageChange={(offset) => {
+              void loadAgentHistory(
+                offset,
+                agentHistorySearch,
+                page === "agent-paid" ? "paid" : agentHistoryStatus,
+              );
+            }}
+            onSearchChange={setAgentHistorySearch}
+            onStatusChange={setAgentHistoryStatus}
+            search={agentHistorySearch}
+            statusFilter={page === "agent-paid" ? "paid" : agentHistoryStatus}
+            total={agentHistoryTotal}
+            fixedStatus={page === "agent-paid" ? "paid" : null}
+          />
+        ) : null}
+        {page === "agent-points" && user.role === "agent" ? (
+          <AgentAssignedPointsPanel
+            loading={loading}
+            points={agentPoints?.assigned_points ?? []}
+          />
+        ) : null}
         {page === "operations" && user.role === "agent" ? (
           <section className={`${styles.panel} ${styles.depositPanel}`}>
               <div className={styles.panelHeading}>
@@ -1754,6 +1983,10 @@ function SecureWorkspace({
               {scannedOperation ? (
                 <article className={styles.operationCard} key={scannedOperation.id}>
                   <OperationDetails operation={scannedOperation} />
+                  <ReceiptDownloadButton
+                    endpoint={`/api/agent/operations/${encodeURIComponent(scannedOperation.id)}/receipt`}
+                    label="Générer le reçu"
+                  />
                   {scannedOperation.status === "awaiting_payout" ? (
                     <PayoutConfirmationForm operation={scannedOperation} submitting={submitting} onConfirm={confirmPayout} />
                   ) : (
@@ -1768,6 +2001,10 @@ function SecureWorkspace({
               {filteredPendingPayouts.map((operation) => (
                 <article className={styles.operationCard} key={operation.id}>
                   <OperationDetails operation={operation} />
+                  <ReceiptDownloadButton
+                    endpoint={`/api/agent/operations/${encodeURIComponent(operation.id)}/receipt`}
+                    label="Générer le reçu de dépôt"
+                  />
                   <PayoutConfirmationForm operation={operation} submitting={submitting} onConfirm={confirmPayout} />
                 </article>
               ))}
@@ -1792,6 +2029,381 @@ function SecureWorkspace({
         />
       ) : null}
     </main>
+  );
+}
+
+function AgentOperationsPanel({
+  items,
+  limit,
+  loading,
+  offset,
+  onApplyFilters,
+  onPageChange,
+  onSearchChange,
+  onStatusChange,
+  search,
+  statusFilter,
+  total,
+  fixedStatus,
+}: {
+  items: TransferOperation[];
+  limit: number;
+  loading: boolean;
+  offset: number;
+  onApplyFilters: (search: string, status: AgentOperationStatusFilter) => void;
+  onPageChange: (offset: number) => void;
+  onSearchChange: (value: string) => void;
+  onStatusChange: (status: AgentOperationStatusFilter) => void;
+  search: string;
+  statusFilter: AgentOperationStatusFilter;
+  total: number;
+  fixedStatus: TransferOperation["status"] | null;
+}) {
+  const pageCount = Math.max(1, Math.ceil(total / limit));
+  const currentPage = Math.floor(offset / limit) + 1;
+  const rangeStart = total ? offset + 1 : 0;
+  const rangeEnd = Math.min(total, offset + items.length);
+
+  return (
+    <section aria-busy={loading} className={`${styles.panel} ${styles.agentHistoryPanel}`}>
+      <div className={styles.adminOperationsHeading}>
+        <div className={styles.panelHeading}>
+          <h2>{fixedStatus ? "Paiements confirmés" : "Toutes les opérations"}</h2>
+          <p>
+            {fixedStatus
+              ? "Retrouvez les transferts payés sur vos points de vente affectés."
+              : "Consultez les opérations liées à vos points affectés, tous statuts confondus."}
+          </p>
+        </div>
+        <span className={styles.adminOperationsTotal}>{total.toLocaleString("fr-FR")} opération(s)</span>
+      </div>
+      <form
+        className={styles.adminOperationFilters}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const values = new FormData(event.currentTarget);
+          const selectedStatus = fixedStatus ?? agentStatusFilter(String(values.get("status") ?? "all"));
+          onApplyFilters(String(values.get("search") ?? ""), selectedStatus);
+        }}
+      >
+        <label className={styles.searchField}>
+          <Search size={16} />
+          <input
+            aria-label="Rechercher une opération"
+            autoComplete="off"
+            maxLength={100}
+            name="search"
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Référence, nom ou point de vente"
+            type="search"
+            value={search}
+          />
+        </label>
+        {fixedStatus ? (
+          <span className={styles.agentHistoryFixedStatus}>Statut : {operationStatus(fixedStatus)}</span>
+        ) : (
+          <label className={styles.adminOperationStatusFilter}>État
+            <select
+              name="status"
+              onChange={(event) => onStatusChange(agentStatusFilter(event.target.value))}
+              value={statusFilter}
+            >
+              <option value="all">Tous les états</option>
+              <option value="awaiting_payout">En attente de retrait</option>
+              <option value="paid">Payé</option>
+              <option value="cancelled">Annulé</option>
+            </select>
+          </label>
+        )}
+        <button className={styles.secondaryButton} disabled={loading} type="submit">
+          <Search size={15} /> Rechercher
+        </button>
+      </form>
+      <p aria-live="polite" className={styles.adminOperationsRange}>
+        {loading
+          ? "Actualisation des opérations…"
+          : total
+            ? `Affichage de ${rangeStart} à ${rangeEnd} sur ${total}.`
+            : "Aucune opération trouvée."}
+      </p>
+      <div className={styles.adminOperationsList}>
+        {items.map((operation) => (
+          <article className={styles.adminOperationCard} key={operation.id}>
+            <OperationDetails operation={operation} />
+            <ReceiptDownloadButton
+              endpoint={`/api/agent/operations/${encodeURIComponent(operation.id)}/receipt`}
+              label={receiptActionLabel(operation.status)}
+            />
+          </article>
+        ))}
+        {!items.length ? (
+          <p className={styles.muted}>
+            {loading
+              ? "Chargement des opérations…"
+              : search.trim()
+                ? "Aucune opération ne correspond à cette recherche."
+                : fixedStatus
+                  ? "Aucun paiement confirmé pour le moment."
+                  : "Aucune opération n’est enregistrée pour vos points affectés."}
+          </p>
+        ) : null}
+      </div>
+      {total > limit ? (
+        <nav aria-label="Pagination des opérations" className={styles.adminOperationsPagination}>
+          <button
+            className={styles.secondaryButton}
+            disabled={loading || offset === 0}
+            onClick={() => onPageChange(Math.max(0, offset - limit))}
+            type="button"
+          >
+            Précédent
+          </button>
+          <span>Page {currentPage} sur {pageCount}</span>
+          <button
+            className={styles.secondaryButton}
+            disabled={loading || offset + limit >= total}
+            onClick={() => onPageChange(offset + limit)}
+            type="button"
+          >
+            Suivant
+          </button>
+        </nav>
+      ) : null}
+    </section>
+  );
+}
+
+function AgentAssignedPointsPanel({
+  points,
+  loading,
+}: {
+  points: PointSummary[];
+  loading: boolean;
+}) {
+  return (
+    <section aria-busy={loading} className={styles.panel}>
+      <div className={styles.panelHeading}>
+        <h2>Mes points affectés</h2>
+        <p>Points de vente actuellement affectés à votre compte.</p>
+      </div>
+      <div className={styles.list}>
+        {points.map((point) => (
+          <article className={styles.listRow} key={point.id}>
+            <div>
+              <strong>{point.name}</strong>
+              <span>{point.city} · {countryName(point.country_code)}</span>
+            </div>
+            <span className={point.active ? styles.statusActive : styles.statusInactive}>
+              {point.active ? "Actif" : "Inactif"}
+            </span>
+          </article>
+        ))}
+        {!points.length ? (
+          <p className={styles.muted}>
+            {loading ? "Chargement des points affectés…" : "Aucun point ne vous est actuellement affecté."}
+          </p>
+        ) : null}
+      </div>
+    </section>
+  );
+}
+
+function AdminOperationsPanel({
+  items,
+  limit,
+  loading,
+  offset,
+  onApplyFilters,
+  onPageChange,
+  onSearchChange,
+  onStatusChange,
+  search,
+  statusFilter,
+  total,
+}: {
+  items: AdminTransferOperation[];
+  limit: number;
+  loading: boolean;
+  offset: number;
+  onApplyFilters: (search: string, status: AdminOperationStatusFilter) => void;
+  onPageChange: (offset: number) => void;
+  onSearchChange: (value: string) => void;
+  onStatusChange: (status: AdminOperationStatusFilter) => void;
+  search: string;
+  statusFilter: AdminOperationStatusFilter;
+  total: number;
+}) {
+  const pageCount = Math.max(1, Math.ceil(total / limit));
+  const currentPage = Math.floor(offset / limit) + 1;
+  const rangeStart = total ? offset + 1 : 0;
+  const rangeEnd = Math.min(total, offset + items.length);
+
+  return (
+    <section aria-busy={loading} className={`${styles.panel} ${styles.adminOperationsPanel}`}>
+      <div className={styles.adminOperationsHeading}>
+        <div className={styles.panelHeading}>
+          <h2>Suivi des transferts</h2>
+          <p>Consultez chaque transfert, son statut, les agents concernés et son historique d’activité.</p>
+        </div>
+        <span className={styles.adminOperationsTotal}>{total} transfert(s)</span>
+      </div>
+      <form
+        className={styles.adminOperationFilters}
+        onSubmit={(event) => {
+          event.preventDefault();
+          onApplyFilters(search, statusFilter);
+        }}
+      >
+        <label className={styles.searchField}>
+          <Search aria-hidden="true" size={16} />
+          <input
+            aria-label="Rechercher un transfert"
+            autoComplete="off"
+            onChange={(event) => onSearchChange(event.target.value)}
+            placeholder="Référence, nom, téléphone, agent, point…"
+            type="search"
+            value={search}
+          />
+        </label>
+        <label className={styles.adminOperationStatusFilter}>
+          Statut
+          <select
+            onChange={(event) => {
+              const value = event.target.value;
+              onStatusChange(value === "awaiting_payout" || value === "paid" || value === "cancelled"
+                ? value
+                : "all");
+            }}
+            value={statusFilter}
+          >
+            <option value="all">Tous les statuts</option>
+            <option value="awaiting_payout">En attente de retrait</option>
+            <option value="paid">Payés</option>
+            <option value="cancelled">Annulés</option>
+          </select>
+        </label>
+        <button className={styles.secondaryButton} disabled={loading} type="submit">
+          <Search size={16} /> Filtrer
+        </button>
+      </form>
+      <p aria-live="polite" className={styles.adminOperationsRange}>
+        {loading
+          ? "Actualisation des transferts…"
+          : total
+            ? `Affichage de ${rangeStart} à ${rangeEnd} sur ${total}`
+            : "Aucun transfert ne correspond à ces critères."}
+      </p>
+      {items.length ? (
+        <div className={styles.adminOperationsList}>
+          {items.map((operation) => <AdminOperationCard key={operation.id} operation={operation} />)}
+        </div>
+      ) : null}
+      {total > limit ? (
+        <nav aria-label="Pagination des transferts" className={styles.adminOperationsPagination}>
+          <button
+            className={styles.secondaryButton}
+            disabled={loading || offset === 0}
+            onClick={() => onPageChange(Math.max(0, offset - limit))}
+            type="button"
+          >
+            Précédent
+          </button>
+          <span>Page {currentPage} sur {pageCount}</span>
+          <button
+            className={styles.secondaryButton}
+            disabled={loading || offset + limit >= total}
+            onClick={() => onPageChange(offset + limit)}
+            type="button"
+          >
+            Suivant
+          </button>
+        </nav>
+      ) : null}
+    </section>
+  );
+}
+
+function AdminOperationCard({ operation }: { operation: AdminTransferOperation }) {
+  const payoutMethod = operation.payout_method === "wave"
+    ? "Wave"
+    : operation.payout_method === "cash" ? "Espèces" : "Non effectué";
+
+  return (
+    <article className={styles.adminOperationCard}>
+      <OperationDetails operation={operation} />
+      <ReceiptDownloadButton
+        endpoint={`/api/admin/operations/${encodeURIComponent(operation.id)}/receipt`}
+        label={receiptActionLabel(operation.status)}
+      />
+      <div className={styles.adminOperationActors}>
+        <div>
+          <span>Dépôt enregistré par</span>
+          <strong>{operation.recorded_by.full_name}</strong>
+          <small>{operation.recorded_by.phone}</small>
+        </div>
+        {operation.paid_by ? (
+          <div>
+            <span>Retrait confirmé par</span>
+            <strong>{operation.paid_by.full_name}</strong>
+            <small>{operation.paid_by.phone}</small>
+          </div>
+        ) : null}
+        {operation.cancelled_by ? (
+          <div>
+            <span>Annulation effectuée par</span>
+            <strong>{operation.cancelled_by.full_name}</strong>
+            <small>{operation.cancelled_by.phone}</small>
+          </div>
+        ) : null}
+      </div>
+      <details className={styles.adminOperationDetails}>
+        <summary>Coordonnées, paiement et historique</summary>
+        <div className={styles.adminOperationDetailsContent}>
+          <dl className={styles.adminOperationFacts}>
+            <div><dt>Téléphone expéditeur</dt><dd>{operation.sender_phone ?? "Non renseigné"}</dd></div>
+            <div><dt>Téléphone bénéficiaire</dt><dd>{operation.recipient_phone ?? "Non renseigné"}</dd></div>
+            <div><dt>Point de départ</dt><dd>{operation.source_point.name} · {operation.source_point.city}</dd></div>
+            <div><dt>Point de retrait</dt><dd>{operation.destination_point.name} · {operation.destination_point.city}</dd></div>
+            <div>
+              <dt>Taux de change</dt>
+              <dd>{operation.exchange_rate
+                ? `1 ${operation.source_currency} = ${operation.exchange_rate} ${operation.destination_currency}`
+                : "Non renseigné"}</dd>
+            </div>
+            <div><dt>Mode de remise</dt><dd>{payoutMethod}</dd></div>
+            {operation.payout_reference ? (
+              <div><dt>Référence Wave</dt><dd>{operation.payout_reference}</dd></div>
+            ) : null}
+            {operation.payout_method === "wave" ? (
+              <div><dt>Supplément Wave</dt><dd>{formatAmount(operation.payout_fee_amount, operation.destination_currency)}</dd></div>
+            ) : null}
+            {operation.cancelled_at ? (
+              <div><dt>Annulé le</dt><dd>{new Date(operation.cancelled_at).toLocaleString("fr-FR")}</dd></div>
+            ) : null}
+            {operation.cancellation_reason ? (
+              <div><dt>Motif d’annulation</dt><dd>{operation.cancellation_reason}</dd></div>
+            ) : null}
+          </dl>
+          <section className={styles.adminOperationTimeline}>
+            <h3>Historique d’activité</h3>
+            {operation.events.length ? (
+              <ol>
+                {operation.events.map((event, index) => (
+                  <li key={`${event.event_type}-${event.created_at}-${index}`}>
+                    <span>{operationEventLabel(event.event_type)}</span>
+                    <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString("fr-FR")}</time>
+                    <small>{event.actor.full_name} · {event.actor.phone}</small>
+                    {event.reason ? <p>{event.reason}</p> : null}
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <p className={styles.muted}>Aucun événement détaillé n’a été enregistré pour ce transfert.</p>
+            )}
+          </section>
+        </div>
+      </details>
+    </article>
   );
 }
 
@@ -1832,7 +2444,7 @@ function AdminDashboard({
         <DashboardMetric label="Clients" value={stats.clients} icon={<UsersRound size={18} />} onClick={() => onNavigate("clients")} />
         <DashboardMetric label="Agents actifs" value={stats.agents} icon={<UserRound size={18} />} onClick={() => onNavigate("agents")} />
         <DashboardMetric label="Points actifs" value={stats.active_points} icon={<MapPin size={18} />} onClick={() => onNavigate("points")} />
-        <DashboardMetric label="Transferts enregistrés" value={stats.total_operations} icon={<ReceiptText size={18} />} onClick={() => onNavigate("pricing")} />
+        <DashboardMetric label="Transferts enregistrés" value={stats.total_operations} icon={<ReceiptText size={18} />} onClick={() => onNavigate("admin-operations")} />
       </div>
       <div className={styles.dashboardCharts}>
         <DailyOperationsChart data={stats.last_seven_days} />
@@ -1841,6 +2453,7 @@ function AdminDashboard({
       <section className={styles.dashboardShortcuts}>
         <div><strong>Accès rapide</strong><span>Gérez les éléments essentiels de votre réseau.</span></div>
         <button className={styles.secondaryButton} onClick={() => onNavigate("clients")} type="button"><UsersRound size={16} /> Clients</button>
+        <button className={styles.secondaryButton} onClick={() => onNavigate("admin-operations")} type="button"><ReceiptText size={16} /> Transferts</button>
         <button className={styles.secondaryButton} onClick={() => onNavigate("agents")} type="button"><MapPin size={16} /> Affectations</button>
         <button className={styles.secondaryButton} onClick={() => onNavigate("pricing")} type="button"><BadgePercent size={16} /> Tarifs</button>
       </section>
@@ -1881,10 +2494,10 @@ function AgentDashboard({
         </div>
       </section>
       <div className={styles.dashboardMetrics}>
-        <DashboardMetric label="Opérations totales" value={stats.total_operations} icon={<ReceiptText size={18} />} />
+        <DashboardMetric label="Opérations totales" value={stats.total_operations} icon={<ReceiptText size={18} />} onClick={() => onNavigate("agent-operations")} />
         <DashboardMetric label="À traiter" value={stats.awaiting_payout} icon={<Clock3 size={18} />} onClick={() => onNavigate("payouts")} />
-        <DashboardMetric label="Paiements confirmés" value={stats.paid_operations} icon={<TrendingUp size={18} />} />
-        <DashboardMetric label="Points affectés" value={stats.assigned_points} icon={<MapPin size={18} />} />
+        <DashboardMetric label="Paiements confirmés" value={stats.paid_operations} icon={<TrendingUp size={18} />} onClick={() => onNavigate("agent-paid")} />
+        <DashboardMetric label="Points affectés" value={stats.assigned_points} icon={<MapPin size={18} />} onClick={() => onNavigate("agent-points")} />
       </div>
       <div className={styles.dashboardCharts}>
         <DailyOperationsChart data={stats.last_seven_days} />
@@ -2212,7 +2825,9 @@ function ClientWorkspace({
   const [generatedQr, setGeneratedQr] = useState<{ reference: string; dataUrl: string } | null>(null);
   const [qrErrorReference, setQrErrorReference] = useState("");
   const [showPendingAmounts, setShowPendingAmounts] = useState(false);
-  const pendingOperations = operations.filter((operation) => operation.status === "awaiting_payout");
+  const pendingOperations = operations.filter(
+    (operation) => operation.status === "awaiting_payout" && operation.direction !== "sent",
+  );
   const activeReceipt = pendingOperations.find((operation) => operation.id === selectedReceiptId) ?? pendingOperations[0];
   const qrReference = activeReceipt?.qr_reference ?? "";
   const navigation = [
@@ -2273,7 +2888,7 @@ function ClientWorkspace({
         </div>
         <div className={styles.clientProfile}>
           <span className={styles.clientAvatar}>{initials}</span>
-          <span><strong>{user.full_name}</strong><small>Compte bénéficiaire</small></span>
+          <span><strong>{user.full_name}</strong><small>Compte client</small></span>
         </div>
         <p className={styles.clientNavLabel}>VOTRE ESPACE</p>
         <nav aria-label="Navigation du compte client" className={styles.clientNav}>
@@ -2294,7 +2909,7 @@ function ClientWorkspace({
         </nav>
         <div className={styles.clientSidebarNote}>
           <ShieldCheck size={17} />
-          <p>Vos transferts sont liés au numéro {user.phone}.</p>
+          <p>Les transferts envoyés ou reçus associés au numéro {user.phone} apparaissent dans votre historique.</p>
         </div>
         <button className={styles.clientSignOut} onClick={onSignOut} type="button">
           <LogOut size={16} /> Déconnexion
@@ -2323,13 +2938,13 @@ function ClientWorkspace({
           </div>
           <div className={styles.clientTopbarMeta}>
             <span><Globe2 size={16} /> FR</span>
-            <span className={styles.clientRoleBadge}>Bénéficiaire</span>
+            <span className={styles.clientRoleBadge}>Client</span>
           </div>
         </header>
         <div className={styles.clientContent}>
           <div className={styles.clientBanner}>
             <ShieldCheck size={17} />
-            <span>Consultez vos transferts entrants et présentez le reçu à l’agent lors du retrait.</span>
+            <span>Consultez l’historique des transferts envoyés et reçus, et générez vos reçus à tout moment.</span>
           </div>
           {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
 
@@ -2399,6 +3014,10 @@ function ClientWorkspace({
                         <span>À retirer<strong>{formatAmount(activeReceipt.amount_to_receive, activeReceipt.destination_currency)}</strong></span>
                       </div>
                       <small className={styles.clientQrNote}>Pièce d’identité obligatoire au retrait. Ce QR ne la remplace pas.</small>
+                      <ReceiptDownloadButton
+                        endpoint={`/api/client/transfers/${encodeURIComponent(activeReceipt.id)}/receipt`}
+                        label="Générer le reçu de dépôt"
+                      />
                       <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">
                         Voir tous mes transferts <ArrowRight size={16} />
                       </button>
@@ -2406,7 +3025,7 @@ function ClientWorkspace({
                   ) : (
                     <>
                       <h2>Vous n’avez pas de retrait en attente.</h2>
-                      <p>Les nouveaux transferts associés à votre numéro apparaîtront ici.</p>
+                      <p>Les nouveaux transferts envoyés ou reçus associés à votre numéro apparaîtront ici.</p>
                       <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">
                         Consulter l’historique <ArrowRight size={16} />
                       </button>
@@ -2460,7 +3079,7 @@ function ClientWorkspace({
             <section className={styles.clientPagePanel}>
               <div className={styles.clientSectionHeading}>
                 <div><p>VOTRE ACTIVITÉ</p><h1>Historique des transferts</h1></div>
-                <span className={styles.clientCountBadge}>{operations.length} transfert(s)</span>
+                <span className={styles.clientCountBadge}>{operations.length} transfert(s) envoyé(s) ou reçu(s)</span>
               </div>
               <OperationList
                 clientView
@@ -2560,10 +3179,10 @@ function OperationList({
               <QrCode size={16} /> Voir le QR du reçu
             </button>
           ) : null}
-          {clientView && operation.status === "paid" ? (
+          {clientView ? (
             <ReceiptDownloadButton
               endpoint={`/api/client/transfers/${encodeURIComponent(operation.id)}/receipt`}
-              label="Télécharger le reçu de paiement"
+              label={receiptActionLabel(operation.status)}
             />
           ) : null}
         </article>
@@ -2580,7 +3199,13 @@ function OperationDetails({ operation, clientView = false }: { operation: Transf
         <span className={operation.status === "paid" ? styles.statusActive : styles.statusBadge}>{operationStatus(operation.status)}</span>
       </div>
       <p className={styles.route}>{operation.source_point.city} → {operation.destination_point.city}</p>
-      {clientView ? <p className={styles.people}>Expéditeur : {operation.sender_name}</p> : (
+      {clientView ? (
+        <p className={styles.people}>
+          {operation.direction === "sent"
+            ? `Vous avez envoyé à ${operation.recipient_name}.`
+            : `Envoyé par ${operation.sender_name}.`}
+        </p>
+      ) : (
         <p className={styles.people}>{operation.sender_name} → {operation.recipient_name}</p>
       )}
       <div className={styles.amountGrid}>
@@ -2711,7 +3336,9 @@ function ThermalReceiptPreview({
           <div><strong>T TRANSFERT</strong><small>SÉNÉGAL · TCHAD</small></div>
         </header>
         <h2 id="thermal-receipt-title" className={styles.thermalReceiptTitle}>
-          {receipt.status === "paid" ? "REÇU DE PAIEMENT" : "REÇU DE DÉPÔT"}
+          {receipt.status === "paid"
+            ? "REÇU DE PAIEMENT"
+            : receipt.status === "cancelled" ? "REÇU DE TRANSFERT ANNULÉ" : "REÇU DE DÉPÔT"}
         </h2>
         <p className={styles.thermalReceiptReference}>N° {receipt.receipt_number}</p>
         <div className={styles.thermalDivider} />

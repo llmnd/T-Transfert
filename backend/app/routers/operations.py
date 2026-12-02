@@ -1,9 +1,10 @@
 import secrets
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
+from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import Date, case, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
@@ -18,9 +19,12 @@ from ..models import (
     Receipt,
 )
 from ..operations_schemas import (
+    AgentOperationsResponse,
     AgentDashboardSummary,
     AgentPointsResponse,
     AdminDashboardDay,
+    ClientOperationSummary,
+    ClientOperationsResponse,
     FeeRuleSummary,
     OperationCreateRequest,
     OperationQrScanRequest,
@@ -255,6 +259,73 @@ async def list_agent_operations(
         .limit(200)
     )
     return OperationsResponse(items=[serialize_operation(item) for item in operations])
+
+
+@router.get(
+    "/agent/operations/history",
+    response_model=AgentOperationsResponse,
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def list_agent_operation_history(
+    user: CurrentUser,
+    session: DatabaseSession,
+    status_filter: Literal["awaiting_payout", "paid", "cancelled"] | None = Query(
+        default=None,
+        alias="status",
+    ),
+    search: str | None = Query(default=None, min_length=1, max_length=100),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> AgentOperationsResponse:
+    assigned_point_ids = select(PointAgent.point_id).where(
+        PointAgent.agent_id == user.id,
+        PointAgent.ended_at.is_(None),
+    )
+    filters = [
+        or_(
+            Operation.source_point_id.in_(assigned_point_ids),
+            Operation.destination_point_id.in_(assigned_point_ids),
+        )
+    ]
+    if status_filter is not None:
+        filters.append(Operation.status == status_filter)
+
+    normalized_search = search.strip() if search else ""
+    if normalized_search:
+        pattern = f"%{normalized_search}%"
+        point_match = or_(PointOfSale.name.ilike(pattern), PointOfSale.city.ilike(pattern))
+        filters.append(
+            or_(
+                Operation.receipt_number.ilike(pattern),
+                Operation.sender_name.ilike(pattern),
+                Operation.sender_phone.ilike(pattern),
+                Operation.recipient_name.ilike(pattern),
+                Operation.recipient_phone.ilike(pattern),
+                Operation.payout_reference.ilike(pattern),
+                Operation.source_point.has(point_match),
+                Operation.destination_point.has(point_match),
+            )
+        )
+
+    total = await session.scalar(select(func.count(Operation.id)).where(*filters))
+    operations = await session.scalars(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(*filters)
+        .order_by(Operation.created_at.desc(), Operation.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return AgentOperationsResponse(
+        items=[serialize_operation(item) for item in operations],
+        total=total or 0,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.post(
@@ -600,13 +671,13 @@ async def confirm_operation_payout(
 
 @router.get(
     "/client/transfers",
-    response_model=OperationsResponse,
+    response_model=ClientOperationsResponse,
     dependencies=[Depends(require_roles("client"))],
 )
 async def list_client_transfers(
     user: CurrentUser,
     session: DatabaseSession,
-) -> OperationsResponse:
+) -> ClientOperationsResponse:
     operations = await session.scalars(
         select(Operation)
         .options(
@@ -614,11 +685,24 @@ async def list_client_transfers(
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
         )
-        .where(Operation.recipient_phone == user.phone)
-        .order_by(Operation.created_at.desc())
+        .where(
+            or_(
+                Operation.sender_phone == user.phone,
+                Operation.recipient_phone == user.phone,
+            )
+        )
+        .order_by(Operation.created_at.desc(), Operation.id.desc())
         .limit(200)
     )
-    return OperationsResponse(items=[serialize_operation(item) for item in operations])
+    return ClientOperationsResponse(
+        items=[
+            ClientOperationSummary(
+                **serialize_operation(operation).model_dump(),
+                direction="sent" if operation.sender_phone == user.phone else "received",
+            )
+            for operation in operations
+        ]
+    )
 
 
 @router.get(
@@ -640,17 +724,15 @@ async def get_client_payment_receipt(
         )
         .where(
             Operation.id == operation_id,
-            Operation.recipient_phone == user.phone,
+            or_(
+                Operation.sender_phone == user.phone,
+                Operation.recipient_phone == user.phone,
+            ),
         )
     )
     if operation is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Reçu introuvable.",
-        )
-    if operation.status != "paid":
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Le paiement du transfert n’a pas encore été confirmé.",
         )
     return serialize_operation_receipt(operation)

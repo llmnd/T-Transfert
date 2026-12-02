@@ -172,13 +172,59 @@ class OperationSummary(BaseModel):
     qr_reference: str | None
 
 
+class AdminOperationActorSummary(BaseModel):
+    id: UUID
+    full_name: str
+    phone: str
+
+
+class AdminOperationEventSummary(BaseModel):
+    event_type: str
+    reason: str | None
+    created_at: datetime
+    actor: AdminOperationActorSummary
+
+
+class AdminOperationSummary(OperationSummary):
+    sender_phone: str | None
+    recipient_phone: str | None
+    recorded_by: AdminOperationActorSummary
+    paid_by: AdminOperationActorSummary | None
+    cancelled_by: AdminOperationActorSummary | None
+    cancelled_at: datetime | None
+    cancellation_reason: str | None
+    events: list[AdminOperationEventSummary]
+
+
+class AdminOperationsResponse(BaseModel):
+    items: list[AdminOperationSummary]
+    total: int
+    limit: int
+    offset: int
+
+
 class OperationReceiptSummary(OperationSummary):
     sender_phone: str | None
     recipient_phone: str | None
 
 
+class ClientOperationSummary(OperationSummary):
+    direction: Literal["sent", "received"]
+
+
+class ClientOperationsResponse(BaseModel):
+    items: list[ClientOperationSummary]
+
+
 class OperationsResponse(BaseModel):
     items: list[OperationSummary]
+
+
+class AgentOperationsResponse(BaseModel):
+    items: list[OperationSummary]
+    total: int
+    limit: int
+    offset: int
 
 
 class AdminDashboardDay(BaseModel):

@@ -194,6 +194,45 @@
 .quotePanel small { color: #77818e; font-size: 10px; }
 .rateSummary, .muted { color: #77818e; font-size: 12px; line-height: 1.6; }
 .operationCard { padding: 17px; border: 1px solid #e8eaf0; border-radius: 10px; background: #fff; }
+.adminOperationsPanel { display: grid; gap: 16px; }
+.agentHistoryPanel { display: grid; gap: 16px; }
+.agentHistoryPanel .adminOperationsList { margin-top: 0; }
+.agentHistoryFixedStatus { display: flex; min-height: 41px; align-items: center; padding: 0 11px; border: 1px solid #e8ebf1; border-radius: 8px; background: #f7f8fb; color: #536895; font-size: 11px; font-weight: 600; }
+.adminOperationsHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.adminOperationsTotal { flex: 0 0 auto; padding: 7px 10px; border-radius: 20px; background: #edf0f8; color: #455b96; font-size: 10px; font-weight: 700; }
+.adminOperationFilters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 220px) auto; align-items: end; gap: 10px; }
+.adminOperationFilters .searchField { margin-top: 0; }
+.adminOperationFilters .secondaryButton { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.adminOperationStatusFilter { display: grid; gap: 7px; color: #56616d; font-size: 11px; font-weight: 600; }
+.adminOperationStatusFilter select { width: 100%; min-height: 41px; padding: 0 11px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #28323c; font: inherit; font-size: 11px; }
+.adminOperationsRange { margin: 0; color: #77818e; font-size: 11px; }
+.adminOperationsList { display: grid; gap: 12px; }
+.adminOperationCard { min-width: 0; padding: 18px; border: 1px solid #e8eaf0; border-radius: 11px; background: #fff; }
+.adminOperationActors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 15px; }
+.adminOperationActors > div { display: grid; gap: 4px; padding: 11px 12px; border-radius: 8px; background: #f6f7fa; }
+.adminOperationActors span { color: #828c9b; font-size: 9px; }
+.adminOperationActors strong { color: #354052; font-size: 11px; }
+.adminOperationActors small { color: #77818e; font-size: 10px; }
+.adminOperationDetails { margin-top: 13px; border-top: 1px solid #eceef2; }
+.adminOperationDetails summary { padding: 13px 0 2px; color: #455b96; font-size: 11px; font-weight: 650; cursor: pointer; }
+.adminOperationDetails summary:focus-visible { border-radius: 4px; outline: 2px solid #4978c8; outline-offset: 3px; }
+.adminOperationDetailsContent { display: grid; gap: 18px; padding-top: 13px; }
+.adminOperationFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
+.adminOperationFacts > div { min-width: 0; padding: 10px; border: 1px solid #edf0f4; border-radius: 8px; }
+.adminOperationFacts dt { color: #8992a1; font-size: 9px; }
+.adminOperationFacts dd { margin: 5px 0 0; color: #384457; font-size: 11px; overflow-wrap: anywhere; }
+.adminOperationTimeline { padding: 13px; border-radius: 9px; background: #f7f8fb; }
+.adminOperationTimeline h3 { margin: 0 0 12px; color: #3a4659; font-size: 12px; }
+.adminOperationTimeline ol { display: grid; gap: 11px; margin: 0; padding: 0 0 0 17px; }
+.adminOperationTimeline li { padding-left: 3px; color: #495568; }
+.adminOperationTimeline li::marker { color: #536895; }
+.adminOperationTimeline li > span, .adminOperationTimeline li > time, .adminOperationTimeline li > small { display: block; }
+.adminOperationTimeline li > span { font-size: 10px; font-weight: 650; }
+.adminOperationTimeline li > time, .adminOperationTimeline li > small { margin-top: 3px; color: #818b99; font-size: 9px; }
+.adminOperationTimeline li > p { margin: 5px 0 0; color: #657183; font-size: 10px; }
+.adminOperationsPagination { display: flex; align-items: center; justify-content: center; gap: 13px; padding-top: 4px; }
+.adminOperationsPagination span { color: #68758a; font-size: 10px; }
+.adminOperationsPagination .secondaryButton { min-height: 36px; font-size: 10px; }
 .operationHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .operationHeading strong, .operationHeading span { display: block; }
 .operationHeading strong { font-size: 12px; }
@@ -418,6 +457,12 @@
   .signOutButton svg { width: 19px; height: 19px; }
   .main { padding-top: 24px; }
   .contentGrid, .pricingGrid { grid-template-columns: 1fr; }
+  .adminOperationsHeading { align-items: flex-start; flex-direction: column; }
+  .adminOperationFilters { grid-template-columns: 1fr; }
+  .adminOperationFilters .secondaryButton { width: 100%; }
+  .adminOperationActors, .adminOperationFacts { grid-template-columns: 1fr; }
+  .adminOperationsPagination { justify-content: space-between; gap: 7px; }
+  .adminOperationsPagination .secondaryButton { padding: 0 9px; }
   .depositPanel .form { grid-template-columns: 1fr; }
   .depositPanel .feePayerChoices, .depositPanel .quotePanel, .depositPanel .alert, .depositPanel .form > .primaryButton { grid-column: auto; }
   .amountGrid { grid-template-columns: 1fr; }

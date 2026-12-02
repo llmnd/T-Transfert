@@ -1,19 +1,26 @@
 from datetime import datetime, time, timedelta, timezone
 from decimal import Decimal
+from typing import Literal
+from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import Date, case, cast, func, select
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from sqlalchemy import Date, case, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
 from ..auth_schemas import UserSummary
 from ..database import DatabaseSession
-from ..models import FeeRule, Operation, PointAgent, PointOfSale, Role, User
+from ..models import FeeRule, Operation, OperationEvent, PointAgent, PointOfSale, Role, User
 from ..operations_schemas import (
     AdminDashboardDay,
     AdminDashboardSummary,
+    AdminOperationActorSummary,
+    AdminOperationEventSummary,
+    AdminOperationSummary,
+    AdminOperationsResponse,
     AgentAssignmentRequest,
     AgentAssignmentSummary,
+    OperationReceiptSummary,
     FeeRuleRequest,
     FeeRuleSummary,
     PointCreateRequest,
@@ -31,6 +38,64 @@ def serialize_fee_rule(rule: FeeRule) -> FeeRuleSummary:
         fee_percent=rule.fee_rate * Decimal("100"),
         exchange_rate=rule.exchange_rate,
         active=rule.active,
+    )
+
+
+def serialize_admin_actor(user: User | None) -> AdminOperationActorSummary | None:
+    if user is None:
+        return None
+    return AdminOperationActorSummary(id=user.id, full_name=user.full_name, phone=user.phone)
+
+
+def serialize_admin_operation(operation: Operation) -> AdminOperationSummary:
+    return AdminOperationSummary(
+        id=operation.id,
+        receipt_number=operation.receipt_number,
+        sender_name=operation.sender_name,
+        sender_phone=operation.sender_phone,
+        recipient_name=operation.recipient_name,
+        recipient_phone=operation.recipient_phone,
+        source_country=operation.source_country,
+        destination_country=operation.destination_country,
+        source_currency=operation.source_currency,
+        destination_currency=operation.destination_currency,
+        amount_sent=operation.amount_sent,
+        fee_percent=operation.fee_rate * Decimal("100"),
+        fee_amount=operation.fee_amount,
+        exchange_rate=operation.exchange_rate,
+        amount_to_receive=operation.amount_to_receive,
+        sender_pays_fee=operation.sender_pays_fee,
+        payout_method=operation.payout_method,
+        payout_reference=operation.payout_reference,
+        payout_fee_amount=operation.payout_fee_amount,
+        source_point=PointSummary.model_validate(operation.source_point),
+        destination_point=PointSummary.model_validate(operation.destination_point),
+        status=operation.status,
+        created_at=operation.created_at,
+        paid_at=operation.paid_at,
+        qr_reference=None,
+        recorded_by=AdminOperationActorSummary(
+            id=operation.recorder.id,
+            full_name=operation.recorder.full_name,
+            phone=operation.recorder.phone,
+        ),
+        paid_by=serialize_admin_actor(operation.payout_agent),
+        cancelled_by=serialize_admin_actor(operation.cancellation_agent),
+        cancelled_at=operation.cancelled_at,
+        cancellation_reason=operation.cancellation_reason,
+        events=[
+            AdminOperationEventSummary(
+                event_type=event.event_type,
+                reason=event.reason,
+                created_at=event.created_at,
+                actor=AdminOperationActorSummary(
+                    id=event.actor.id,
+                    full_name=event.actor.full_name,
+                    phone=event.actor.phone,
+                ),
+            )
+            for event in sorted(operation.events, key=lambda item: item.created_at)
+        ],
     )
 
 
@@ -92,6 +157,130 @@ async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSumma
         paid_operations=paid or 0,
         cancelled_operations=cancelled or 0,
         last_seven_days=last_seven_days,
+    )
+
+
+@router.get(
+    "/operations",
+    response_model=AdminOperationsResponse,
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def list_admin_operations(
+    session: DatabaseSession,
+    status_filter: Literal["awaiting_payout", "paid", "cancelled"] | None = Query(
+        default=None,
+        alias="status",
+    ),
+    search: str | None = Query(default=None, min_length=1, max_length=100),
+    limit: int = Query(default=25, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+) -> AdminOperationsResponse:
+    filters = []
+    if status_filter is not None:
+        filters.append(Operation.status == status_filter)
+
+    normalized_search = search.strip() if search else ""
+    if normalized_search:
+        pattern = f"%{normalized_search}%"
+        actor_match = or_(User.full_name.ilike(pattern), User.phone.ilike(pattern))
+        point_match = or_(PointOfSale.name.ilike(pattern), PointOfSale.city.ilike(pattern))
+        filters.append(
+            or_(
+                Operation.receipt_number.ilike(pattern),
+                Operation.sender_name.ilike(pattern),
+                Operation.sender_phone.ilike(pattern),
+                Operation.recipient_name.ilike(pattern),
+                Operation.recipient_phone.ilike(pattern),
+                Operation.payout_reference.ilike(pattern),
+                Operation.cancellation_reason.ilike(pattern),
+                Operation.recorder.has(actor_match),
+                Operation.payout_agent.has(actor_match),
+                Operation.cancellation_agent.has(actor_match),
+                Operation.source_point.has(point_match),
+                Operation.destination_point.has(point_match),
+                Operation.events.any(
+                    or_(
+                        OperationEvent.event_type.ilike(pattern),
+                        OperationEvent.reason.ilike(pattern),
+                        OperationEvent.actor.has(actor_match),
+                    )
+                ),
+            )
+        )
+
+    total = await session.scalar(select(func.count(Operation.id)).where(*filters))
+    operations = await session.scalars(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.recorder),
+            selectinload(Operation.payout_agent),
+            selectinload(Operation.cancellation_agent),
+            selectinload(Operation.events).selectinload(OperationEvent.actor),
+        )
+        .where(*filters)
+        .order_by(Operation.created_at.desc(), Operation.id.desc())
+        .limit(limit)
+        .offset(offset)
+    )
+    return AdminOperationsResponse(
+        items=[serialize_admin_operation(operation) for operation in operations],
+        total=total or 0,
+        limit=limit,
+        offset=offset,
+    )
+
+
+@router.get(
+    "/operations/{operation_id}/receipt",
+    response_model=OperationReceiptSummary,
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def get_admin_operation_receipt(
+    operation_id: UUID,
+    session: DatabaseSession,
+) -> OperationReceiptSummary:
+    operation = await session.scalar(
+        select(Operation)
+        .options(
+            selectinload(Operation.source_point),
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(Operation.id == operation_id)
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reçu introuvable.",
+        )
+    return OperationReceiptSummary(
+        id=operation.id,
+        receipt_number=operation.receipt_number,
+        sender_name=operation.sender_name,
+        sender_phone=operation.sender_phone,
+        recipient_name=operation.recipient_name,
+        recipient_phone=operation.recipient_phone,
+        source_country=operation.source_country,
+        destination_country=operation.destination_country,
+        source_currency=operation.source_currency,
+        destination_currency=operation.destination_currency,
+        amount_sent=operation.amount_sent,
+        fee_percent=operation.fee_rate * Decimal("100"),
+        fee_amount=operation.fee_amount,
+        exchange_rate=operation.exchange_rate,
+        amount_to_receive=operation.amount_to_receive,
+        sender_pays_fee=operation.sender_pays_fee,
+        payout_method=operation.payout_method,
+        payout_reference=operation.payout_reference,
+        payout_fee_amount=operation.payout_fee_amount,
+        source_point=PointSummary.model_validate(operation.source_point),
+        destination_point=PointSummary.model_validate(operation.destination_point),
+        status=operation.status,
+        created_at=operation.created_at,
+        paid_at=operation.paid_at,
+        qr_reference=operation.receipt.qr_reference if operation.receipt else None,
     )
 
 
