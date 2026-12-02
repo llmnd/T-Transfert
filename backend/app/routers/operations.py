@@ -410,14 +410,15 @@ async def confirm_cash_payout(
 
     operation.status = "paid"
     operation.paid_by = user.id
-    operation.paid_at = datetime.now(timezone.utc)
-    operation.events.append(
+    paid_at = datetime.now(timezone.utc)
+    operation.paid_at = paid_at
+    session.add(
         OperationEvent(
             id=uuid4(),
-            actor=user,
+            operation_id=operation.id,
             actor_id=user.id,
             event_type="payout_confirmed",
-            created_at=operation.paid_at,
+            created_at=paid_at,
         )
     )
     await session.commit()

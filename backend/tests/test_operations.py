@@ -536,7 +536,7 @@ def test_agent_qr_scan_rejects_blank_reference(
 def test_destination_agent_can_confirm_payout_after_verification(
     api_for_user: tuple[TestClient, object],
 ) -> None:
-    from app.models import PointAgent, Role, User
+    from app.models import OperationEvent, PointAgent, Role, User
 
     client, state = api_for_user
     operation = build_test_operation()
@@ -566,3 +566,9 @@ def test_destination_agent_can_confirm_payout_after_verification(
     assert response.json()["status"] == "paid"
     assert operation.paid_by == agent.id
     assert session.committed
+    assert len(session.added) == 1
+    event = session.added[0]
+    assert isinstance(event, OperationEvent)
+    assert event.operation_id == operation.id
+    assert event.actor_id == agent.id
+    assert event.event_type == "payout_confirmed"
