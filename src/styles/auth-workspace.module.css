@@ -89,7 +89,8 @@
 .clientWorkspace { min-height: 100vh; display: grid; grid-template-columns: 258px minmax(0, 1fr); background: #f4f5f9; color: #27313b; }
 .clientSidebar { position: sticky; top: 0; display: flex; height: 100vh; flex-direction: column; padding: 25px 16px 18px; border-right: 1px solid #e4e7ef; background: #eef0f8; }
 .clientBrand { display: flex; align-items: center; gap: 10px; padding: 2px 8px 24px; color: #28356f; }
-.clientBrandIcon { display: grid; width: 38px; height: 38px; place-items: center; border: 2px solid #354784; border-radius: 50%; background: #fff; }
+.clientBrandIcon { position: relative; display: grid; width: 38px; height: 38px; flex: 0 0 auto; place-items: center; border: 2px solid #354784; border-radius: 50%; background: #fff; color: #28356f; font-family: var(--font-editorial); font-size: 26px; font-weight: 700; line-height: 1; }
+.clientBrandIcon::after { position: absolute; bottom: 6px; width: 15px; height: 2px; border-radius: 2px; background: #ffce00; content: ""; }
 .clientBrand strong, .clientBrand small { display: flex; align-items: center; }
 .clientBrand strong { font-size: 11px; letter-spacing: .13em; }
 .clientBrand small { margin-top: 5px; color: #7d8797; font-size: 10px; }
@@ -108,6 +109,12 @@
 .clientSignOut { display: flex; min-height: 40px; align-items: center; gap: 9px; margin-top: 10px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: #75808d; font: inherit; font-size: 11px; cursor: pointer; }
 .clientSignOut:hover { background: #e5e8ef; color: #913f35; }
 .clientMain { min-width: 0; }
+.clientMobileTopbar { display: none; }
+.clientMobileBrand { display: flex; align-items: center; gap: 12px; color: #fff; }
+.clientMobileBrand strong { font-size: 12px; letter-spacing: .2em; }
+.clientMobileBrandSeal { position: relative; display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; background: #fff; color: #242f68; font-family: var(--font-editorial); font-size: 31px; font-weight: 700; line-height: 1; }
+.clientMobileBrandSeal::after { position: absolute; bottom: 8px; width: 19px; height: 3px; border-radius: 2px; background: #ffce00; content: ""; }
+.clientMobileSettings { display: none; }
 .clientTopbar { display: flex; min-height: 70px; align-items: center; justify-content: space-between; gap: 18px; padding: 0 clamp(20px, 4vw, 48px); border-bottom: 1px solid #e9ebf0; background: #fbfbfc; }
 .clientBreadcrumb, .clientTopbarMeta, .clientTopbarMeta > span { display: flex; align-items: center; }
 .clientBreadcrumb { gap: 9px; color: #9299a4; font-size: 11px; }
@@ -119,27 +126,33 @@
 .clientBanner { display: flex; min-height: 38px; align-items: center; gap: 9px; margin: 0 calc(clamp(18px, 4vw, 48px) * -1) 30px; padding: 8px clamp(18px, 4vw, 48px); background: #eef3eb; color: #65756a; font-size: 10px; }
 .clientBanner svg { flex: 0 0 auto; color: #57795c; }
 .clientDashboard { display: grid; gap: 0; }
-.clientHero { position: relative; min-height: 300px; padding: clamp(24px, 4vw, 38px); border-radius: 22px; background: #242f68; color: #fff; box-shadow: 0 15px 34px rgb(34 47 103 / 14%); }
+.clientHero { position: relative; min-height: 285px; padding: 27px clamp(24px, 4vw, 38px) 82px; border-radius: 22px; background: #242f68; color: #fff; box-shadow: 0 15px 34px rgb(34 47 103 / 14%); }
 .clientHeroTop, .clientHeroTop > span:first-child { display: flex; align-items: center; }
 .clientHeroTop { justify-content: space-between; gap: 12px; }
 .clientHeroTop > span:first-child { gap: 9px; font-size: 11px; font-weight: 700; letter-spacing: .14em; }
 .clientHeroTag { padding: 7px 10px; border: 1px solid rgb(255 255 255 / 18%); border-radius: 18px; color: #d4d9ed; font-size: 9px; letter-spacing: .09em; }
-.clientHeroBody { display: grid; grid-template-columns: minmax(0, 1fr) minmax(220px, .7fr); align-items: center; gap: 28px; margin-top: 33px; }
-.clientHeroCopy { max-width: 570px; }
+.clientHeroBody { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 0; margin-top: 21px; text-align: center; }
+.clientHeroCopy { max-width: 620px; }
 .clientHeroEyebrow { margin: 0 0 11px; color: #c2cbe9; font-size: 9px; font-weight: 700; letter-spacing: .15em; }
-.clientHeroCopy h1 { margin: 0; font-family: var(--font-editorial); font-size: clamp(28px, 3.3vw, 39px); font-weight: 400; line-height: 1.12; }
-.clientHeroCopy > p:last-child { max-width: 480px; margin: 12px 0 0; color: #ccd2e7; font-size: 11px; line-height: 1.6; }
-.clientHeroStats { display: grid; gap: 8px; }
-.clientHeroStats div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid rgb(255 255 255 / 14%); border-radius: 9px; background: rgb(255 255 255 / 6%); }
+.clientHeroCopy h1 { margin: 0; font-family: var(--font-editorial); font-size: clamp(26px, 3vw, 34px); font-weight: 400; line-height: 1.12; }
+.clientHeroBalance { width: min(570px, 100%); margin-top: 13px; }
+.clientBalanceHeading { display: flex; align-items: center; justify-content: center; gap: 10px; color: #d7dced; font-size: 10px; }
+.clientAmountToggle { display: grid; width: 30px; height: 30px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; }
+.clientAmountToggle:hover, .clientAmountToggle:focus-visible { background: rgb(255 255 255 / 12%); }
+.clientAmountToggle:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.clientHeroStats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 4px; }
+.clientHeroStats div { display: grid; justify-items: center; gap: 6px; padding: 5px 10px; }
 .clientHeroStats span { color: #d7dced; font-size: 10px; }
-.clientHeroStats strong { color: #fff; font-size: 12px; white-space: nowrap; }
-.clientReceiptCard { position: relative; z-index: 1; display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 24px; margin: -38px 26px 0; padding: 12px; border-radius: 20px; background: #4262ad; color: #fff; box-shadow: 0 18px 34px rgb(37 52 98 / 20%); }
-.clientQrBox { display: flex; min-height: 174px; flex-direction: column; align-items: center; justify-content: center; gap: 7px; padding: 10px; border-radius: 14px; background: #fff; color: #28345e; }
-.clientQrBox img { display: block; width: 126px; height: 126px; image-rendering: pixelated; }
+.clientHeroStats strong { color: #fff; font-size: 15px; font-weight: 500; white-space: nowrap; }
+.clientBalanceNote { display: block; margin-top: 7px; color: #aeb8db; font-size: 8px; letter-spacing: .03em; }
+.clientReceiptCard { position: relative; z-index: 1; display: grid; grid-template-columns: 142px minmax(0, 1fr); gap: 19px; overflow: hidden; margin: -52px 26px 0; padding: 10px; border-radius: 18px; background: #4262ad; color: #fff; box-shadow: 0 18px 34px rgb(37 52 98 / 20%); }
+.clientReceiptCard::after { position: absolute; right: 12px; bottom: -53px; color: rgb(255 255 255 / 7%); content: "T"; font-family: var(--font-editorial); font-size: 154px; font-weight: 700; line-height: 1; pointer-events: none; }
+.clientQrBox { position: relative; z-index: 1; display: flex; min-height: 136px; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 8px; border-radius: 13px; background: #fff; color: #28345e; }
+.clientQrBox img { display: block; width: 100px; height: 100px; image-rendering: pixelated; }
 .clientQrBox small { font-size: 8px; font-weight: 700; letter-spacing: .12em; }
 .qrLoading, .qrUnavailable { display: grid; min-height: 130px; align-content: center; justify-items: center; gap: 9px; color: #78839a; font-size: 10px; text-align: center; }
 .qrUnavailable { color: #913f35; }
-.clientReceiptInfo { align-self: center; padding: 12px 16px 12px 0; }
+.clientReceiptInfo { position: relative; z-index: 1; align-self: center; padding: 9px 16px 9px 0; }
 .clientReceiptEyebrow { margin: 0 0 9px; color: #d8e0fb; font-size: 8px; font-weight: 700; letter-spacing: .15em; }
 .clientReceiptInfo h2 { max-width: 510px; margin: 0; font-family: var(--font-editorial); font-size: clamp(23px, 2.8vw, 32px); font-weight: 400; line-height: 1.1; }
 .clientReceiptInfo > p:not(.clientReceiptEyebrow) { margin: 8px 0 0; color: #e1e7fa; font-size: 11px; }
@@ -187,6 +200,67 @@
 .clientWorkspace .operationHeading .statusBadge { background: #fff4e5; }
 .clientWorkspace .operationList { margin-top: 0; }
 .clientWorkspace .operationCard > .clientTextButton { margin-left: 1px; color: #3e5b9e; }
+.clientBottomNav { display: none; }
+
+@media (max-width: 760px) {
+  .clientWorkspace { display: block; min-height: 100svh; background: #fff; }
+  .clientSidebar { display: none; }
+  .clientMain { min-height: 100svh; padding-bottom: calc(76px + env(safe-area-inset-bottom)); background: #fff; }
+  .clientMobileTopbar { display: flex; min-height: 74px; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 22px 4px; background: #242f68; color: #fff; }
+  .clientMobileBrand { gap: 11px; }
+  .clientMobileBrand strong { font-size: 11px; letter-spacing: .18em; }
+  .clientMobileBrand :global(.chadFlag) { width: 21px; height: 15px; }
+  .clientMobileSettings { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; }
+  .clientMobileSettings:hover, .clientMobileSettings:focus-visible { background: rgb(255 255 255 / 12%); }
+  .clientTopbar { display: none; }
+  .clientContent { width: 100%; padding: 0 16px 34px; }
+  .clientBanner { display: none; }
+  .clientHero { height: 320px; min-height: 320px; margin: 0 -16px; padding: 0 22px 80px; border-radius: 0; box-shadow: none; }
+  .clientHeroTop { display: none; }
+  .clientHeroBody { margin-top: 34px; }
+  .clientHeroEyebrow { margin-bottom: 6px; font-size: 10px; letter-spacing: .13em; }
+  .clientHeroCopy h1 { color: #d7dced; font-family: var(--font-sans); font-size: 13px; font-weight: 500; letter-spacing: .1em; text-transform: uppercase; }
+  .clientHeroBalance { width: 100%; margin-top: 14px; }
+  .clientBalanceHeading { gap: 8px; font-size: 11px; }
+  .clientAmountToggle { width: 34px; height: 34px; }
+  .clientHeroStats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 7px; }
+  .clientHeroStats div { gap: 5px; padding: 0 4px; }
+  .clientHeroStats span { font-size: 10px; }
+  .clientHeroStats strong { font-size: 14px; letter-spacing: .08em; }
+  .clientBalanceNote { margin-top: 8px; font-size: 8px; }
+  .clientReceiptCard { grid-template-columns: minmax(112px, 42%) minmax(0, 1fr); gap: 12px; margin: -80px 0 0; padding: 10px; border-radius: 19px; }
+  .clientReceiptCard::after { right: 3px; bottom: -42px; font-size: 145px; }
+  .clientQrBox { min-height: 158px; padding: 8px; border-radius: 14px; }
+  .clientQrBox img { width: min(100%, 110px); height: auto; aspect-ratio: 1; }
+  .qrLoading, .qrUnavailable { min-height: 118px; }
+  .clientQrBox small { font-size: 8px; }
+  .clientReceiptInfo { padding: 8px 7px 8px 0; }
+  .clientReceiptEyebrow { margin-bottom: 7px; font-size: 8px; }
+  .clientReceiptInfo h2 { font-size: clamp(18px, 5vw, 23px); }
+  .clientReceiptInfo > p:not(.clientReceiptEyebrow) { margin-top: 7px; font-size: 10px; }
+  .clientReceiptMeta { gap: 8px; margin-top: 10px; }
+  .clientReceiptMeta span { font-size: 8px; }
+  .clientReceiptMeta strong { font-size: 10px; }
+  .clientQrNote { margin-top: 9px; font-size: 8px; }
+  .clientTextButton { font-size: 9px; }
+  .clientQuickActions { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 23px 0 18px; }
+  .clientQuickActions button { gap: 7px; padding: 8px 1px; border: 0; background: transparent; }
+  .clientQuickActions button:hover { border-color: transparent; background: #f8f9fc; }
+  .quickIcon { width: 58px; height: 58px; }
+  .clientQuickActions button:nth-child(2) .quickIcon { background: #e8ecf7; color: #405da7; }
+  .clientQuickActions button:nth-child(3) .quickIcon { background: #fff4d5; color: #987000; }
+  .clientQuickActions button:nth-child(4) .quickIcon { background: #f8eedb; color: #9c7525; }
+  .clientQuickActions strong { font-size: 10px; }
+  .clientQuickActions small { font-size: 8px; text-align: center; }
+  .clientRecent, .clientPagePanel { padding: 18px 14px; border-radius: 14px; }
+  .clientPendingChoices, .clientFeeGrid { grid-template-columns: 1fr; }
+  .clientSectionHeading { align-items: flex-start; flex-direction: column; }
+  .clientBottomNav { position: fixed; z-index: 5; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px max(7px, env(safe-area-inset-bottom)); border-top: 1px solid #e7e8e4; background: rgb(255 255 255 / 96%); box-shadow: 0 -6px 20px rgb(34 47 103 / 5%); backdrop-filter: blur(12px); }
+  .clientBottomNav button { display: grid; min-height: 47px; justify-items: center; align-content: center; gap: 4px; border: 0; background: transparent; color: #8a918f; cursor: pointer; }
+  .clientBottomNav button span { font-size: 9px; }
+  .clientBottomNav button.clientBottomNavActive { color: #405da7; }
+  .clientBottomNav button.clientBottomNavActive span { font-weight: 700; }
+}
 
 @media (max-width: 700px) {
   .workspace { grid-template-columns: 1fr; }
@@ -203,31 +277,4 @@
   .amountGrid { grid-template-columns: 1fr; }
   .payoutForm { align-items: stretch; flex-direction: column; }
   .pendingSummary { grid-template-columns: 1fr; }
-  .clientWorkspace { grid-template-columns: 1fr; }
-  .clientSidebar { position: static; height: auto; padding: 12px 14px; border-right: 0; border-bottom: 1px solid #e4e7ef; }
-  .clientBrand { padding: 0 4px 11px; }
-  .clientProfile { padding: 11px 4px; }
-  .clientNavLabel { margin: 16px 4px 8px; }
-  .clientNav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .clientNav button { min-height: 38px; }
-  .clientSidebarNote { margin-top: 12px; }
-  .clientSignOut { position: absolute; top: 14px; right: 12px; padding: 8px; font-size: 0; }
-  .clientSignOut svg { width: 19px; height: 19px; }
-  .clientTopbar { min-height: 56px; padding: 0 15px; }
-  .clientRoleBadge { display: none !important; }
-  .clientContent { padding: 0 14px 28px; }
-  .clientBanner { margin: 0 -14px 20px; padding: 8px 14px; }
-  .clientHero { min-height: 0; padding: 21px; border-radius: 17px; }
-  .clientHeroBody { grid-template-columns: 1fr; gap: 20px; margin-top: 24px; }
-  .clientHeroStats { grid-template-columns: 1fr 1fr; }
-  .clientHeroStats div:first-child { grid-column: 1 / -1; }
-  .clientHeroStats strong { font-size: 10px; }
-  .clientReceiptCard { grid-template-columns: 1fr; gap: 9px; margin: 14px 0 0; padding: 12px; border-radius: 16px; }
-  .clientQrBox { min-height: 158px; }
-  .clientReceiptInfo { padding: 8px 9px 12px; }
-  .clientQuickActions { gap: 8px; margin: 18px 0; }
-  .clientQuickActions button { padding: 12px 5px; }
-  .clientQuickActions small { font-size: 8px; text-align: center; }
-  .clientFeeGrid { grid-template-columns: 1fr; }
-  .clientSectionHeading { align-items: flex-start; flex-direction: column; }
 }

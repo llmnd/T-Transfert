@@ -15,6 +15,7 @@ import {
   LogOut,
   Plus,
   QrCode,
+  Settings,
   ShieldCheck,
   Trash2,
   UserRound,
@@ -1069,6 +1070,7 @@ function ClientWorkspace({
   const [selectedReceiptId, setSelectedReceiptId] = useState("");
   const [generatedQr, setGeneratedQr] = useState<{ reference: string; dataUrl: string } | null>(null);
   const [qrErrorReference, setQrErrorReference] = useState("");
+  const [showPendingAmounts, setShowPendingAmounts] = useState(false);
   const pendingOperations = operations.filter((operation) => operation.status === "awaiting_payout");
   const activeReceipt = pendingOperations.find((operation) => operation.id === selectedReceiptId) ?? pendingOperations[0];
   const qrReference = activeReceipt?.qr_reference ?? "";
@@ -1109,6 +1111,10 @@ function ClientWorkspace({
     onNavigate("overview");
   }
 
+  function scrollToReceipt() {
+    document.getElementById("client-receipt-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   const initials = user.full_name
     .split(/\s+/)
     .filter(Boolean)
@@ -1120,8 +1126,9 @@ function ClientWorkspace({
     <main className={styles.clientWorkspace}>
       <aside className={styles.clientSidebar}>
         <div className={styles.clientBrand}>
-          <span className={styles.clientBrandIcon}><Building2 size={21} /></span>
+          <span className={styles.clientBrandIcon}>T</span>
           <span><strong>T TRANSFERT</strong><small>Sénégal <ChevronRight size={11} /> Tchad</small></span>
+          <span aria-label="Drapeau du Tchad" className="chadFlag" role="img"><i /><i /><i /></span>
         </div>
         <div className={styles.clientProfile}>
           <span className={styles.clientAvatar}>{initials}</span>
@@ -1154,6 +1161,21 @@ function ClientWorkspace({
       </aside>
 
       <section className={styles.clientMain}>
+        <header className={styles.clientMobileTopbar}>
+          <span className={styles.clientMobileBrand}>
+            <span className={styles.clientMobileBrandSeal}>T</span>
+            <strong>T TRANSFERT</strong>
+            <span aria-label="Drapeau du Tchad" className="chadFlag" role="img"><i /><i /><i /></span>
+          </span>
+          <button
+            aria-label="Paramètres de sécurité"
+            className={styles.clientMobileSettings}
+            onClick={() => onNavigate("security")}
+            type="button"
+          >
+            <Settings size={24} />
+          </button>
+        </header>
         <header className={styles.clientTopbar}>
           <div className={styles.clientBreadcrumb}>
             <span>Votre espace</span><ChevronRight size={15} /><strong>{pageTitles[page] ?? "Accueil"}</strong>
@@ -1177,23 +1199,36 @@ function ClientWorkspace({
               <section className={styles.clientHero}>
                 <div className={styles.clientHeroTop}>
                   <span><Building2 size={17} /> T TRANSFERT</span>
-                  <span className={styles.clientHeroTag}>ESPACE BÉNÉFICIAIRE</span>
+                  <span className={styles.clientHeroTag}>SN ↔ TD</span>
                 </div>
                 <div className={styles.clientHeroBody}>
                   <div className={styles.clientHeroCopy}>
-                    <p className={styles.clientHeroEyebrow}>VOS RETRAITS EN ESPÈCES</p>
-                    <h1>Bonjour {user.full_name.split(/\s+/)[0]},<br />vos transferts vous attendent.</h1>
-                    <p>Les sommes ci-dessous correspondent uniquement aux transferts en attente de retrait. Ce n’est pas un solde de portefeuille.</p>
+                    <p className={styles.clientHeroEyebrow}>VOS TRANSFERTS EN ESPÈCES</p>
+                    <h1>Retraits en attente</h1>
                   </div>
-                  <div className={styles.clientHeroStats}>
-                    <div><span>Transferts à retirer</span><strong>{pendingOperations.length}</strong></div>
-                    <div><span>Total en XAF</span><strong>{formatCents(pendingByCurrency.XAF, "XAF")}</strong></div>
-                    <div><span>Total en XOF</span><strong>{formatCents(pendingByCurrency.XOF, "XOF")}</strong></div>
+                  <div className={styles.clientHeroBalance}>
+                    <div className={styles.clientBalanceHeading}>
+                      <span>{pendingOperations.length} transfert(s) à retirer</span>
+                      <button
+                        aria-label={showPendingAmounts ? "Masquer les montants" : "Afficher les montants"}
+                        aria-pressed={showPendingAmounts}
+                        className={styles.clientAmountToggle}
+                        onClick={() => setShowPendingAmounts((visible) => !visible)}
+                        type="button"
+                      >
+                        {showPendingAmounts ? <EyeOff size={18} /> : <Eye size={18} />}
+                      </button>
+                    </div>
+                    <div className={styles.clientHeroStats}>
+                      <div><span>En attente · XAF</span><strong>{showPendingAmounts ? formatCents(pendingByCurrency.XAF, "XAF") : "••••••"}</strong></div>
+                      <div><span>En attente · XOF</span><strong>{showPendingAmounts ? formatCents(pendingByCurrency.XOF, "XOF") : "••••••"}</strong></div>
+                    </div>
+                    <small className={styles.clientBalanceNote}>Montants à retirer uniquement · aucun solde de portefeuille</small>
                   </div>
                 </div>
               </section>
 
-              <section className={styles.clientReceiptCard}>
+              <section className={styles.clientReceiptCard} id="client-receipt-card">
                 <div className={styles.clientQrBox}>
                   {activeReceipt?.qr_reference ? (
                     generatedQr?.reference === activeReceipt.qr_reference ? (
@@ -1212,7 +1247,7 @@ function ClientWorkspace({
                   ) : (
                     <div className={styles.qrLoading}><QrCode size={28} /><span>Aucun transfert en attente</span></div>
                   )}
-                  {activeReceipt ? <small>REÇU SÉCURISÉ</small> : null}
+                  {activeReceipt ? <small>QR DU REÇU</small> : null}
                 </div>
                 <div className={styles.clientReceiptInfo}>
                   <p className={styles.clientReceiptEyebrow}>VOTRE REÇU DE TRANSFERT</p>
@@ -1224,7 +1259,7 @@ function ClientWorkspace({
                         <span>Référence<strong>{activeReceipt.receipt_number}</strong></span>
                         <span>À retirer<strong>{formatAmount(activeReceipt.amount_to_receive, activeReceipt.destination_currency)}</strong></span>
                       </div>
-                      <small className={styles.clientQrNote}>Le QR contient une référence de reçu; il ne remplace pas la vérification de votre identité. La lecture par scanner n’est pas encore activée.</small>
+                      <small className={styles.clientQrNote}>Pièce d’identité obligatoire au retrait. Ce QR ne la remplace pas.</small>
                       <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">
                         Voir tous mes transferts <ArrowRight size={16} />
                       </button>
@@ -1242,8 +1277,11 @@ function ClientWorkspace({
               </section>
 
               <div className={styles.clientQuickActions}>
+                <button onClick={scrollToReceipt} type="button">
+                  <span className={styles.quickIcon}><QrCode size={19} /></span><strong>Mon reçu</strong><small>Afficher le QR</small>
+                </button>
                 <button onClick={() => onNavigate("transfers")} type="button">
-                  <span className={styles.quickIcon}><Clock3 size={19} /></span><strong>Historique</strong><small>Voir mes transferts</small>
+                  <span className={styles.quickIcon}><Clock3 size={19} /></span><strong>Transferts</strong><small>Voir l’historique</small>
                 </button>
                 <button onClick={() => onNavigate("pricing")} type="button">
                   <span className={styles.quickIcon}><BadgePercent size={19} /></span><strong>Tarifs</strong><small>Consulter les frais</small>
@@ -1336,6 +1374,23 @@ function ClientWorkspace({
             </section>
           ) : null}
         </div>
+        <nav aria-label="Navigation principale du compte" className={styles.clientBottomNav}>
+          {navigation.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                aria-current={page === item.id ? "page" : undefined}
+                className={page === item.id ? styles.clientBottomNavActive : ""}
+                key={item.id}
+                onClick={() => onNavigate(item.id)}
+                type="button"
+              >
+                <Icon size={21} />
+                <span>{item.label}</span>
+              </button>
+            );
+          })}
+        </nav>
       </section>
     </main>
   );
