@@ -196,6 +196,8 @@ async def open_agent_cash_session(
         opening_balance=payload.opening_balance,
         opening_expected_balance=expected_balance,
         opening_variance=opening_variance,
+        closer=None,
+        adjustments=[],
     )
     session.add(cash_session)
     try:

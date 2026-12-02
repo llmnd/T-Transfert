@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import uuid4
 
 import pytest
+from sqlalchemy import inspect
 from fastapi.testclient import TestClient
 
 
@@ -508,6 +509,11 @@ def test_agent_opens_cash_session_and_traces_handover_variance(
     assert response.json()["opening_expected_balance"] == "1200.00"
     assert response.json()["opening_variance"] == "-20.00"
     assert response.json()["opened_by"]["id"] == str(agent.id)
+    opened_session = next(
+        item for item in queue_session.added if isinstance(item, CashSession)
+    )
+    assert inspect(opened_session).attrs.closer.loaded_value is None
+    assert inspect(opened_session).attrs.adjustments.loaded_value == []
     assert queue_session.committed
 
 
