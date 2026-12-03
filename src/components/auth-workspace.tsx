@@ -4885,6 +4885,9 @@ function ClientWorkspace({
                 <p>Les montants de l’accueil réunissent XAF et XOF à parité 1:1. Ils sont estimatifs; pour un retrait Wave, 1 % est déduit du montant remis.</p>
                 <p>Les comptes clients créés manuellement pour les tests ne sont pas vérifiés par SMS. Ne partagez pas votre reçu avec une personne inconnue.</p>
               </div>
+              <button className={styles.clientSignOut} onClick={onSignOut} type="button">
+                <LogOut size={16} /> Se déconnecter
+              </button>
             </section>
           ) : null}
         </div>
@@ -5053,7 +5056,7 @@ function ThermalReceiptPreview({
     QRCode.toDataURL(receipt.qr_reference, {
       errorCorrectionLevel: "M",
       margin: 1,
-      width: 240,
+      width: 360,
     })
       .then((dataUrl) => {
         if (active) setQrDataUrl(dataUrl);
@@ -5167,7 +5170,7 @@ function ThermalReceiptPreview({
         <p className={styles.thermalReceiptStatus}>Statut : {operationStatus(receipt.status)}</p>
         {qrDataUrl ? (
           <div className={styles.thermalReceiptQr}>
-            <Image alt="QR à présenter au point de retrait" height={120} src={qrDataUrl} unoptimized width={120} />
+            <Image alt="QR à présenter au point de retrait" height={360} src={qrDataUrl} unoptimized width={360} />
             <small>Référence de retrait · pièce d’identité obligatoire</small>
           </div>
         ) : null}

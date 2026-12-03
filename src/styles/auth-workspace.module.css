@@ -434,7 +434,8 @@
   .clientQrInner { display: grid; justify-items: center; gap: 8px; width: min(60vw, 229px); margin: 0 auto; padding: 8px; border-radius: 20px; background: #fff; color: #28345e; }
   .clientQrInner img { width: calc(100% + 16px); height: auto; }
   .clientQrInner small { color: #28345e; font-size: 12px !important; }
-  .clientReceiptCardEmpty .clientQrInner { aspect-ratio: 1; }
+  .clientReceiptCardEmpty .clientQrBox { padding: 10px 14px; }
+  .clientReceiptCardEmpty .clientQrInner { width: min(54vw, 190px); aspect-ratio: auto; padding: 12px; }
   .qrLoading, .qrUnavailable { min-height: 0; padding: 10px; font-size: 13px !important; }
   .clientReceiptCard .clientReceiptInfo { align-self: stretch; margin: 0; padding: 18px 4px 0; border-radius: 0; background: transparent; box-shadow: none; color: #27313b; text-align: left; }
   .clientReceiptCardEmpty .clientReceiptInfo { display: none; }
@@ -453,7 +454,8 @@
   .clientReceiptMeta strong { color: #25335e; }
   .clientQrNote { margin-top: 9px; color: #8992a1; font-size: 12px !important; }
   .clientTextButton { font-size: 14px !important; }
-  .clientReceiptCardEmpty .qrLoading svg { width: 48px; height: 48px; color: #4262ad; }
+  .clientReceiptCardEmpty .qrLoading { gap: 8px; padding: 4px; }
+  .clientReceiptCardEmpty .qrLoading svg { width: 96px; height: 96px; color: #4262ad; }
   .clientReceiptCard .clientTextButton { width: 100%; justify-content: center; border-color: #dfe3e9; }
   .clientQuickActions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px 4px; margin: 22px 0 8px; }
   .clientQuickActions button { gap: 8px; padding: 6px 0; border: 0; background: transparent; }
@@ -468,6 +470,28 @@
   .clientRecent, .clientPagePanel { padding: 18px 14px; border-radius: 14px; }
   .clientPendingChoices, .clientFeeGrid { grid-template-columns: 1fr; }
   .clientSectionHeading { align-items: flex-start; flex-direction: column; }
+  .clientWorkspace .clientPagePanel { min-width: 0; width: 100%; }
+  .clientWorkspace .clientCountBadge { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .clientWorkspace .clientHistorySearch { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .clientWorkspace .clientHistorySearch .searchField { width: 100%; min-width: 0; }
+  .clientWorkspace .clientHistorySearch .secondaryButton { width: 100%; }
+  .clientWorkspace .operationList,
+  .clientWorkspace .operationCard,
+  .clientWorkspace .operationDetails { min-width: 0; max-width: 100%; }
+  .clientWorkspace .operationCard { padding: 14px; }
+  .clientWorkspace .operationHeading { flex-wrap: wrap; min-width: 0; }
+  .clientWorkspace .operationHeading > div { min-width: 0; max-width: 100%; }
+  .clientWorkspace .operationHeading strong,
+  .clientWorkspace .operationHeading div > span,
+  .clientWorkspace .route,
+  .clientWorkspace .people { overflow-wrap: anywhere; }
+  .clientWorkspace .operationHeading > span { max-width: 100%; white-space: normal; }
+  .clientWorkspace .amountGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .clientWorkspace .amountGrid > div { min-width: 0; }
+  .clientWorkspace .amountGrid strong { overflow-wrap: anywhere; }
+  .clientWorkspace .operationCard > .clientTextButton,
+  .clientWorkspace .operationCard > .receiptDownloadButton { width: 100%; justify-content: center; }
+  .clientWorkspace .adminOperationsPagination { flex-wrap: wrap; }
   .clientBottomNav { position: fixed; z-index: 5; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); padding: 8px 8px max(7px, env(safe-area-inset-bottom)); border-top: 1px solid #e7e8e4; background: rgb(255 255 255 / 96%); box-shadow: 0 -6px 20px rgb(34 47 103 / 5%); backdrop-filter: blur(12px); }
   .clientBottomNav button { display: grid; min-height: 47px; justify-items: center; align-content: center; gap: 4px; border: 0; background: transparent; color: #8a918f; cursor: pointer; }
   .clientBottomNav button span { font-size: 12px !important; }
@@ -542,7 +566,7 @@
 .thermalAmountTotal { margin: 12px 0 8px; padding-top: 9px; border-top: 1px solid #252a30; font-size: 11px; font-weight: 700; }
 .thermalReceiptStatus { margin: 10px 0; padding: 7px; background: #f0f2f6; font-size: 9px; font-weight: 700; text-align: center; }
 .thermalReceiptQr { display: grid; justify-items: center; gap: 5px; margin: 13px auto 8px; text-align: center; }
-.thermalReceiptQr img { display: block; width: 30mm; height: 30mm; }
+.thermalReceiptQr img { display: block; width: 42mm; height: 42mm; }
 .thermalReceiptQr small, .thermalReceiptQrError { color: #41464d; font-size: 12px; }
 .thermalReceiptQrError { text-align: center; }
 .thermalReceiptFooter { margin-top: 17px; padding-top: 10px; border-top: 1px dashed #9ca1a8; text-align: center; }
