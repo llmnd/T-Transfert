@@ -454,7 +454,7 @@ function parseScaledDecimal(value: string, scale: number): bigint | null {
   return BigInt(`${match[1]}${match[2]}${fraction}`);
 }
 
-function formatCents(cents: bigint, currency: CurrencyCode): string {
+function formatCents(cents: bigint, currency: CurrencyCode | "FCFA"): string {
   const hundred = BigInt(100);
   const negative = cents < BigInt(0);
   const absoluteCents = negative ? -cents : cents;
@@ -4437,6 +4437,7 @@ function ClientWorkspace({
   const pendingOperations = operations.filter(
     (operation) => operation.status === "awaiting_payout" && operation.direction !== "sent",
   );
+  const totalPendingCents = pendingByCurrency.XAF + pendingByCurrency.XOF;
   const activeReceipt = pendingOperations.find((operation) => operation.id === selectedReceiptId) ?? pendingOperations[0];
   const qrReference = activeReceipt?.qr_reference ?? "";
   const navigation = [
@@ -4517,6 +4518,19 @@ function ClientWorkspace({
     onNavigate(nextPage);
   }
 
+  function renderEmptyReceiptInfo() {
+    return (
+      <>
+        <p className={styles.clientReceiptEyebrow}>VOTRE REÇU DE TRANSFERT</p>
+        <h2>Aucun retrait en attente.</h2>
+        <p>Vos transferts et reçus apparaîtront ici.</p>
+        <button className={styles.clientTextButton} onClick={() => navigateTo("transfers")} type="button">
+          Mes transferts <ArrowRight size={16} />
+        </button>
+      </>
+    );
+  }
+
   function showReceipt(operation: TransferOperation) {
     setSelectedReceiptId(operation.id);
     onNavigate("overview");
@@ -4578,6 +4592,7 @@ function ClientWorkspace({
           </div>
         ) : null}
         <header className={styles.clientMobileTopbar}>
+          <span aria-hidden="true" className={styles.clientMobileSpacer} />
           <span className={styles.clientMobileBrand}>
             <span className={styles.clientMobileBrandSeal}>T</span>
             <strong>T TRANSFERT</strong>
@@ -4621,8 +4636,10 @@ function ClientWorkspace({
                     <h1>Retraits en attente</h1>
                   </div>
                   <div className={styles.clientHeroBalance}>
-                    <div className={styles.clientBalanceHeading}>
-                      <span>{pendingOperations.length} transfert(s) à retirer</span>
+                    <div className={styles.clientBalanceRow}>
+                      <div className={styles.clientHeroStats}>
+                        <div><strong>{showPendingAmounts ? formatCents(totalPendingCents, "FCFA") : "••••••"}</strong></div>
+                      </div>
                       <button
                         aria-label={showPendingAmounts ? "Masquer les montants" : "Afficher les montants"}
                         aria-pressed={showPendingAmounts}
@@ -4633,35 +4650,36 @@ function ClientWorkspace({
                         {showPendingAmounts ? <EyeOff size={18} /> : <Eye size={18} />}
                       </button>
                     </div>
-                    <div className={styles.clientHeroStats}>
-                      <div><span>En attente · XAF</span><strong>{showPendingAmounts ? formatCents(pendingByCurrency.XAF, "XAF") : "••••••"}</strong></div>
-                      <div><span>En attente · XOF</span><strong>{showPendingAmounts ? formatCents(pendingByCurrency.XOF, "XOF") : "••••••"}</strong></div>
-                    </div>
-                    <small className={styles.clientBalanceNote}>Estimations espèces, pas un solde. Sur Tchad → Sénégal, le retrait Wave réduit le montant de 1 %.</small>
+                    <span className={styles.clientBalanceHeading}>{pendingOperations.length} à retirer</span>
                   </div>
                 </div>
               </section>
 
-              <section className={styles.clientReceiptCard} id="client-receipt-card">
+              <section
+                className={`${styles.clientReceiptCard} ${activeReceipt ? "" : styles.clientReceiptCardEmpty}`}
+                id="client-receipt-card"
+              >
                 <div className={styles.clientQrBox}>
-                  {activeReceipt?.qr_reference ? (
-                    generatedQr?.reference === activeReceipt.qr_reference ? (
-                      <Image
-                        alt={`QR du reçu ${activeReceipt.receipt_number}`}
-                        height={126}
-                        src={generatedQr.dataUrl}
-                        unoptimized
-                        width={126}
-                      />
-                    ) : qrErrorReference === activeReceipt.qr_reference ? (
-                      <div className={styles.qrUnavailable}><QrCode size={28} /><span>QR indisponible</span></div>
+                  <div className={styles.clientQrInner}>
+                    {activeReceipt?.qr_reference ? (
+                      generatedQr?.reference === activeReceipt.qr_reference ? (
+                        <Image
+                          alt={`QR du reçu ${activeReceipt.receipt_number}`}
+                          height={126}
+                          src={generatedQr.dataUrl}
+                          unoptimized
+                          width={126}
+                        />
+                      ) : qrErrorReference === activeReceipt.qr_reference ? (
+                        <div className={styles.qrUnavailable}><QrCode size={28} /><span>QR indisponible</span></div>
+                      ) : (
+                        <div className={styles.qrLoading}><QrCode size={28} /><span>Préparation du QR…</span></div>
+                      )
                     ) : (
-                      <div className={styles.qrLoading}><QrCode size={28} /><span>Préparation du QR…</span></div>
-                    )
-                  ) : (
-                    <div className={styles.qrLoading}><QrCode size={28} /><span>Aucun transfert en attente</span></div>
-                  )}
-                  {activeReceipt ? <small>QR DU REÇU</small> : null}
+                      <div className={styles.qrLoading}><QrCode size={28} /><span>Aucun transfert en attente</span></div>
+                    )}
+                    <small>QR DU REÇU</small>
+                  </div>
                 </div>
                 <div className={styles.clientReceiptInfo}>
                   <p className={styles.clientReceiptEyebrow}>VOTRE REÇU DE TRANSFERT</p>
@@ -4683,13 +4701,7 @@ function ClientWorkspace({
                       </button>
                     </>
                   ) : (
-                    <>
-                      <h2>Vous n’avez pas de retrait en attente.</h2>
-                      <p>Les nouveaux transferts envoyés ou reçus associés à votre numéro apparaîtront ici.</p>
-                      <button className={styles.clientTextButton} onClick={() => navigateTo("transfers")} type="button">
-                        Consulter l’historique <ArrowRight size={16} />
-                      </button>
-                    </>
+                    renderEmptyReceiptInfo()
                   )}
                 </div>
               </section>
@@ -4708,6 +4720,12 @@ function ClientWorkspace({
                   <span className={styles.quickIcon}><ShieldCheck size={19} /></span><strong>Sécurité</strong><small>Conseils du compte</small>
                 </button>
               </div>
+
+              {!activeReceipt ? (
+                <div className={`${styles.clientReceiptInfo} ${styles.clientMobileEmptyReceiptInfo}`}>
+                  {renderEmptyReceiptInfo()}
+                </div>
+              ) : null}
 
               {pendingOperations.length > 1 ? (
                 <section className={styles.clientRecent}>
@@ -4864,6 +4882,7 @@ function ClientWorkspace({
               <div className={styles.clientSecurityNotice}>
                 <strong>Au moment du retrait</strong>
                 <p>Présentez votre pièce d’identité à l’agent. Le QR affiche une référence de reçu et ne remplace pas le contrôle d’identité.</p>
+                <p>Les montants de l’accueil réunissent XAF et XOF à parité 1:1. Ils sont estimatifs; pour un retrait Wave, 1 % est déduit du montant remis.</p>
                 <p>Les comptes clients créés manuellement pour les tests ne sont pas vérifiés par SMS. Ne partagez pas votre reçu avec une personne inconnue.</p>
               </div>
             </section>
