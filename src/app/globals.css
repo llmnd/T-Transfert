@@ -31,6 +31,9 @@ body {
 }
 
 button, input, select, textarea { font: inherit; }
+body :is(p, span, small, label, button, input, select, textarea, strong, em, li, time, legend, summary, th, td, a, caption, dt, dd, figcaption, blockquote) {
+  font-size: max(12px, 1em) !important;
+}
 button { color: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 2px solid var(--jade);

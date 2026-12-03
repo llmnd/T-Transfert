@@ -500,20 +500,20 @@
 .clientReceiptCard .clientTextButton { min-height: 36px; margin-top: 13px; padding: 0 12px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 8px; background: #fff; color: #2e447a; font-size: 11px; font-weight: 700; }
 .clientReceiptCard .clientTextButton:hover { transform: translateY(-1px); background: #eef2ff; color: #24396d; text-decoration: none; }
 .clientReceiptCard .clientTextButton:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
-.thermalReceipt { box-sizing: border-box; width: 80mm; max-width: 100%; margin: 18px auto; padding: 7mm 6mm; background: #fff; color: #17191c; font-family: Arial, Helvetica, sans-serif; font-size: 10px; line-height: 1.45; box-shadow: 0 4px 20px rgb(30 40 60 / 10%); overflow-wrap: anywhere; }
+.thermalReceipt { box-sizing: border-box; width: 80mm; max-width: 100%; margin: 18px auto; padding: 7mm 6mm; background: #fff; color: #17191c; font-family: Arial, Helvetica, sans-serif; font-size: 13px; line-height: 1.5; box-shadow: 0 4px 20px rgb(30 40 60 / 10%); overflow-wrap: anywhere; }
 .thermalBrand { display: flex; align-items: center; justify-content: center; gap: 9px; margin-bottom: 18px; color: #293d78; }
 .thermalBrandSeal { display: grid; width: 34px; height: 34px; place-items: center; border: 2px solid #293d78; border-radius: 50%; color: #293d78; font-family: Georgia, serif; font-size: 23px; font-weight: 700; line-height: 1; }
 .thermalBrand div { display: grid; gap: 3px; }
 .thermalBrand strong { font-size: 13px; letter-spacing: .13em; }
-.thermalBrand small { color: #69758d; font-size: 8px; font-weight: 700; letter-spacing: .12em; }
-.thermalReceiptTitle { margin: 0; color: #17191c; font-size: 12px; font-weight: 700; text-align: center; }
-.thermalReceiptReference { margin: 4px 0 0; font-size: 10px; font-weight: 700; text-align: center; }
+.thermalBrand small { color: #41464d; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.thermalReceiptTitle { margin: 0; color: #17191c; font-size: 16px; font-weight: 700; text-align: center; }
+.thermalReceiptReference { margin: 4px 0 0; font-size: 13px; font-weight: 700; text-align: center; }
 .thermalDivider { height: 0; margin: 11px 0; border-top: 1px dashed #9ca1a8; }
-.thermalReceiptDate { margin: 3px 0; color: #41464d; font-size: 9px; }
+.thermalReceiptDate { margin: 3px 0; color: #30343a; font-size: 12px; }
 .thermalReceiptSection { margin: 10px 0; }
-.thermalReceiptSection h3 { margin: 0 0 5px; color: #626a74; font-size: 8px; font-weight: 700; letter-spacing: .1em; }
-.thermalReceiptSection p { margin: 2px 0; font-size: 10px; }
-.thermalReceiptSection p:nth-of-type(2) { color: #5e6670; }
+.thermalReceiptSection h3 { margin: 0 0 5px; color: #30343a; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+.thermalReceiptSection p { margin: 2px 0; font-size: 13px; }
+.thermalReceiptSection p:nth-of-type(2) { color: #41464d; }
 .thermalAmountRow, .thermalAmountTotal { display: flex; justify-content: space-between; gap: 10px; margin: 7px 0; }
 .thermalAmountRow span, .thermalAmountTotal span { color: #4c535c; }
 .thermalAmountRow strong, .thermalAmountTotal strong { text-align: right; }
@@ -521,11 +521,11 @@
 .thermalReceiptStatus { margin: 10px 0; padding: 7px; background: #f0f2f6; font-size: 9px; font-weight: 700; text-align: center; }
 .thermalReceiptQr { display: grid; justify-items: center; gap: 5px; margin: 13px auto 8px; text-align: center; }
 .thermalReceiptQr img { display: block; width: 30mm; height: 30mm; }
-.thermalReceiptQr small, .thermalReceiptQrError { color: #5e6670; font-size: 8px; }
+.thermalReceiptQr small, .thermalReceiptQrError { color: #41464d; font-size: 12px; }
 .thermalReceiptQrError { text-align: center; }
 .thermalReceiptFooter { margin-top: 17px; padding-top: 10px; border-top: 1px dashed #9ca1a8; text-align: center; }
 .thermalReceiptFooter p { margin: 0 0 4px; font-weight: 700; }
-.thermalReceiptFooter small { color: #5e6670; font-size: 8px; }
+.thermalReceiptFooter small { color: #41464d; font-size: 12px; }
 
 @page {
   size: 80mm auto;

@@ -4604,7 +4604,7 @@ function ClientWorkspace({
         <div className={styles.clientContent}>
           <div className={styles.clientBanner}>
             <ShieldCheck size={17} />
-            <span>Consultez l’historique des transferts envoyés et reçus, et générez vos reçus à tout moment.</span>
+            <span>Consultez l’historique de vos transferts et téléchargez vos reçus à tout moment.</span>
           </div>
           {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
 
@@ -4676,7 +4676,7 @@ function ClientWorkspace({
                       <small className={styles.clientQrNote}>Pièce d’identité obligatoire au retrait. Ce QR ne la remplace pas.</small>
                       <ReceiptDownloadButton
                         endpoint={`/api/client/transfers/${encodeURIComponent(activeReceipt.id)}/receipt`}
-                        label="Générer le reçu de dépôt"
+                        label="Télécharger le reçu"
                       />
                       <button className={styles.clientTextButton} onClick={() => navigateTo("transfers")} type="button">
                         Voir tous mes transferts <ArrowRight size={16} />
@@ -4914,7 +4914,7 @@ function OperationList({
           {clientView ? (
             <ReceiptDownloadButton
               endpoint={`/api/client/transfers/${encodeURIComponent(operation.id)}/receipt`}
-              label="Voir / réimprimer le reçu"
+              label="Télécharger le reçu"
             />
           ) : null}
         </article>
@@ -5067,7 +5067,7 @@ function ThermalReceiptPreview({
       <div className={styles.receiptActions}>
         <p>Format ticket thermique · largeur 80 mm</p>
         <button className={styles.primaryButton} disabled={qrPending} onClick={() => window.print()} type="button">
-          <Printer size={17} /> {qrPending ? "Préparation du QR…" : "Imprimer ou enregistrer en PDF"}
+          <Printer size={17} /> {qrPending ? "Préparation du QR…" : "Télécharger en PDF ou imprimer"}
         </button>
         <small>Dans la fenêtre d’impression, choisissez une imprimante thermique 80 mm ou « Enregistrer au format PDF ».</small>
         <button className={styles.clientTextButton} onClick={onClose} type="button">Fermer l’aperçu</button>
