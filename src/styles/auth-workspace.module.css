@@ -25,8 +25,8 @@
 .authRouteLocation small { color: #bdc8e9; font-size: 8px; font-style: normal; font-weight: 700; letter-spacing: .12em; }
 .authRouteLocation strong { margin-top: 5px; color: #fff; font-size: 13px; }
 .authRouteLocation em { margin-top: 2px; color: #d3daf0; font-size: 10px; font-style: normal; }
-.authRouteLine { display: flex; align-items: center; gap: 6px; color: #f0cf69; }
-.authRouteLine span { width: 100%; border-top: 1px dashed rgb(240 207 105 / 72%); }
+.authRouteLine { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 5px; color: #f0cf69; }
+.authRouteLine span { border-top: 1px dashed rgb(240 207 105 / 72%); }
 .authStoryFeatures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 11px; margin-top: 30px; }
 .authStoryFeatures > div { display: flex; min-width: 0; align-items: center; gap: 9px; padding: 12px; border: 1px solid rgb(255 255 255 / 12%); border-radius: 11px; background: rgb(10 22 58 / 15%); }
 .authStoryFeatures > div > span { display: grid; width: 31px; height: 31px; flex: 0 0 auto; place-items: center; border-radius: 9px; background: rgb(255 255 255 / 10%); color: #f1d57f; }
