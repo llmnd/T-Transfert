@@ -1,0 +1,412 @@
+.page {
+  display: grid;
+  min-height: 100vh;
+  place-items: center;
+  padding: clamp(16px, 4vw, 36px);
+  background:
+    radial-gradient(circle at 50% 0, rgb(82 120 207 / 12%), transparent 34rem),
+    #f3f5fa;
+  color: #1b2540;
+}
+
+.card {
+  width: min(100%, 560px);
+  overflow: hidden;
+  border: 1px solid #e3e8f1;
+  border-radius: 28px;
+  background: #fff;
+  box-shadow: 0 24px 70px rgb(22 37 78 / 12%);
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 76px;
+  border-bottom: 1px solid #edf0f5;
+  color: #1e2d5a;
+  font-size: 15px;
+  letter-spacing: 0.1em;
+}
+
+.brandSeal {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border-radius: 50%;
+  background: #233768;
+  color: #fff;
+  font-family: Georgia, serif;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.heading {
+  padding: 28px 30px 0;
+  text-align: center;
+}
+
+.eyebrow {
+  color: #68748b;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+}
+
+.heading h1 {
+  margin: 8px 0 0;
+  color: #1e2d5a;
+  font-size: clamp(22px, 5vw, 30px);
+  line-height: 1.18;
+}
+
+.summary {
+  display: grid;
+  gap: 16px;
+  margin: 22px 24px 18px;
+  padding: 20px;
+  border-radius: 18px;
+  background: #f6f8fc;
+}
+
+.summary div {
+  display: grid;
+  gap: 4px;
+}
+
+.summary span,
+.reference span {
+  color: #68748b;
+  font-size: 13px;
+}
+
+.summary strong {
+  color: #202b49;
+  font-size: 16px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.summary div:nth-child(2) strong {
+  color: #20386d;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+}
+
+.qrCard {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  margin: 0 24px;
+  padding: 22px 18px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #2d4d9b, #456bc3);
+  color: #fff;
+  text-align: center;
+}
+
+.qrFrame {
+  display: grid;
+  width: min(100%, 280px);
+  aspect-ratio: 1;
+  place-items: center;
+  padding: 10px;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.qrImage {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.qrPlaceholder {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  color: #2d4d9b;
+}
+
+.qrCard h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.qrCard p {
+  max-width: 380px;
+  margin: 0;
+  color: #e4e9f8;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.accountSection {
+  display: grid;
+  gap: 18px;
+  padding: 22px 24px 26px;
+}
+
+.accountIntro {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  color: #305b45;
+}
+
+.accountIntro svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+}
+
+.accountIntro strong {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+}
+
+.accountIntro p,
+.accountDetails > p {
+  margin: 5px 0 0;
+  color: #68748b;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.accountDetails {
+  padding-top: 16px;
+  border-top: 1px solid #e9edf4;
+}
+
+.accountDetails summary {
+  color: #263b70;
+  cursor: pointer;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.accountDetails[open] summary {
+  margin-bottom: 10px;
+}
+
+.prefilledDetails {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0;
+}
+
+.prefilledDetails div {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.7fr) 1.3fr;
+  gap: 12px;
+}
+
+.prefilledDetails dt {
+  color: #68748b;
+  font-size: 13px;
+}
+
+.prefilledDetails dd {
+  margin: 0;
+  color: #202b49;
+  font-size: 14px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+
+.accountForm {
+  display: grid;
+  gap: 13px;
+}
+
+.accountForm label {
+  display: grid;
+  gap: 6px;
+  color: #394661;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.accountForm input {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 12px;
+  border: 1px solid #d5dce8;
+  border-radius: 11px;
+  background: #fff;
+  color: #18233d;
+  font: inherit;
+  font-size: 16px;
+}
+
+.accountForm input:focus-visible,
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.signInLink:focus-visible {
+  outline: 3px solid rgb(70 107 195 / 30%);
+  outline-offset: 2px;
+}
+
+.primaryButton,
+.secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  min-height: 48px;
+  border-radius: 12px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.primaryButton {
+  width: 100%;
+  border: 0;
+  background: #243a73;
+  color: #fff;
+}
+
+.primaryButton:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+
+.secondaryButton {
+  padding: 0 18px;
+  border: 1px solid #d9e0eb;
+  background: #fff;
+  color: #243a73;
+}
+
+.signInLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 14px;
+  color: #344d89;
+  font-size: 14px;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.errorText {
+  margin: 0;
+  color: #a23030;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.successText {
+  margin: 0;
+  color: #276344;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.closedState {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 38px 28px 42px;
+  color: #284377;
+  text-align: center;
+}
+
+.closedState p {
+  margin: 0;
+  color: #1e2d5a;
+  font-size: 21px;
+  font-weight: 750;
+}
+
+.closedState > span {
+  max-width: 390px;
+  color: #68748b;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.reference {
+  display: grid;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: #f3f6fb;
+}
+
+.reference strong {
+  color: #20386d;
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+
+.message {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  min-height: 250px;
+  padding: 32px 24px;
+  align-content: center;
+  color: #68748b;
+  text-align: center;
+}
+
+.message h1 {
+  margin: 0;
+  color: #1e2d5a;
+  font-size: 24px;
+}
+
+.message p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 520px) {
+  .page {
+    display: block;
+    padding: 10px;
+  }
+
+  .card {
+    width: 100%;
+    border-radius: 21px;
+  }
+
+  .header {
+    min-height: 64px;
+  }
+
+  .heading {
+    padding: 24px 18px 0;
+  }
+
+  .summary {
+    margin: 18px 14px 14px;
+    padding: 16px;
+  }
+
+  .qrCard {
+    gap: 10px;
+    margin: 0 14px;
+    padding: 16px 12px;
+  }
+
+  .qrFrame {
+    width: min(78vw, 260px);
+    padding: 8px;
+  }
+
+  .accountSection {
+    padding: 18px 16px 22px;
+  }
+}

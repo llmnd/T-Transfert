@@ -44,6 +44,12 @@ class AccountProvisionRequest(BaseModel):
     @classmethod
     def validate_phone(cls, value: str) -> str:
         return normalize_phone(value)
+
+
+class RecipientInviteAccountRequest(BaseModel):
+    password: Password
+
+
 class UserSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

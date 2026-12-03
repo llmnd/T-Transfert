@@ -4,11 +4,12 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
 from sqlalchemy import Date, case, cast, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
+from ..auth_schemas import AuthResponse, RecipientInviteAccountRequest, UserSummary
 from ..database import DatabaseSession
 from ..cash_controls import (
     cash_session_options,
@@ -26,12 +27,15 @@ from ..models import (
     PointAgent,
     PointOfSale,
     Receipt,
+    Role,
+    User,
 )
 from ..operations_schemas import (
     AgentOperationsResponse,
     AgentDashboardSummary,
     AgentPointsResponse,
     AdminDashboardDay,
+    AgentOperationSummary,
     ClientOperationSummary,
     ClientOperationsResponse,
     ClientTransferTimelineEvent,
@@ -44,13 +48,21 @@ from ..operations_schemas import (
     OperationCreateRequest,
     OperationQrScanRequest,
     OperationReceiptSummary,
+    RecipientInviteSummary,
     RefundConfirmation,
     OperationSummary,
     OperationsResponse,
     PayoutConfirmation,
     PointSummary,
 )
-from ..security import CurrentUser, require_csrf, require_roles
+from ..security import (
+    CurrentUser,
+    hash_password,
+    require_csrf,
+    require_roles,
+    set_auth_cookies,
+    verify_request_origin,
+)
 from ..transfer_pricing import calculate_payout_amounts
 
 router = APIRouter(prefix="/api")
@@ -493,6 +505,166 @@ def serialize_operation(operation: Operation) -> OperationSummary:
     )
 
 
+def serialize_agent_operation(operation: Operation) -> AgentOperationSummary:
+    return AgentOperationSummary(
+        **serialize_operation(operation).model_dump(),
+        recipient_phone=operation.recipient_phone,
+    )
+
+
+def serialize_recipient_invite(operation: Operation) -> RecipientInviteSummary:
+    is_pending = operation.status == "awaiting_payout"
+    return RecipientInviteSummary(
+        receipt_number=operation.receipt_number,
+        recipient_name=operation.recipient_name,
+        recipient_phone=operation.recipient_phone,
+        amount_to_receive=operation.amount_to_receive,
+        destination_currency=operation.destination_currency,
+        destination_point_name=operation.destination_point.name,
+        destination_city=operation.destination_point.city,
+        status=operation.status,
+        qr_reference=(
+            operation.receipt.qr_reference
+            if is_pending and operation.receipt
+            else None
+        ),
+        paid_at=operation.paid_at,
+        payout_method=operation.payout_method,
+        payout_reference=operation.payout_reference,
+    )
+
+
+@router.get(
+    "/public/invites/{reference}",
+    response_model=RecipientInviteSummary,
+)
+async def get_recipient_invite(
+    reference: str,
+    response: Response,
+    session: DatabaseSession,
+) -> RecipientInviteSummary:
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    if not 20 <= len(reference) <= 100:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invitation introuvable.",
+        )
+
+    operation = await session.scalar(
+        select(Operation)
+        .join(Receipt, Receipt.operation_id == Operation.id)
+        .options(
+            selectinload(Operation.destination_point),
+            selectinload(Operation.receipt),
+        )
+        .where(Receipt.qr_reference == reference)
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invitation introuvable.",
+        )
+    return serialize_recipient_invite(operation)
+
+
+@router.post(
+    "/public/invites/{reference}/account",
+    response_model=AuthResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(verify_request_origin)],
+)
+async def create_recipient_invite_account(
+    reference: str,
+    payload: RecipientInviteAccountRequest,
+    response: Response,
+    session: DatabaseSession,
+) -> AuthResponse:
+    if not 20 <= len(reference) <= 100:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invitation introuvable.",
+        )
+
+    operation = await session.scalar(
+        select(Operation)
+        .join(Receipt, Receipt.operation_id == Operation.id)
+        .options(selectinload(Operation.receipt))
+        .where(Receipt.qr_reference == reference)
+        .with_for_update()
+    )
+    if operation is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Invitation introuvable.",
+        )
+    if operation.status != "awaiting_payout" or not operation.recipient_phone:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="La création de compte n’est plus disponible pour cette invitation.",
+        )
+
+    existing_user = await session.scalar(
+        select(User).where(User.phone == operation.recipient_phone)
+    )
+    if existing_user is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Un compte utilise déjà ce numéro. Connectez-vous plutôt.",
+        )
+
+    role = await session.scalar(select(Role).where(Role.name == "client"))
+    if role is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Le rôle client n’est pas configuré.",
+        )
+
+    user = User(
+        full_name=operation.recipient_name,
+        phone=operation.recipient_phone,
+        password_hash=hash_password(payload.password),
+        role=role,
+        status="active",
+    )
+    session.add(user)
+    try:
+        await session.flush()
+        session.add(
+            AuditEvent(
+                actor_id=user.id,
+                action="account_created",
+                entity_type="user",
+                entity_id=user.id,
+                details={
+                    "full_name": user.full_name,
+                    "phone": user.phone,
+                    "role": "client",
+                    "reason": "Création depuis une invitation de transfert.",
+                },
+            )
+        )
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Un compte utilise déjà ce numéro. Connectez-vous plutôt.",
+        ) from error
+
+    csrf_token = set_auth_cookies(response, user.id)
+    return AuthResponse(
+        user=UserSummary(
+            id=user.id,
+            full_name=user.full_name,
+            phone=user.phone,
+            role="client",
+        ),
+        csrf_token=csrf_token,
+    )
+
+
 async def require_active_cash_session(
     session: DatabaseSession,
     point_id: UUID,
@@ -625,7 +797,7 @@ async def list_agent_operations(
         .order_by(Operation.created_at.desc())
         .limit(200)
     )
-    return OperationsResponse(items=[serialize_operation(item) for item in operations])
+    return OperationsResponse(items=[serialize_agent_operation(item) for item in operations])
 
 
 @router.get(
@@ -977,14 +1149,14 @@ async def confirm_operation_refund(
 
 @router.post(
     "/agent/operations/scan",
-    response_model=OperationSummary,
+    response_model=AgentOperationSummary,
     dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
 )
 async def find_operation_by_qr(
     payload: OperationQrScanRequest,
     user: CurrentUser,
     session: DatabaseSession,
-) -> OperationSummary:
+) -> AgentOperationSummary:
     assigned_destination_points = select(PointAgent.point_id).where(
         PointAgent.agent_id == user.id,
         PointAgent.ended_at.is_(None),
@@ -1011,7 +1183,7 @@ async def find_operation_by_qr(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="QR introuvable pour un point auquel vous êtes affecté.",
         )
-    return serialize_operation(operation)
+    return serialize_agent_operation(operation)
 
 
 @router.get(

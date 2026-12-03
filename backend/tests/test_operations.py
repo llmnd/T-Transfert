@@ -91,6 +91,17 @@ class AgentHistorySession:
         return [self.operation]
 
 
+class AgentOperationListSession:
+    def __init__(self, agent_id, operation) -> None:
+        self.agent_id = agent_id
+        self.operation = operation
+
+    async def scalars(self, statement):
+        assert self.agent_id in statement.compile().params.values()
+        assert "point_agents" in str(statement)
+        return [self.operation]
+
+
 class QrLookupSession:
     def __init__(
         self,
@@ -873,6 +884,31 @@ def test_agent_can_find_transfer_by_qr_at_an_assigned_destination(
     assert response.status_code == 200
     assert response.json()["id"] == str(operation.id)
     assert response.json()["status"] == "awaiting_payout"
+    assert response.json()["recipient_phone"] == operation.recipient_phone
+
+
+def test_agent_pending_transfer_list_exposes_recipient_phone_for_invitation(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["user"] = agent
+    state["session"] = AgentOperationListSession(agent.id, operation)
+
+    response = client.get("/api/agent/operations")
+
+    assert response.status_code == 200
+    assert response.json()["items"][0]["recipient_phone"] == operation.recipient_phone
 
 
 def test_agent_qr_scan_does_not_reveal_transfers_for_unassigned_points(
@@ -1357,3 +1393,79 @@ def test_wave_payout_is_rejected_outside_chad_to_senegal(
     assert response.status_code == 422
     assert operation.status == "awaiting_payout"
     assert not session.committed
+
+
+def test_recipient_invite_exposes_qr_only_while_payout_is_pending(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    client, state = api_for_user
+    operation = build_test_operation()
+    state["session"] = ReceiptLookupSession(
+        operation,
+        ["test-receipt-reference"],
+        ["receipts.qr_reference"],
+    )
+
+    pending = client.get("/api/public/invites/test-receipt-reference")
+
+    assert pending.status_code == 200
+    assert pending.json()["qr_reference"] == "test-receipt-reference"
+    assert pending.json()["recipient_phone"] == operation.recipient_phone
+    assert pending.headers["cache-control"] == "no-store"
+    assert pending.headers["x-robots-tag"] == "noindex, nofollow"
+
+    operation.status = "paid"
+    operation.payout_method = "wave"
+    operation.payout_reference = "WV-12345"
+    state["session"] = ReceiptLookupSession(
+        operation,
+        ["test-receipt-reference"],
+        ["receipts.qr_reference"],
+    )
+    paid = client.get("/api/public/invites/test-receipt-reference")
+
+    assert paid.status_code == 200
+    assert paid.json()["qr_reference"] is None
+    assert paid.json()["payout_reference"] == "WV-12345"
+
+
+def test_recipient_can_create_client_account_from_pending_invite(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    role = Role(id=uuid4(), name="client", permissions=[])
+    session = QueueSession([operation, None, role])
+    state["session"] = session
+
+    response = client.post(
+        "/api/public/invites/test-receipt-reference/account",
+        json={"password": "Secure-client-password-123"},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["user"]["full_name"] == operation.recipient_name
+    assert response.json()["user"]["phone"] == operation.recipient_phone
+    assert response.json()["user"]["role"] == "client"
+    assert "httponly" in response.headers["set-cookie"].lower()
+    created_user = next(item for item in session.added if isinstance(item, User))
+    assert created_user.password_hash != "Secure-client-password-123"
+    assert session.committed
+
+
+def test_recipient_invite_cannot_create_account_after_payout(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    client, state = api_for_user
+    operation = build_test_operation()
+    operation.status = "paid"
+    state["session"] = QueueSession([operation])
+
+    response = client.post(
+        "/api/public/invites/test-receipt-reference/account",
+        json={"password": "Secure-client-password-123"},
+    )
+
+    assert response.status_code == 409

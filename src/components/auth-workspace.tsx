@@ -18,6 +18,7 @@ import {
   LayoutDashboard,
   LogOut,
   MapPin,
+  MessageCircle,
   Plus,
   Printer,
   QrCode,
@@ -39,6 +40,7 @@ import type { Locale } from "@/lib/types";
 import styles from "@/styles/auth-workspace.module.css";
 
 type UserRole = "admin" | "agent" | "client";
+const PUBLIC_APP_URL = "https://t-transfert.fisafigroupe.com";
 type WorkspaceUser = {
   id: string;
   full_name: string;
@@ -122,6 +124,7 @@ type TransferOperation = {
   receipt_number: string;
   sender_name: string;
   recipient_name: string;
+  recipient_phone?: string | null;
   source_country: CountryCode;
   destination_country: CountryCode;
   source_currency: CurrencyCode;
@@ -319,6 +322,31 @@ type PendingDepositRequest = {
   key: string;
   payload: DepositRequestPayload;
 };
+
+function getWhatsAppInviteUrl(
+  recipientName: string,
+  recipientPhone: string,
+  qrReference: string,
+  locale: Locale,
+): string {
+  const phone = recipientPhone.replace(/\D/g, "");
+  const inviteUrl = new URL(
+    `/${locale}/invite/${encodeURIComponent(qrReference)}`,
+    PUBLIC_APP_URL,
+  ).toString();
+  const message = locale === "fr"
+    ? `Bonjour ${recipientName}, vous avez un transfert T Transfert à recevoir.\n\n` +
+      `Consultez les détails et votre code de présentation :\n${inviteUrl}\n\n` +
+      "Vous pouvez ouvrir ce lien même sans compte. " +
+      "Souhaitez-vous recevoir les fonds en espèces au point de service ou sur Wave ? " +
+      "Répondez à ce message pour nous indiquer votre choix. Pour les espèces, présentez le code et une pièce d’identité."
+    : `Hello ${recipientName}, you have a T Transfert payment to receive.\n\n` +
+      `View the details and your presentation code:\n${inviteUrl}\n\n` +
+      "You can open this link without an account. " +
+      "Would you like to receive the funds in cash at a service point or through Wave? " +
+      "Reply to this message with your choice. For cash, show the code and your ID.";
+  return `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+}
 type AdminOperationsResponse = {
   items: AdminTransferOperation[];
   total: number;
@@ -683,6 +711,7 @@ export function AuthWorkspace({ initialLocale }: AuthWorkspaceProps) {
     <SecureWorkspace
       user={user}
       csrfToken={csrfToken}
+      initialLocale={initialLocale}
       onSignedOut={() => {
         setUser(null);
         setCsrfToken("");
@@ -916,10 +945,12 @@ function SignIn({
 function SecureWorkspace({
   user,
   csrfToken,
+  initialLocale,
   onSignedOut,
 }: {
   user: WorkspaceUser;
   csrfToken: string;
+  initialLocale: Locale;
   onSignedOut: () => void;
 }) {
   const online = useOnlineStatus();
@@ -959,6 +990,7 @@ function SecureWorkspace({
   const [teamPhoneCountry, setTeamPhoneCountry] = useState<CountryCode>("SN");
   const [clientPhoneCountry, setClientPhoneCountry] = useState<CountryCode>("TD");
   const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
+  const [depositWhatsAppUrl, setDepositWhatsAppUrl] = useState<string | null>(null);
   const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrLookupError, setQrLookupError] = useState("");
@@ -1356,6 +1388,7 @@ function SecureWorkspace({
     setError("");
     setNotice("");
     setDepositReceiptId(null);
+    setDepositWhatsAppUrl(null);
     let retryable = true;
     try {
       const response = await apiFetch("/api/agent/operations", {
@@ -1382,8 +1415,19 @@ function SecureWorkspace({
         | "source_currency"
         | "amount_to_receive"
         | "destination_currency"
+        | "qr_reference"
       > = await response.json();
       setDepositReceiptId(created.id);
+      if (created.qr_reference) {
+        setDepositWhatsAppUrl(
+          getWhatsAppInviteUrl(
+            request.payload.recipient_name,
+            request.payload.recipient_phone,
+            created.qr_reference,
+            initialLocale,
+          ),
+        );
+      }
       const principalCents = parseScaledDecimal(created.amount_sent, 2);
       const feeCents = parseScaledDecimal(created.fee_amount, 2);
       if (principalCents === null || feeCents === null) {
@@ -2346,10 +2390,22 @@ function SecureWorkspace({
                 </div>
               ) : null}
               {depositReceiptId ? (
-                <ReceiptDownloadButton
-                  endpoint={`/api/agent/operations/${encodeURIComponent(depositReceiptId)}/receipt`}
-                  label="Télécharger le ticket de dépôt"
-                />
+                <>
+                  <ReceiptDownloadButton
+                    endpoint={`/api/agent/operations/${encodeURIComponent(depositReceiptId)}/receipt`}
+                    label="Télécharger le ticket de dépôt"
+                  />
+                  {depositWhatsAppUrl ? (
+                    <a
+                      className={styles.secondaryButton}
+                      href={depositWhatsAppUrl}
+                      rel="noopener noreferrer"
+                      target="_blank"
+                    >
+                      <MessageCircle size={17} /> Préparer l’invitation WhatsApp
+                    </a>
+                  ) : null}
+                </>
               ) : null}
           </section>
         ) : null}
@@ -2386,6 +2442,9 @@ function SecureWorkspace({
               {scannedOperation ? (
                 <article className={styles.operationCard} key={scannedOperation.id}>
                   <OperationDetails operation={scannedOperation} />
+                  {scannedOperation.status === "awaiting_payout" ? (
+                    <RecipientWhatsAppButton operation={scannedOperation} locale={initialLocale} />
+                  ) : null}
                   <ReceiptDownloadButton
                     endpoint={`/api/agent/operations/${encodeURIComponent(scannedOperation.id)}/receipt`}
                     label="Générer le reçu"
@@ -2408,6 +2467,7 @@ function SecureWorkspace({
                     endpoint={`/api/agent/operations/${encodeURIComponent(operation.id)}/receipt`}
                     label="Générer le reçu de dépôt"
                   />
+                  <RecipientWhatsAppButton operation={operation} locale={initialLocale} />
                   <PayoutConfirmationForm operation={operation} submitting={submitting} onConfirm={confirmPayout} />
                 </article>
               ))}
@@ -4995,6 +5055,37 @@ function OperationDetails({ operation, clientView = false }: { operation: Transf
         </ol>
       ) : null}
     </div>
+  );
+}
+
+function RecipientWhatsAppButton({
+  operation,
+  locale,
+}: {
+  operation: TransferOperation;
+  locale: Locale;
+}) {
+  const recipientPhone = operation.recipient_phone;
+  const qrReference = operation.qr_reference;
+  if (!recipientPhone || !qrReference) return null;
+
+  return (
+    <button
+      className={styles.secondaryButton}
+      onClick={() => {
+        const url = getWhatsAppInviteUrl(
+          operation.recipient_name,
+          recipientPhone,
+          qrReference,
+          locale,
+        );
+        window.open(url, "_blank", "noopener,noreferrer");
+      }}
+      type="button"
+    >
+      <MessageCircle size={17} />
+      {locale === "fr" ? "Inviter le bénéficiaire sur WhatsApp" : "Invite the recipient on WhatsApp"}
+    </button>
   );
 }
 

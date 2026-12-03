@@ -423,6 +423,10 @@ class OperationSummary(BaseModel):
     refunded_at: datetime | None
 
 
+class AgentOperationSummary(OperationSummary):
+    recipient_phone: str | None
+
+
 class AdminOperationActorSummary(BaseModel):
     id: UUID
     full_name: str
@@ -459,6 +463,27 @@ class OperationReceiptSummary(OperationSummary):
     recipient_phone: str | None
 
 
+class RecipientInviteSummary(BaseModel):
+    receipt_number: str
+    recipient_name: str
+    recipient_phone: str | None
+    amount_to_receive: Decimal
+    destination_currency: Literal["XOF", "XAF"]
+    destination_point_name: str
+    destination_city: str
+    status: Literal[
+        "awaiting_payout",
+        "paid",
+        "cancelled",
+        "cancelled_pending_refund",
+        "cancelled_refunded",
+    ]
+    qr_reference: str | None
+    paid_at: datetime | None
+    payout_method: Literal["cash", "wave"] | None
+    payout_reference: str | None
+
+
 class ClientTransferTimelineEvent(BaseModel):
     event_type: Literal[
         "deposit_recorded",
@@ -482,7 +507,7 @@ class ClientOperationsResponse(BaseModel):
 
 
 class OperationsResponse(BaseModel):
-    items: list[OperationSummary]
+    items: list[AgentOperationSummary]
 
 
 class AgentOperationsResponse(BaseModel):
