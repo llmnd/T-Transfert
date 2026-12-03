@@ -10,6 +10,9 @@ export const metadata: Metadata = {
     statusBarStyle: "default",
     title: "T Transfert",
   },
+  icons: {
+    icon: "/icon.svg?v=20261203",
+  },
 };
 
 export const viewport: Viewport = {
