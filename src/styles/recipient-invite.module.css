@@ -89,10 +89,34 @@
   overflow-wrap: anywhere;
 }
 
-.summary div:nth-child(2) strong {
+.summary .amountRow strong {
   color: #20386d;
   font-size: 24px;
   font-variant-numeric: tabular-nums;
+}
+
+.transferDetails {
+  margin: -4px 24px 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e9edf4;
+}
+
+.transferDetails summary {
+  color: #344d89;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.transferDetails[open] summary {
+  margin-bottom: 10px;
+}
+
+.transferDetails .prefilledDetails {
+  margin: 0;
+  padding: 14px;
+  border-radius: 14px;
+  background: #f6f8fc;
 }
 
 .qrCard {
@@ -393,6 +417,10 @@
   .summary {
     margin: 18px 14px 14px;
     padding: 16px;
+  }
+
+  .transferDetails {
+    margin: -2px 14px 16px;
   }
 
   .qrCard {

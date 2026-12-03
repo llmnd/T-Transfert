@@ -11,8 +11,17 @@ import styles from "@/styles/recipient-invite.module.css";
 
 type RecipientInviteDetails = {
   receipt_number: string;
+  sender_name: string;
   recipient_name: string;
   recipient_phone: string | null;
+  created_at: string;
+  amount_sent: string;
+  source_currency: "XOF" | "XAF";
+  fee_percent: string;
+  fee_amount: string;
+  sender_pays_fee: boolean;
+  source_point_name: string;
+  source_city: string;
   amount_to_receive: string;
   destination_currency: "XOF" | "XAF";
   destination_point_name: string;
@@ -31,16 +40,26 @@ const COPY = {
     retry: "Réessayer",
     transfer: "Transfert à recevoir",
     receipt: "Reçu",
+    sender: "Expéditeur",
     recipient: "Bénéficiaire",
+    sentAt: "Date d’envoi",
     phone: "Téléphone",
     amount: "Montant à recevoir",
     location: "Point de service",
+    details: "Détails du transfert",
+    sentAmount: "Montant envoyé",
+    sourcePoint: "Point d’envoi",
+    transferFees: "Frais de transfert",
+    feeResponsibility: "Prise en charge des frais",
+    feeTreatmentSender: "Réglés par l’expéditeur",
+    feeTreatmentRecipient: "Déduits à destination",
     showQr: "Votre code à présenter à l’agent",
     identity: "Pour recevoir en espèces, présentez ce QR au point de service avec une pièce d’identité correspondant au nom du bénéficiaire.",
     noAccount: "Vous pouvez recevoir ce transfert sans créer de compte.",
     choose: "Répondez au message WhatsApp pour choisir : espèces au point de service ou réception sur Wave, selon les options proposées par l’agent.",
     accountTitle: "Créer un compte (facultatif)",
-    accountDescription: "Vos informations sont déjà renseignées. Choisissez un mot de passe pour retrouver vos transferts plus facilement.",
+    accountDescription: "Vérifiez ou corrigez votre nom, puis choisissez un mot de passe pour retrouver vos transferts plus facilement.",
+    fullName: "Nom complet",
     password: "Mot de passe (12 caractères minimum)",
     confirmPassword: "Confirmer le mot de passe",
     createAccount: "Créer mon compte",
@@ -63,16 +82,26 @@ const COPY = {
     retry: "Try again",
     transfer: "Transfer waiting for you",
     receipt: "Receipt",
+    sender: "Sender",
     recipient: "Recipient",
+    sentAt: "Sent on",
     phone: "Phone",
     amount: "Amount to receive",
     location: "Service point",
+    details: "Transfer details",
+    sentAmount: "Amount sent",
+    sourcePoint: "Sending point",
+    transferFees: "Transfer fees",
+    feeResponsibility: "Fee responsibility",
+    feeTreatmentSender: "Paid by the sender",
+    feeTreatmentRecipient: "Deducted at destination",
     showQr: "Your code to show the agent",
     identity: "For cash, show this QR at the service point with an identity document matching the recipient’s name.",
     noAccount: "You can receive this transfer without creating an account.",
     choose: "Reply to the WhatsApp message to choose cash at the service point or receipt by Wave, based on the agent’s options.",
     accountTitle: "Create an account (optional)",
-    accountDescription: "Your details are already filled in. Choose a password to find your transfers more easily.",
+    accountDescription: "Check or correct your name, then choose a password to find your transfers more easily.",
+    fullName: "Full name",
     password: "Password (at least 12 characters)",
     confirmPassword: "Confirm password",
     createAccount: "Create my account",
@@ -103,6 +132,17 @@ function getErrorMessage(payload: unknown, fallback: string): string {
   return fallback;
 }
 
+function formatCurrencyAmount(
+  amount: string,
+  currency: "XOF" | "XAF",
+  locale: Locale,
+): string {
+  const formatted = new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-US", {
+    maximumFractionDigits: 0,
+  }).format(Number(amount));
+  return `${formatted} ${currency}`;
+}
+
 export function RecipientInvite({ locale, reference }: { locale: Locale; reference: string }) {
   const copy = COPY[locale];
   const router = useRouter();
@@ -111,6 +151,7 @@ export function RecipientInvite({ locale, reference }: { locale: Locale; referen
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [qrError, setQrError] = useState("");
+  const [fullName, setFullName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [accountError, setAccountError] = useState("");
@@ -127,7 +168,10 @@ export function RecipientInvite({ locale, reference }: { locale: Locale; referen
           throw new Error(getErrorMessage(payload, copy.errorTitle));
         }
         const details = (await response.json()) as RecipientInviteDetails;
-        if (active) setInvite(details);
+        if (active) {
+          setInvite(details);
+          setFullName(details.recipient_name);
+        }
       })
       .catch((loadError: unknown) => {
         if (active) {
@@ -217,7 +261,7 @@ export function RecipientInvite({ locale, reference }: { locale: Locale; referen
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ password }),
+          body: JSON.stringify({ full_name: fullName, password }),
         },
       );
       if (!response.ok) {
@@ -236,9 +280,19 @@ export function RecipientInvite({ locale, reference }: { locale: Locale; referen
   }
 
   const amount = invite
-    ? `${new Intl.NumberFormat(locale === "fr" ? "fr-FR" : "en-US", {
-        maximumFractionDigits: 0,
-      }).format(Number(invite.amount_to_receive))} ${invite.destination_currency}`
+    ? formatCurrencyAmount(invite.amount_to_receive, invite.destination_currency, locale)
+    : "";
+  const sentAmount = invite
+    ? formatCurrencyAmount(invite.amount_sent, invite.source_currency, locale)
+    : "";
+  const transferFee = invite
+    ? formatCurrencyAmount(invite.fee_amount, invite.source_currency, locale)
+    : "";
+  const sentAt = invite
+    ? new Date(invite.created_at).toLocaleString(locale === "fr" ? "fr-FR" : "en-US", {
+        dateStyle: "medium",
+        timeStyle: "short",
+      })
     : "";
   const isPending = invite?.status === "awaiting_payout";
   const isPaid = invite?.status === "paid";
@@ -270,10 +324,18 @@ export function RecipientInvite({ locale, reference }: { locale: Locale; referen
 
             <section className={styles.summary} aria-label={copy.transfer}>
               <div>
+                <span>{copy.sender}</span>
+                <strong>{invite.sender_name}</strong>
+              </div>
+              <div>
+                <span>{copy.sentAt}</span>
+                <strong>{sentAt}</strong>
+              </div>
+              <div>
                 <span>{copy.recipient}</span>
                 <strong>{invite.recipient_name}</strong>
               </div>
-              <div>
+              <div className={styles.amountRow}>
                 <span>{copy.amount}</span>
                 <strong>{amount}</strong>
               </div>
@@ -282,6 +344,28 @@ export function RecipientInvite({ locale, reference }: { locale: Locale; referen
                 <strong>{invite.destination_point_name} · {invite.destination_city}</strong>
               </div>
             </section>
+
+            <details className={styles.transferDetails}>
+              <summary>{copy.details}</summary>
+              <dl className={styles.prefilledDetails}>
+                <div>
+                  <dt>{copy.sentAmount}</dt>
+                  <dd>{sentAmount}</dd>
+                </div>
+                <div>
+                  <dt>{copy.sourcePoint}</dt>
+                  <dd>{invite.source_point_name} · {invite.source_city}</dd>
+                </div>
+                <div>
+                  <dt>{copy.transferFees} ({invite.fee_percent} %)</dt>
+                  <dd>{transferFee}</dd>
+                </div>
+                <div>
+                  <dt>{copy.feeResponsibility}</dt>
+                  <dd>{invite.sender_pays_fee ? copy.feeTreatmentSender : copy.feeTreatmentRecipient}</dd>
+                </div>
+              </dl>
+            </details>
 
             {isPending && invite.qr_reference ? (
               <>
@@ -317,10 +401,21 @@ export function RecipientInvite({ locale, reference }: { locale: Locale; referen
                     <summary>{copy.accountTitle}</summary>
                     <p>{copy.accountDescription}</p>
                     <dl className={styles.prefilledDetails}>
-                      <div><dt>{copy.recipient}</dt><dd>{invite.recipient_name}</dd></div>
                       <div><dt>{copy.phone}</dt><dd>{invite.recipient_phone ?? "—"}</dd></div>
                     </dl>
                     <form className={styles.accountForm} onSubmit={(event) => void createAccount(event)}>
+                      <label>
+                        {copy.fullName}
+                        <input
+                          autoComplete="name"
+                          maxLength={200}
+                          minLength={2}
+                          onChange={(event) => setFullName(event.currentTarget.value)}
+                          required
+                          type="text"
+                          value={fullName}
+                        />
+                      </label>
                       <label>
                         {copy.password}
                         <input

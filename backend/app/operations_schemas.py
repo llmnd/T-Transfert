@@ -465,8 +465,17 @@ class OperationReceiptSummary(OperationSummary):
 
 class RecipientInviteSummary(BaseModel):
     receipt_number: str
+    sender_name: str
     recipient_name: str
     recipient_phone: str | None
+    created_at: datetime
+    amount_sent: Decimal
+    source_currency: Literal["XOF", "XAF"]
+    fee_percent: Decimal
+    fee_amount: Decimal
+    sender_pays_fee: bool
+    source_point_name: str
+    source_city: str
     amount_to_receive: Decimal
     destination_currency: Literal["XOF", "XAF"]
     destination_point_name: str

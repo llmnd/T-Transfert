@@ -1410,6 +1410,9 @@ def test_recipient_invite_exposes_qr_only_while_payout_is_pending(
 
     assert pending.status_code == 200
     assert pending.json()["qr_reference"] == "test-receipt-reference"
+    assert pending.json()["sender_name"] == operation.sender_name
+    assert pending.json()["amount_sent"] == "1000.00"
+    assert pending.json()["source_point_name"] == operation.source_point.name
     assert pending.json()["recipient_phone"] == operation.recipient_phone
     assert pending.headers["cache-control"] == "no-store"
     assert pending.headers["x-robots-tag"] == "noindex, nofollow"
@@ -1442,11 +1445,14 @@ def test_recipient_can_create_client_account_from_pending_invite(
 
     response = client.post(
         "/api/public/invites/test-receipt-reference/account",
-        json={"password": "Secure-client-password-123"},
+        json={
+            "full_name": "  Nom corrigé  ",
+            "password": "Secure-client-password-123",
+        },
     )
 
     assert response.status_code == 201
-    assert response.json()["user"]["full_name"] == operation.recipient_name
+    assert response.json()["user"]["full_name"] == "Nom corrigé"
     assert response.json()["user"]["phone"] == operation.recipient_phone
     assert response.json()["user"]["role"] == "client"
     assert "httponly" in response.headers["set-cookie"].lower()
@@ -1465,7 +1471,10 @@ def test_recipient_invite_cannot_create_account_after_payout(
 
     response = client.post(
         "/api/public/invites/test-receipt-reference/account",
-        json={"password": "Secure-client-password-123"},
+        json={
+            "full_name": "Nom du bénéficiaire",
+            "password": "Secure-client-password-123",
+        },
     )
 
     assert response.status_code == 409

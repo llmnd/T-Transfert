@@ -516,8 +516,17 @@ def serialize_recipient_invite(operation: Operation) -> RecipientInviteSummary:
     is_pending = operation.status == "awaiting_payout"
     return RecipientInviteSummary(
         receipt_number=operation.receipt_number,
+        sender_name=operation.sender_name,
         recipient_name=operation.recipient_name,
         recipient_phone=operation.recipient_phone,
+        created_at=operation.created_at,
+        amount_sent=operation.amount_sent,
+        source_currency=operation.source_currency,
+        fee_percent=operation.fee_rate * Decimal("100"),
+        fee_amount=operation.fee_amount,
+        sender_pays_fee=operation.sender_pays_fee,
+        source_point_name=operation.source_point.name,
+        source_city=operation.source_point.city,
         amount_to_receive=operation.amount_to_receive,
         destination_currency=operation.destination_currency,
         destination_point_name=operation.destination_point.name,
@@ -556,6 +565,7 @@ async def get_recipient_invite(
         select(Operation)
         .join(Receipt, Receipt.operation_id == Operation.id)
         .options(
+            selectinload(Operation.source_point),
             selectinload(Operation.destination_point),
             selectinload(Operation.receipt),
         )
@@ -622,7 +632,7 @@ async def create_recipient_invite_account(
         )
 
     user = User(
-        full_name=operation.recipient_name,
+        full_name=payload.full_name,
         phone=operation.recipient_phone,
         password_hash=hash_password(payload.password),
         role=role,
