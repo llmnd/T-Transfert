@@ -56,3 +56,8 @@ a { color: inherit; }
   button, .no-print { display: none !important; }
   .overlay { position: static !important; overflow: visible !important; }
 }
+
+@media (max-width: 700px) {
+  html, body { overflow-x: clip; }
+  body { overscroll-behavior-x: none; }
+}
