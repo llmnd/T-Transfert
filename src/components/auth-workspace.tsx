@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNod
 import Image from "next/image";
 import {
   ArrowRight,
+  ArrowLeftRight,
   BadgePercent,
   Building2,
   Camera,
@@ -780,7 +781,7 @@ function SignIn({
               <span className={`${styles.authRouteFlag} ${styles.chadFlag}`} aria-hidden="true" />
               <span><small>{locale === "fr" ? "DÉPART" : "FROM"}</small><strong>Tchad</strong><em>N’Djamena</em></span>
             </div>
-            <div className={styles.authRouteLine} aria-hidden="true"><span /><ArrowRight size={17} /></div>
+            <div className={styles.authRouteLine} aria-hidden="true"><span /><ArrowLeftRight size={17} /></div>
             <div className={styles.authRouteLocation}>
               <span className={`${styles.authRouteFlag} ${styles.senegalFlag}`} aria-hidden="true" />
               <span><small>{locale === "fr" ? "DESTINATION" : "TO"}</small><strong>Sénégal</strong><em>Dakar</em></span>
