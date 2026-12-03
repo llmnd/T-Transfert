@@ -1,7 +1,7 @@
 {
   "fr": {
     "title": "Comprendre T Transfert",
-    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. La connexion, les espaces par rôle, les opérations, reçus, annulations avec remboursements contrôlés, clôtures de caisse et rapports financiers sont reliés à l’API FastAPI et PostgreSQL.",
+    "introduction": "T Transfert organise des transferts d’argent en espèces entre le Sénégal et le Tchad. La connexion, les espaces par rôle, les opérations, reçus, annulations avec remboursements contrôlés, sessions de caisse séquentielles et rapports financiers sont reliés à l’API FastAPI et PostgreSQL.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -17,7 +17,7 @@
         "paragraphs": [
           "L’expéditeur remet l’argent à un agent au guichet. Le bénéficiaire se présente auprès d’un agent dans le pays d’arrivée pour récupérer les espèces. Un administrateur peut créer manuellement un compte client de test sans OTP; l’inscription publique attend toujours l’intégration SMS et le téléphone n’est pas vérifié.",
           "L’agent du pays de départ peut saisir les informations et enregistrer le dépôt. L’agent du pays d’arrivée retrouve l’opération, vérifie l’identité du bénéficiaire et confirme la remise des espèces. Ces actions sont disponibles dans le MVP; elles ne constituent pas une validation réglementaire ou financière.",
-          "L’administrateur peut créer des comptes admin, agent et client, gérer les points de vente et les affectations, et configurer les frais et les taux de change.",
+          "L’administrateur peut créer des comptes admin, agent et client, gérer les points de vente et les affectations, consulter les sessions de caisse ouvertes avec leur agent, leur heure et leurs principaux montants, et configurer les frais et les taux de change.",
           "Les agents sont rémunérés par un salaire mensuel. Aucune commission par opération n’est prévue. Dans les indicateurs du projet, le bénéfice désigne les frais de transfert perçus ; les salaires et autres charges sont suivis séparément."
         ]
       },
@@ -35,7 +35,7 @@
         "id": "coulisses",
         "title": "Ce que l’application enregistre",
         "paragraphs": [
-          "Le backend FastAPI enregistre les dépôts, paiements, remboursements, frais, taux historiques, reçus, clôtures, ajustements motivés et événements d’audit dans PostgreSQL après application de la migration correspondante.",
+          "Le backend FastAPI enregistre les dépôts, paiements, remboursements, frais, taux historiques, reçus, sessions de caisse avec mouvements associés, ajustements motivés et événements d’audit dans PostgreSQL après application des migrations correspondantes.",
           "Les espaces affichent les devises séparément. Le client voit ses transferts entrants et les montants en attente de retrait, jamais un solde de portefeuille.",
           "L’application n’est connectée ni à une banque, ni à Wave, ni à un autre opérateur. Elle consigne les opérations et ne déplace pas elle-même les fonds."
         ]
@@ -46,7 +46,8 @@
         "paragraphs": [
           "Les frais de 2 % et 7 %, la parité fixe 1:1, l’absence de limites métier additionnelles et la vérification visuelle sans conservation des données de pièce sont les règles retenues.",
           "L’annulation admin avant paiement crée un remboursement en attente; seul un agent affecté confirme la remise physique. Les remboursements confirmés sont débités de la caisse et inclus dans sa clôture.",
-          "Les agents peuvent finaliser une clôture quotidienne par point et devise. L’administration consulte les rapports par période, point, agent et devise, les écarts de caisse et peut exporter les résultats en CSV.",
+          "Les agents ouvrent et clôturent des sessions successives par point. Une seule session peut être ouverte sur un point et seul l’agent qui l’a ouverte la clôture. Les dépôts, paiements espèces et remboursements physiques sont liés à cette session; à chaque relève, le fonds est compté et tout écart avec le solde clôturé précédent est tracé. Wave reste hors caisse espèces.",
+          "L’administration consulte les sessions, leurs mouvements et leurs écarts, ainsi que les rapports par période, point, agent et devise; elle peut exporter les résultats en CSV.",
           "Avant toute utilisation réelle, l’entreprise devra valider les parcours opérationnels, les procédures de caisse, la sécurité, les sauvegardes et la conformité applicable. Le VPS était à jour selon l’utilisateur avant les nouveaux changements locaux; ceux-ci restent à déployer."
         ]
       },
@@ -55,14 +56,14 @@
         "title": "Ce qui existe et ce qui reste à confirmer",
         "paragraphs": [
           "La connexion par téléphone et mot de passe, les sessions, les espaces par rôle et les routes MVP de transfert sont en place. L’inscription client attend l’OTP SMS; les anciennes données de démonstration ont été retirées.",
-          "Le VPS était déjà déployé et à jour selon l’utilisateur avant les changements locaux de cette session. La migration 0004 et les nouveaux changements ne sont pas déployés ici. L’inscription publique attend toujours un fournisseur OTP SMS; les tests opérationnels, sauvegardes, sécurité et conformité restent à valider."
+          "La migration 0005 ajoute les sessions de caisse séquentielles et les références de session sur les mouvements espèces; elle dépend de la migration 0004. L’utilisateur gère lui-même l’application des migrations et le redémarrage/déploiement de l’API. L’inscription publique attend toujours un fournisseur OTP SMS; les tests opérationnels, sauvegardes, sécurité et conformité restent à valider."
         ]
       }
     ]
   },
   "en": {
     "title": "Understanding T Transfert",
-    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. Phone login, role-based workspaces, operations, receipts, controlled cancellations/refunds, cash closings, and financial reports are connected to the FastAPI and PostgreSQL backend.",
+    "introduction": "T Transfert organizes cash transfers between Senegal and Chad. Phone login, role-based workspaces, operations, receipts, controlled cancellations/refunds, sequential cash sessions, and financial reports are connected to the FastAPI and PostgreSQL backend.",
     "chapters": [
       {
         "id": "pourquoi",
@@ -96,7 +97,7 @@
         "id": "coulisses",
         "title": "What the application records",
         "paragraphs": [
-          "The FastAPI backend stores deposits, payouts, refunds, fees, historical rates, receipts, cash closings, motivated adjustments, and audit events in PostgreSQL after the corresponding migration is applied.",
+          "The FastAPI backend stores deposits, payouts, refunds, fees, historical rates, receipts, cash sessions linked to their cash movements, motivated adjustments, and audit events in PostgreSQL after the corresponding migrations are applied.",
           "The workspaces show currencies separately. Clients see incoming transfers and amounts waiting for payout, never a wallet balance.",
           "The application is not connected to a bank, Wave, or another operator. It records operations and does not move funds itself."
         ]
@@ -107,7 +108,8 @@
         "paragraphs": [
           "The 2% and 7% fees, fixed 1:1 parity, no additional business amount limits, and visual identity check without retaining document data are the selected rules.",
           "An admin cancellation before payout creates a pending refund; only an assigned agent confirms the physical return. Confirmed refunds are deducted from the cash drawer and included in closing.",
-          "Agents can finalize daily cash closings per point and currency. Admins can review period, point, agent, and currency reports, cash variances, and export CSV.",
+          "Agents open and close sequential sessions per point. Only one session may be open on a point, and only its opening agent may close it. Deposits, cash payouts, and physical refunds are linked to that session; each handover counts the drawer and records any variance from the previous counted closing balance. Wave is excluded from the cash drawer.",
+          "Admins can review sessions, their cash movements and variances, plus period, point, agent, and currency reports, and export CSV.",
           "Before real use, the business must validate operational procedures, cash handling, security, backups, and applicable compliance. The user said the VPS was up to date before these new local changes; they still need deployment."
         ]
       },
@@ -116,7 +118,7 @@
         "title": "What exists and what still needs confirmation",
         "paragraphs": [
           "Phone/password login, sessions, role workspaces, and MVP transfer routes are in place. Public client registration awaits SMS OTP, and manually created client accounts have no SMS verification. Old demo data has been removed.",
-          "The user said the VPS was already deployed and up to date before this session’s local changes. Migration 0004 and these new changes have not been deployed here. Public registration still awaits SMS OTP; operational testing, backups, security, and compliance remain to be validated."
+          "Migration 0005 adds sequential cash sessions and links cash movements to their session; it depends on migration 0004. The user manages applying migrations and restarting/deploying the API. Public registration still awaits SMS OTP; operational testing, backups, security, and compliance remain to be validated."
         ]
       }
     ]

@@ -33,6 +33,21 @@ classDiagram
     +Decimal adjustmentTotal
     +Decimal variance
   }
+  class CashSession {
+    +UUID id
+    +DateTime openedAt
+    +DateTime closedAt
+    +Decimal openingBalance
+    +Decimal openingVariance
+    +Decimal countedBalance
+    +Decimal variance
+  }
+  class CashSessionAdjustment {
+    +UUID id
+    +String direction
+    +Decimal amount
+    +String reason
+  }
   class AuditEvent {
     +UUID id
     +String action
@@ -64,5 +79,9 @@ classDiagram
   CashClosing "1" --> "0..*" CashClosingAdjustment
   PointOfSale "1" --> "0..*" CashClosing
   StaffUser "1" --> "0..*" CashClosing : closes
+  PointOfSale "1" --> "0..*" CashSession
+  StaffUser "1" --> "0..*" CashSession : opens
+  StaffUser "0..1" --> "0..*" CashSession : closes
+  CashSession "1" --> "0..*" CashSessionAdjustment
   StaffUser "0..*" --> "1" Role
   StaffUser "1" --> "0..*" AuditEvent : acts

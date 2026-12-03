@@ -4,11 +4,11 @@ flowchart LR
   Groups[Regrouper par point, agent et devise]
   Currency[Afficher XOF et XAF séparément]
   Fees[Calculer les frais réalisés sur les transferts payés]
-  Closings[Consulter comptages et écarts de clôture]
+  Sessions[Consulter sessions par agent, mouvements espèces et écarts de relève/clôture]
   Export[Exporter CSV]
   Salaries[Afficher les commissions par opération : aucune]
   Admin --> Operations --> Groups --> Currency
   Operations --> Fees
-  Admin --> Closings
+  Admin --> Sessions
   Admin --> Export
   Admin --> Salaries

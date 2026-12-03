@@ -48,7 +48,7 @@ type SessionResponse = {
   user: WorkspaceUser;
   csrf_token: string;
 };
-type WorkspacePage = "dashboard" | "overview" | "accounts" | "clients" | "points" | "agents" | "pricing" | "operations" | "payouts" | "admin-operations" | "agent-operations" | "agent-paid" | "agent-points" | "cash-closing" | "financial-reports" | "transfers" | "security";
+type WorkspacePage = "dashboard" | "overview" | "accounts" | "clients" | "points" | "agents" | "pricing" | "operations" | "payouts" | "admin-operations" | "agent-operations" | "agent-paid" | "agent-points" | "cash-session" | "financial-reports" | "transfers" | "security";
 type ClientPage = "overview" | "transfers" | "pricing" | "security";
 type CountryCode = "SN" | "TD";
 type CurrencyCode = "XOF" | "XAF";
@@ -59,6 +59,9 @@ type PointSummary = {
   city: string;
   country_code: CountryCode;
   active: boolean;
+};
+type AdminPointSummary = PointSummary & {
+  active_cash_session: CashSession | null;
 };
 type AgentSummary = {
   id: string;
@@ -114,6 +117,7 @@ type AgentDashboardStats = {
 type TransferOperation = {
   id: string;
   direction?: "sent" | "received";
+  timeline?: ClientTransferTimelineEvent[];
   receipt_number: string;
   sender_name: string;
   recipient_name: string;
@@ -139,6 +143,10 @@ type TransferOperation = {
   refund_amount: string | null;
   refunded_by: AdminOperationActor | null;
   refunded_at: string | null;
+};
+type ClientTransferTimelineEvent = {
+  event_type: "deposit_recorded" | "payout_confirmed" | "operation_cancelled" | "refund_confirmed";
+  created_at: string;
 };
 type AdminOperationActor = {
   id: string;
@@ -184,13 +192,36 @@ type CashClosing = {
   closed_at: string;
   adjustments: CashClosingAdjustment[];
 };
-type CashClosingPreview = {
+type CashSession = {
+  id: string;
   point: PointSummary;
-  business_date: string;
   currency: CurrencyCode;
-  previous_closing_balance: string | null;
+  opened_by: AdminOperationActor;
+  opened_at: string;
+  opening_balance: string;
+  opening_expected_balance: string | null;
+  opening_variance: string;
+  closed_by: AdminOperationActor | null;
+  closed_at: string | null;
   cash_deposits: string;
   cash_payouts: string;
+  adjustment_total: string | null;
+  theoretical_balance: string | null;
+  counted_balance: string | null;
+  variance: string | null;
+  adjustments: CashClosingAdjustment[];
+};
+type CashSessionStatus = {
+  active_session: CashSession | null;
+  last_closed_session: CashSession | null;
+  history: CashSession[];
+};
+type CashSessionPreview = {
+  cash_deposits: string;
+  cash_payouts: string;
+  adjustment_total: string;
+  theoretical_balance: string;
+  currency: CurrencyCode;
 };
 type AdminFinancialReport = {
   start_date: string;
@@ -215,11 +246,14 @@ type AdminFinancialReport = {
     point_name: string;
     city: string;
     currency: CurrencyCode;
+    agent_id: string;
+    agent_name: string;
     payout_method: PayoutMethod;
     operations: number;
     paid_amount: string;
   }[];
   cash_closings: CashClosing[];
+  cash_sessions: CashSession[];
 };
 type AuditEvent = {
   id: string;
@@ -229,6 +263,60 @@ type AuditEvent = {
   details: Record<string, unknown>;
   created_at: string;
   actor: AdminOperationActor;
+};
+type CashAlert = {
+  id: string;
+  type: "open_session" | "opening_variance" | "closing_variance";
+  point: PointSummary;
+  currency: CurrencyCode;
+  opened_by: AdminOperationActor;
+  opened_at: string;
+  closed_at: string | null;
+  amount: string | null;
+  threshold: string | null;
+  elapsed_hours: number | null;
+};
+type CashAlertSettings = {
+  variance_threshold_xof: string;
+  variance_threshold_xaf: string;
+  open_session_hours: number;
+  updated_at: string | null;
+  updated_by: AdminOperationActor | null;
+};
+type CashAlertsResponse = {
+  settings: CashAlertSettings;
+  alerts: CashAlert[];
+};
+type ClientOperationsResponse = {
+  items: TransferOperation[];
+  total: number;
+  limit: number;
+  offset: number;
+};
+type AdminOperationReportContext = {
+  description?: string;
+  source_point_id?: string;
+  destination_point_id?: string;
+  recorded_by?: string;
+  paid_by?: string;
+  created_start_date?: string;
+  created_end_date?: string;
+  paid_start_date?: string;
+  paid_end_date?: string;
+};
+type DepositRequestPayload = {
+  sender_name: string;
+  sender_phone: string | null;
+  recipient_name: string;
+  recipient_phone: string;
+  amount_sent: string;
+  sender_pays_fee: boolean;
+  source_point_id: string;
+  destination_point_id: string;
+};
+type PendingDepositRequest = {
+  key: string;
+  payload: DepositRequestPayload;
 };
 type AdminOperationsResponse = {
   items: AdminTransferOperation[];
@@ -318,6 +406,38 @@ async function fetchJson<T>(path: string, fallback: string): Promise<T> {
   const response = await apiFetch(path);
   await ensureSuccess(response, fallback);
   return response.json();
+}
+
+async function fetchAdminReportData(
+  startDate: string,
+  endDate: string,
+  pointId: string,
+  agentId: string,
+) {
+  const parameters = new URLSearchParams({ start_date: startDate, end_date: endDate });
+  if (pointId) parameters.set("point_id", pointId);
+  if (agentId) parameters.set("agent_id", agentId);
+  return fetchJson<AdminFinancialReport>(
+    `/api/admin/financial-report?${parameters.toString()}`,
+    "Chargement du rapport financier impossible.",
+  );
+}
+
+function useOnlineStatus(): boolean {
+  const [online, setOnline] = useState(true);
+
+  useEffect(() => {
+    const updateStatus = () => setOnline(navigator.onLine);
+    updateStatus();
+    window.addEventListener("online", updateStatus);
+    window.addEventListener("offline", updateStatus);
+    return () => {
+      window.removeEventListener("online", updateStatus);
+      window.removeEventListener("offline", updateStatus);
+    };
+  }, []);
+
+  return online;
 }
 
 function formatAmount(value: string, currency: CurrencyCode): string {
@@ -579,6 +699,7 @@ function SignIn({
   serviceError: string;
   onSignedIn: (session: SessionResponse) => void;
 }) {
+  const online = useOnlineStatus();
   const [phone, setPhone] = useState("");
   const [phoneCountry, setPhoneCountry] = useState<CountryCode>("SN");
   const [password, setPassword] = useState("");
@@ -618,6 +739,11 @@ function SignIn({
   return (
     <main className={styles.authPage}>
       <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
+      {!online ? (
+        <div className={styles.offlineBanner} role="status">
+          Vous êtes hors ligne. La connexion et les données nécessitent un accès réseau.
+        </div>
+      ) : null}
       <section className={styles.authStory} aria-label={locale === "fr" ? "À propos de T Transfert" : "About T Transfert"}>
         <div className={styles.authStoryTop}>
           <div className={styles.authStoryBrand}>
@@ -791,6 +917,7 @@ function SecureWorkspace({
   csrfToken: string;
   onSignedOut: () => void;
 }) {
+  const online = useOnlineStatus();
   const isAdmin = user.role === "admin";
   const [page, setPage] = useState<WorkspacePage>(
     isAdmin ? "dashboard" : user.role === "agent" ? "dashboard" : "overview",
@@ -800,7 +927,7 @@ function SecureWorkspace({
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [reloadVersion, setReloadVersion] = useState(0);
-  const [points, setPoints] = useState<PointSummary[]>([]);
+  const [points, setPoints] = useState<AdminPointSummary[]>([]);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [clients, setClients] = useState<ClientSummary[]>([]);
   const [assignments, setAssignments] = useState<AgentAssignment[]>([]);
@@ -815,6 +942,7 @@ function SecureWorkspace({
   const [adminOperationsLoading, setAdminOperationsLoading] = useState(false);
   const [adminOperationSearch, setAdminOperationSearch] = useState("");
   const [adminOperationStatus, setAdminOperationStatus] = useState<AdminOperationStatusFilter>("all");
+  const [adminOperationReportContext, setAdminOperationReportContext] = useState<AdminOperationReportContext | null>(null);
   const [agentHistoryOperations, setAgentHistoryOperations] = useState<TransferOperation[]>([]);
   const [agentHistoryTotal, setAgentHistoryTotal] = useState(0);
   const [agentHistoryOffset, setAgentHistoryOffset] = useState(0);
@@ -831,6 +959,8 @@ function SecureWorkspace({
   const [qrLookupError, setQrLookupError] = useState("");
   const [qrLookupLoading, setQrLookupLoading] = useState(false);
   const [depositKey, setDepositKey] = useState("");
+  const [pendingDeposit, setPendingDeposit] = useState<PendingDepositRequest | null>(null);
+  const depositFormRef = useRef<HTMLFormElement>(null);
   const [senderPhoneCountry, setSenderPhoneCountry] = useState<CountryCode>("TD");
   const [recipientPhoneCountry, setRecipientPhoneCountry] = useState<CountryCode>("SN");
   const [selectedSourcePointId, setSelectedSourcePointId] = useState("");
@@ -858,7 +988,7 @@ function SecureWorkspace({
           { id: "dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
           { id: "operations", label: "Nouveau dépôt", icon: Plus },
           { id: "payouts", label: "Retraits", icon: ReceiptText },
-          { id: "cash-closing", label: "Clôture de caisse", icon: Building2 },
+          { id: "cash-session", label: "Session de caisse", icon: Building2 },
         ]
       : [
           { id: "overview", label: "Mon espace", icon: Home },
@@ -874,7 +1004,7 @@ function SecureWorkspace({
       try {
         if (user.role === "admin") {
           const [loadedPoints, loadedAgents, loadedClients, loadedAssignments, loadedFeeRules, loadedStats] = await Promise.all([
-            fetchJson<PointSummary[]>("/api/admin/points", "Chargement des points impossible."),
+            fetchJson<AdminPointSummary[]>("/api/admin/points", "Chargement des points impossible."),
             fetchJson<AgentSummary[]>("/api/admin/agents", "Chargement des agents impossible."),
             fetchJson<ClientSummary[]>("/api/admin/clients", "Chargement des clients impossible."),
             fetchJson<AgentAssignment[]>("/api/admin/point-agents", "Chargement des affectations impossible."),
@@ -932,6 +1062,7 @@ function SecureWorkspace({
     offset: number,
     search = adminOperationSearch,
     statusFilter = adminOperationStatus,
+    reportContext = adminOperationReportContext,
   ) {
     const requestId = ++adminOperationsRequestId.current;
     setAdminOperationsLoading(true);
@@ -943,6 +1074,11 @@ function SecureWorkspace({
       });
       if (search.trim()) parameters.set("search", search.trim());
       if (statusFilter !== "all") parameters.set("status", statusFilter);
+      if (reportContext) {
+        Object.entries(reportContext).forEach(([key, value]) => {
+          if (key !== "description" && value) parameters.set(key, value);
+        });
+      }
       const response = await apiFetch(`/api/admin/operations?${parameters.toString()}`);
       await ensureSuccess(response, "Chargement des transferts impossible.");
       const result: AdminOperationsResponse = await response.json();
@@ -959,6 +1095,22 @@ function SecureWorkspace({
     } finally {
       if (requestId === adminOperationsRequestId.current) setAdminOperationsLoading(false);
     }
+  }
+
+  function openReportOperations(
+    context: AdminOperationReportContext,
+    statusFilter: AdminOperationStatusFilter,
+  ) {
+    setAdminOperationSearch("");
+    setAdminOperationStatus(statusFilter);
+    setAdminOperationReportContext(context);
+    setPage("admin-operations");
+    void loadAdminOperations(0, "", statusFilter, context);
+  }
+
+  function clearReportOperationContext() {
+    setAdminOperationReportContext(null);
+    void loadAdminOperations(0, adminOperationSearch, adminOperationStatus, null);
   }
 
   async function loadAgentHistory(
@@ -1194,38 +1346,27 @@ function SecureWorkspace({
     }
   }
 
-  async function recordDeposit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function sendDepositRequest(request: PendingDepositRequest, form?: HTMLFormElement | null) {
     setSubmitting(true);
     setError("");
     setNotice("");
     setDepositReceiptId(null);
-    const form = event.currentTarget;
-    const values = new FormData(form);
-    const requestKey = depositKey || crypto.randomUUID();
-    const senderPhone = String(values.get("sender_phone") ?? "");
-    const recipientPhone = String(values.get("recipient_phone") ?? "");
-    setDepositKey(requestKey);
+    let retryable = true;
     try {
       const response = await apiFetch("/api/agent/operations", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "X-CSRF-Token": csrfToken,
-          "Idempotency-Key": requestKey,
+          "Idempotency-Key": request.key,
         },
-        body: JSON.stringify({
-          sender_name: String(values.get("sender_name") ?? ""),
-          sender_phone: senderPhone ? internationalPhoneNumber(senderPhone, senderPhoneCountry) : null,
-          recipient_name: String(values.get("recipient_name") ?? ""),
-          recipient_phone: internationalPhoneNumber(recipientPhone, recipientPhoneCountry),
-          amount_sent: String(values.get("amount_sent") ?? ""),
-          sender_pays_fee: senderPaysFee,
-          source_point_id: String(values.get("source_point_id") ?? ""),
-          destination_point_id: String(values.get("destination_point_id") ?? ""),
-        }),
+        body: JSON.stringify(request.payload),
       });
-      await ensureSuccess(response, "Enregistrement du transfert impossible.");
+      if (!response.ok) {
+        retryable = response.status >= 500 || response.status === 408;
+        const payload: unknown = await response.json();
+        throw new Error(responseMessage(payload, "Enregistrement du transfert impossible."));
+      }
       const created: Pick<
         TransferOperation,
         | "id"
@@ -1250,17 +1391,59 @@ function SecureWorkspace({
         `Montant bénéficiaire estimé en espèces : ${formatAmount(created.amount_to_receive, created.destination_currency)}.`,
       );
       setDepositKey("");
+      setPendingDeposit(null);
       setSelectedSourcePointId("");
       setSelectedDestinationPointId("");
       setAmountInput("");
       setSenderPaysFee(false);
-      form.reset();
+      form?.reset();
       setReloadVersion((version) => version + 1);
     } catch (depositError: unknown) {
-      setError(depositError instanceof Error ? depositError.message : "Enregistrement du transfert impossible.");
+      const message = depositError instanceof Error
+        ? depositError.message
+        : "Enregistrement du transfert impossible.";
+      if (retryable) {
+        setPendingDeposit(request);
+        setDepositKey(request.key);
+        setError(`${message} Le transfert peut déjà être enregistré : utilisez « Réessayer sans doublon ».`);
+      } else {
+        setPendingDeposit(null);
+        setDepositKey("");
+        setError(message);
+      }
     } finally {
       setSubmitting(false);
     }
+  }
+
+  async function recordDeposit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pendingDeposit) return;
+    const form = event.currentTarget;
+    const values = new FormData(form);
+    const senderPhone = String(values.get("sender_phone") ?? "");
+    const recipientPhone = String(values.get("recipient_phone") ?? "");
+    const request: PendingDepositRequest = {
+      key: depositKey || crypto.randomUUID(),
+      payload: {
+        sender_name: String(values.get("sender_name") ?? ""),
+        sender_phone: senderPhone ? internationalPhoneNumber(senderPhone, senderPhoneCountry) : null,
+        recipient_name: String(values.get("recipient_name") ?? ""),
+        recipient_phone: internationalPhoneNumber(recipientPhone, recipientPhoneCountry),
+        amount_sent: String(values.get("amount_sent") ?? ""),
+        sender_pays_fee: senderPaysFee,
+        source_point_id: String(values.get("source_point_id") ?? ""),
+        destination_point_id: String(values.get("destination_point_id") ?? ""),
+      },
+    };
+    setDepositKey(request.key);
+    setPendingDeposit(request);
+    await sendDepositRequest(request, form);
+  }
+
+  async function retryDeposit() {
+    if (!pendingDeposit || !online || submitting) return;
+    await sendDepositRequest(pendingDeposit, depositFormRef.current);
   }
 
   async function confirmPayout(
@@ -1418,6 +1601,7 @@ function SecureWorkspace({
         <ClientWorkspace
           feeRules={feeRules}
           loading={loading}
+          online={online}
           onNavigate={(nextPage) => {
             setPage(nextPage);
             setNotice("");
@@ -1436,6 +1620,11 @@ function SecureWorkspace({
   return (
     <main className={styles.workspace}>
       <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
+      {!online ? (
+        <div className={styles.offlineBanner} role="status">
+          Connexion interrompue. Vérifiez votre réseau avant de réessayer une opération.
+        </div>
+      ) : null}
       <aside className={styles.sidebar}>
         <div className={styles.brand}><Building2 size={21} /><strong>T TRANSFERT</strong></div>
         <p className={styles.sectionLabel}>ESPACE {user.role.toUpperCase()}</p>
@@ -1734,12 +1923,65 @@ function SecureWorkspace({
             <section className={styles.panel}>
               <div className={styles.panelHeading}><h2>Points enregistrés</h2><p>{points.length} point(s)</p></div>
               <div className={styles.list}>
-                {points.map((point) => (
-                  <article className={styles.listRow} key={point.id}>
-                    <div><strong>{point.name}</strong><span>{point.city} · {countryName(point.country_code)}</span></div>
-                    <span className={point.active ? styles.statusActive : styles.statusInactive}>{point.active ? "Actif" : "Inactif"}</span>
-                  </article>
-                ))}
+                {points.map((point) => {
+                  const cashSession = point.active_cash_session;
+                  return (
+                    <article className={styles.adminPointEntry} key={point.id}>
+                      <div className={styles.adminPointIdentity}>
+                        <strong>{point.name}</strong>
+                        <span>{point.city} · {countryName(point.country_code)}</span>
+                      </div>
+                      <span className={point.active ? styles.statusActive : styles.statusInactive}>
+                        {point.active ? "Actif" : "Inactif"}
+                      </span>
+                      {cashSession ? (
+                        <section className={styles.adminPointSession}>
+                          <div className={styles.adminPointSessionHeading}>
+                            <div>
+                              <strong>Session de caisse ouverte</strong>
+                              <span>
+                                {cashSession.opened_by.full_name} · {cashSession.opened_by.phone}
+                              </span>
+                            </div>
+                            <span className={styles.statusActive}>En cours</span>
+                          </div>
+                          <div className={styles.adminPointSessionMeta}>
+                            <div>
+                              <span>Ouverte le</span>
+                              <strong>{new Date(cashSession.opened_at).toLocaleString("fr-FR")}</strong>
+                            </div>
+                            <div>
+                              <span>Fonds compté à l’ouverture</span>
+                              <strong>{formatAmount(cashSession.opening_balance, cashSession.currency)}</strong>
+                            </div>
+                            <div>
+                              <span>Dépôts espèces</span>
+                              <strong>{formatAmount(cashSession.cash_deposits, cashSession.currency)}</strong>
+                            </div>
+                            <div>
+                              <span>Paiements et remboursements</span>
+                              <strong>{formatAmount(cashSession.cash_payouts, cashSession.currency)}</strong>
+                            </div>
+                            {cashSession.opening_expected_balance !== null ? (
+                              <>
+                                <div>
+                                  <span>Clôture précédente</span>
+                                  <strong>{formatAmount(cashSession.opening_expected_balance, cashSession.currency)}</strong>
+                                </div>
+                                <div>
+                                  <span>Écart à la relève</span>
+                                  <strong>{formatAmount(cashSession.opening_variance, cashSession.currency)}</strong>
+                                </div>
+                              </>
+                            ) : null}
+                          </div>
+                        </section>
+                      ) : (
+                        <p className={styles.adminPointNoSession}>Aucune session de caisse ouverte</p>
+                      )}
+                    </article>
+                  );
+                })}
                 {!points.length ? <p className={styles.muted}>Aucun point de vente n’est configuré.</p> : null}
               </div>
             </section>
@@ -1831,6 +2073,7 @@ function SecureWorkspace({
         ) : null}
         {page === "admin-operations" && isAdmin ? (
           <AdminOperationsPanel
+            reportContext={adminOperationReportContext}
             items={adminOperations}
             limit={OPERATIONS_PAGE_SIZE}
             loading={adminOperationsLoading}
@@ -1839,6 +2082,7 @@ function SecureWorkspace({
               void loadAdminOperations(0, search, statusFilter);
             }}
             onCancel={cancelAdminOperation}
+            onClearReportContext={clearReportOperationContext}
             onPageChange={(offset) => {
               void loadAdminOperations(offset, adminOperationSearch, adminOperationStatus);
             }}
@@ -1851,16 +2095,22 @@ function SecureWorkspace({
         ) : null}
         {page === "financial-reports" && isAdmin ? (
           <AdminFinancialReportsPanel
+            agents={agents}
+            csrfToken={csrfToken}
+            onOpenOperations={openReportOperations}
             onError={setError}
             onNotice={setNotice}
+            points={points}
+            reloadVersion={reloadVersion}
           />
         ) : null}
-        {page === "cash-closing" && user.role === "agent" ? (
-          <AgentCashClosingPanel
+        {page === "cash-session" && user.role === "agent" ? (
+          <AgentCashSessionPanel
             csrfToken={csrfToken}
             onError={setError}
             onNotice={setNotice}
             points={agentPoints?.assigned_points ?? EMPTY_POINTS}
+            userId={user.id}
           />
         ) : null}
         {(page === "agent-operations" || page === "agent-paid") && user.role === "agent" ? (
@@ -1905,7 +2155,8 @@ function SecureWorkspace({
                 <h2>Enregistrer un dépôt</h2>
                 <p>Saisissez le montant du transfert et indiquez si l’expéditeur règle les frais ou s’ils seront déduits à destination.</p>
               </div>
-              <form className={styles.form} onSubmit={(event) => void recordDeposit(event)}>
+              <form className={styles.form} onSubmit={(event) => void recordDeposit(event)} ref={depositFormRef}>
+                <fieldset className={styles.depositFormFieldset} disabled={Boolean(pendingDeposit)}>
                 <label>Point de départ
                   <select
                     value={selectedSourcePointId}
@@ -2072,7 +2323,23 @@ function SecureWorkspace({
                 <button className={styles.primaryButton} disabled={submitting || depositBlockReason !== null} type="submit">
                   {submitting ? "Enregistrement…" : "Enregistrer le transfert"} <ArrowRight size={17} />
                 </button>
+                </fieldset>
               </form>
+              {pendingDeposit ? (
+                <div className={styles.depositRetryNotice} role="status">
+                  <span>
+                    L’envoi n’a pas été confirmé. La reprise renverra exactement les mêmes données avec la clé anti-doublon.
+                  </span>
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={!online || submitting}
+                    onClick={() => void retryDeposit()}
+                    type="button"
+                  >
+                    {submitting ? "Vérification en cours…" : "Réessayer sans doublon"}
+                  </button>
+                </div>
+              ) : null}
               {depositReceiptId ? (
                 <ReceiptDownloadButton
                   endpoint={`/api/agent/operations/${encodeURIComponent(depositReceiptId)}/receipt`}
@@ -2163,30 +2430,26 @@ function SecureWorkspace({
   );
 }
 
-function businessDateForCountry(country: CountryCode): string {
-  const timeZone = country === "TD" ? "Africa/Ndjamena" : "Africa/Dakar";
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-function AgentCashClosingPanel({
+function AgentCashSessionPanel({
   csrfToken,
   onError,
   onNotice,
   points,
+  userId,
 }: {
   csrfToken: string;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
   points: PointSummary[];
+  userId: string;
 }) {
   const [pointId, setPointId] = useState(points[0]?.id ?? "");
-  const [preview, setPreview] = useState<CashClosingPreview | null>(null);
-  const [closings, setClosings] = useState<CashClosing[]>([]);
+  const [sessionStatus, setSessionStatus] = useState<CashSessionStatus | null>(null);
+  const [preview, setPreview] = useState<{
+    pointId: string;
+    sessionId: string;
+    data: CashSessionPreview;
+  } | null>(null);
   const [openingBalance, setOpeningBalance] = useState("");
   const [countedBalance, setCountedBalance] = useState("");
   const [adjustments, setAdjustments] = useState<
@@ -2198,30 +2461,42 @@ function AgentCashClosingPanel({
 
   const selectedPoint = points.find((item) => item.id === pointId) ?? points[0] ?? null;
   const activePointId = selectedPoint?.id ?? "";
-  const businessDate = selectedPoint ? businessDateForCountry(selectedPoint.country_code) : "";
+  const activeSession = sessionStatus?.active_session ?? null;
+  const isMySession = activeSession?.opened_by.id === userId;
+  const currentPreview =
+    preview?.pointId === activePointId && preview.sessionId === activeSession?.id
+      ? preview.data
+      : null;
 
   useEffect(() => {
     if (!selectedPoint) return;
     let active = true;
-    Promise.all([
-      fetchJson<CashClosingPreview>(
-        `/api/agent/cash-closings/preview?point_id=${encodeURIComponent(selectedPoint.id)}&business_date=${businessDate}`,
-        "Calcul de la caisse impossible.",
-      ),
-      fetchJson<{ items: CashClosing[] }>(
-        `/api/agent/cash-closings?point_id=${encodeURIComponent(selectedPoint.id)}`,
-        "Chargement des clôtures impossible.",
-      ),
-    ])
-      .then(([nextPreview, history]) => {
+    fetchJson<CashSessionStatus>(
+      `/api/agent/cash-sessions?point_id=${encodeURIComponent(selectedPoint.id)}`,
+      "Chargement des sessions de caisse impossible.",
+    )
+      .then(async (nextStatus) => {
         if (!active) return;
-        setPreview(nextPreview);
-        setClosings(history.items);
-        setOpeningBalance(nextPreview.previous_closing_balance ?? "");
+        setSessionStatus(nextStatus);
+        const lastClosed = nextStatus.last_closed_session;
+        setOpeningBalance(lastClosed?.counted_balance ?? "");
+        const openSession = nextStatus.active_session;
+        if (openSession?.opened_by.id === userId) {
+          const nextPreview = await fetchJson<CashSessionPreview>(
+            `/api/agent/cash-sessions/${encodeURIComponent(openSession.id)}/preview`,
+            "Calcul du solde de caisse impossible.",
+          );
+          if (!active) return;
+          setPreview({
+            pointId: selectedPoint.id,
+            sessionId: openSession.id,
+            data: nextPreview,
+          });
+        }
         onError("");
       })
       .catch((loadError: unknown) => {
-        if (active) onError(loadError instanceof Error ? loadError.message : "Chargement de la caisse impossible.");
+        if (active) onError(loadError instanceof Error ? loadError.message : "Chargement de la session impossible.");
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -2230,46 +2505,70 @@ function AgentCashClosingPanel({
     return () => {
       active = false;
     };
-  }, [businessDate, onError, refreshVersion, selectedPoint]);
+  }, [onError, refreshVersion, selectedPoint, userId]);
 
-  async function submitClosing(event: FormEvent<HTMLFormElement>) {
+  async function submitOpening(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!preview) return;
     setSubmitting(true);
     onError("");
     try {
-      const response = await apiFetch("/api/agent/cash-closings", {
+      const response = await apiFetch("/api/agent/cash-sessions/open", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
         body: JSON.stringify({
           point_id: pointId,
-          business_date: businessDate,
           opening_balance: openingBalance,
-          counted_balance: countedBalance,
-          adjustments: adjustments.map(({ direction, amount, reason }) => ({
-            direction,
-            amount,
-            reason,
-          })),
         }),
       });
-      await ensureSuccess(response, "La clôture de caisse a échoué.");
-      onNotice("Clôture enregistrée. L’écart éventuel est conservé dans l’historique.");
-      setCountedBalance("");
-      setAdjustments([]);
+      await ensureSuccess(response, "L’ouverture de la caisse a échoué.");
+      onNotice("Session de caisse ouverte. Les opérations en espèces sont maintenant autorisées.");
       setLoading(true);
       setRefreshVersion((version) => version + 1);
-    } catch (closeError: unknown) {
-      onError(closeError instanceof Error ? closeError.message : "La clôture de caisse a échoué.");
+    } catch (openError: unknown) {
+      onError(openError instanceof Error ? openError.message : "L’ouverture de la caisse a échoué.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  const theoreticalBalanceCents = preview
-    ? (parseScaledDecimal(openingBalance || "0", 2) ?? BigInt(0))
-      + (parseScaledDecimal(preview.cash_deposits, 2) ?? BigInt(0))
-      - (parseScaledDecimal(preview.cash_payouts, 2) ?? BigInt(0))
+  async function submitClosing(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeSession || !currentPreview) return;
+    setSubmitting(true);
+    onError("");
+    try {
+      const response = await apiFetch(
+        `/api/agent/cash-sessions/${encodeURIComponent(activeSession.id)}/close`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({
+            counted_balance: countedBalance,
+            adjustments: adjustments.map(({ direction, amount, reason }) => ({
+              direction,
+              amount,
+              reason,
+            })),
+          }),
+        },
+      );
+      await ensureSuccess(response, "La clôture de la session a échoué.");
+      onNotice("Session clôturée. Le solde compté est transmis au prochain agent.");
+      setCountedBalance("");
+      setAdjustments([]);
+      setLoading(true);
+      setRefreshVersion((version) => version + 1);
+    } catch (closeError: unknown) {
+      onError(closeError instanceof Error ? closeError.message : "La clôture de la session a échoué.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const theoreticalBalanceCents = currentPreview
+    ? (parseScaledDecimal(activeSession?.opening_balance ?? "0", 2) ?? BigInt(0))
+      + (parseScaledDecimal(currentPreview.cash_deposits, 2) ?? BigInt(0))
+      - (parseScaledDecimal(currentPreview.cash_payouts, 2) ?? BigInt(0))
       + adjustments.reduce((total, adjustment) => {
         const amount = parseScaledDecimal(adjustment.amount || "0", 2) ?? BigInt(0);
         return total + (adjustment.direction === "in" ? amount : -amount);
@@ -2280,8 +2579,8 @@ function AgentCashClosingPanel({
     <div className={styles.contentGrid}>
       <section aria-busy={loading} className={styles.panel}>
         <div className={styles.panelHeading}>
-          <h2>Clôture quotidienne</h2>
-          <p>Les dépôts, paiements en espèces et remboursements physiques sont calculés depuis les opérations enregistrées.</p>
+          <h2>Session de caisse</h2>
+          <p>Ouvrez la caisse en comptant les espèces. À la relève, clôturez la session pour que l’agent suivant puisse ouvrir la sienne.</p>
         </div>
         {!points.length ? (
           <p className={styles.muted}>Aucun point ne vous est affecté. Contactez un administrateur.</p>
@@ -2301,122 +2600,183 @@ function AgentCashClosingPanel({
                 ))}
               </select>
             </label>
-            <div className={styles.cashSummaryGrid}>
-              <div><span>Journée locale</span><strong>{businessDate}</strong></div>
-              <div><span>Devise</span><strong>{preview?.currency ?? "—"}</strong></div>
-              <div><span>Dépôts encaissés</span><strong>{preview ? formatAmount(preview.cash_deposits, preview.currency) : "—"}</strong></div>
-              <div><span>Sorties espèces et remboursements</span><strong>{preview ? formatAmount(preview.cash_payouts, preview.currency) : "—"}</strong></div>
-            </div>
-            <form className={styles.form} onSubmit={(event) => void submitClosing(event)}>
-              <label>Solde d’ouverture
-                <input
-                  min="0"
-                  onChange={(event) => setOpeningBalance(event.target.value)}
-                  required
-                  step="0.01"
-                  type="number"
-                  value={openingBalance}
-                />
-              </label>
-              <section className={styles.cashAdjustments}>
-                <div className={styles.cashAdjustmentHeading}>
-                  <div><strong>Ajustements motivés</strong><small>Ajouter une entrée ou une sortie non issue d’un transfert.</small></div>
-                  <button
-                    className={styles.secondaryButton}
-                    onClick={() => setAdjustments((items) => [
-                      ...items,
-                      { id: Date.now(), direction: "out", amount: "", reason: "" },
-                    ])}
-                    type="button"
-                  >
-                    Ajouter
-                  </button>
+            {activeSession && !isMySession ? (
+              <div className={styles.cashSessionNotice} role="status">
+                <strong>Caisse déjà ouverte</strong>
+                <span>
+                  {activeSession.opened_by.full_name} a ouvert cette session le{" "}
+                  {new Date(activeSession.opened_at).toLocaleString("fr-FR")}. Cette personne doit la clôturer avant votre prise de caisse.
+                </span>
+              </div>
+            ) : null}
+            {!activeSession ? (
+              <form className={styles.form} onSubmit={(event) => void submitOpening(event)}>
+                {sessionStatus?.last_closed_session ? (
+                  <div className={styles.cashHandoverNotice}>
+                    <strong>Relève de {sessionStatus.last_closed_session.closed_by?.full_name ?? "l’agent précédent"}</strong>
+                    <span>
+                      Solde de clôture précédent :{" "}
+                      {formatAmount(
+                        sessionStatus.last_closed_session.counted_balance ?? "0",
+                        sessionStatus.last_closed_session.currency,
+                      )}. Comptez les espèces présentes pour l’ouverture; tout écart sera tracé.
+                    </span>
+                  </div>
+                ) : (
+                  <p className={styles.muted}>Première session pour ce point : saisissez le fonds de caisse physique de départ.</p>
+                )}
+                <label>Espèces comptées à l’ouverture
+                  <input
+                    min="0"
+                    onChange={(event) => setOpeningBalance(event.target.value)}
+                    required
+                    step="0.01"
+                    type="number"
+                    value={openingBalance}
+                  />
+                </label>
+                {sessionStatus?.last_closed_session && openingBalance !== "" ? (
+                  <p className={styles.muted}>
+                    Écart à la clôture précédente :{" "}
+                    {formatCents(
+                      (parseScaledDecimal(openingBalance, 2) ?? BigInt(0))
+                      - (parseScaledDecimal(sessionStatus.last_closed_session.counted_balance ?? "0", 2) ?? BigInt(0)),
+                      sessionStatus.last_closed_session.currency,
+                    )}
+                  </p>
+                ) : null}
+                <button className={styles.primaryButton} disabled={loading || submitting} type="submit">
+                  {submitting ? "Ouverture…" : "Ouvrir la caisse"}
+                </button>
+              </form>
+            ) : null}
+            {activeSession && isMySession ? (
+              <>
+                <div className={styles.cashSessionNotice} role="status">
+                  <strong>Session ouverte · {activeSession.currency}</strong>
+                  <span>Depuis le {new Date(activeSession.opened_at).toLocaleString("fr-FR")} · fonds compté à l’ouverture : {formatAmount(activeSession.opening_balance, activeSession.currency)}</span>
                 </div>
-                {adjustments.map((adjustment) => (
-                  <div className={styles.cashAdjustmentRow} key={adjustment.id}>
-                    <select
-                      aria-label="Sens de l’ajustement"
-                      onChange={(event) => setAdjustments((items) => items.map((item) =>
-                        item.id === adjustment.id
-                          ? { ...item, direction: event.target.value === "in" ? "in" : "out" }
-                          : item,
-                      ))}
-                      value={adjustment.direction}
-                    >
-                      <option value="in">Entrée</option>
-                      <option value="out">Sortie</option>
-                    </select>
+                {activeSession.opening_expected_balance !== null && activeSession.opening_variance !== "0.00" ? (
+                  <p className={styles.cashSessionVariance}>
+                    Écart de relève enregistré : {formatAmount(activeSession.opening_variance, activeSession.currency)}
+                  </p>
+                ) : null}
+                <div className={styles.cashSummaryGrid}>
+                  <div><span>Dépôts espèces</span><strong>{currentPreview ? formatAmount(currentPreview.cash_deposits, currentPreview.currency) : "—"}</strong></div>
+                  <div><span>Paiements et remboursements</span><strong>{currentPreview ? formatAmount(currentPreview.cash_payouts, currentPreview.currency) : "—"}</strong></div>
+                </div>
+                <form className={styles.form} onSubmit={(event) => void submitClosing(event)}>
+                  <section className={styles.cashAdjustments}>
+                    <div className={styles.cashAdjustmentHeading}>
+                      <div><strong>Ajustements motivés</strong><small>Entrée ou sortie hors transferts, avec motif obligatoire.</small></div>
+                      <button
+                        className={styles.secondaryButton}
+                        onClick={() => setAdjustments((items) => [
+                          ...items,
+                          { id: Date.now(), direction: "out", amount: "", reason: "" },
+                        ])}
+                        type="button"
+                      >
+                        Ajouter
+                      </button>
+                    </div>
+                    {adjustments.map((adjustment) => (
+                      <div className={styles.cashAdjustmentRow} key={adjustment.id}>
+                        <select
+                          aria-label="Sens de l’ajustement"
+                          onChange={(event) => setAdjustments((items) => items.map((item) =>
+                            item.id === adjustment.id
+                              ? { ...item, direction: event.target.value === "in" ? "in" : "out" }
+                              : item,
+                          ))}
+                          value={adjustment.direction}
+                        >
+                          <option value="in">Entrée</option>
+                          <option value="out">Sortie</option>
+                        </select>
+                        <input
+                          aria-label="Montant de l’ajustement"
+                          min="0.01"
+                          onChange={(event) => setAdjustments((items) => items.map((item) =>
+                            item.id === adjustment.id ? { ...item, amount: event.target.value } : item,
+                          ))}
+                          placeholder="Montant"
+                          required
+                          step="0.01"
+                          type="number"
+                          value={adjustment.amount}
+                        />
+                        <input
+                          aria-label="Motif de l’ajustement"
+                          maxLength={500}
+                          minLength={3}
+                          onChange={(event) => setAdjustments((items) => items.map((item) =>
+                            item.id === adjustment.id ? { ...item, reason: event.target.value } : item,
+                          ))}
+                          placeholder="Motif obligatoire"
+                          required
+                          value={adjustment.reason}
+                        />
+                        <button
+                          aria-label="Supprimer l’ajustement"
+                          className={styles.iconButton}
+                          onClick={() => setAdjustments((items) => items.filter((item) => item.id !== adjustment.id))}
+                          type="button"
+                        >
+                          <X size={15} />
+                        </button>
+                      </div>
+                    ))}
+                  </section>
+                  <label>Espèces comptées à la clôture
                     <input
-                      aria-label="Montant de l’ajustement"
-                      min="0.01"
-                      onChange={(event) => setAdjustments((items) => items.map((item) =>
-                        item.id === adjustment.id ? { ...item, amount: event.target.value } : item,
-                      ))}
-                      placeholder="Montant"
+                      min="0"
+                      onChange={(event) => setCountedBalance(event.target.value)}
                       required
                       step="0.01"
                       type="number"
-                      value={adjustment.amount}
+                      value={countedBalance}
                     />
-                    <input
-                      aria-label="Motif de l’ajustement"
-                      maxLength={500}
-                      minLength={3}
-                      onChange={(event) => setAdjustments((items) => items.map((item) =>
-                        item.id === adjustment.id ? { ...item, reason: event.target.value } : item,
-                      ))}
-                      placeholder="Motif obligatoire"
-                      required
-                      value={adjustment.reason}
-                    />
-                    <button
-                      aria-label="Supprimer l’ajustement"
-                      className={styles.iconButton}
-                      onClick={() => setAdjustments((items) => items.filter((item) => item.id !== adjustment.id))}
-                      type="button"
-                    >
-                      <X size={15} />
-                    </button>
+                  </label>
+                  <div className={styles.cashTheoreticalBalance}>
+                    <span>Solde théorique de la session</span>
+                    <strong>{currentPreview ? formatCents(theoreticalBalanceCents, currentPreview.currency) : "—"}</strong>
                   </div>
-                ))}
-              </section>
-              <label>Solde physique compté
-                <input
-                  min="0"
-                  onChange={(event) => setCountedBalance(event.target.value)}
-                  required
-                  step="0.01"
-                  type="number"
-                  value={countedBalance}
-                />
-              </label>
-              <div className={styles.cashTheoreticalBalance}>
-                <span>Solde théorique</span>
-                <strong>{preview ? formatCents(theoreticalBalanceCents, preview.currency) : "—"}</strong>
-              </div>
-              <button className={styles.primaryButton} disabled={loading || submitting || !preview} type="submit">
-                {submitting ? "Enregistrement…" : "Finaliser la clôture"}
-              </button>
-            </form>
+                  <button className={styles.primaryButton} disabled={loading || submitting || !currentPreview} type="submit">
+                    {submitting ? "Clôture…" : "Clôturer et passer la caisse"}
+                  </button>
+                </form>
+              </>
+            ) : null}
           </>
         )}
       </section>
       <section className={styles.panel}>
         <div className={styles.panelHeading}>
-          <h2>Clôtures précédentes</h2>
-          <p>Les clôtures finalisées ne peuvent pas être modifiées.</p>
+          <h2>Historique des sessions</h2>
+          <p>Les relais et leurs écarts restent associés à chaque agent.</p>
         </div>
         <div className={styles.list}>
-          {closings.map((closing) => (
-            <article className={styles.listRow} key={closing.id}>
+          {(sessionStatus?.history ?? []).map((cashSession) => (
+            <article className={styles.listRow} key={cashSession.id}>
               <div>
-                <strong>{closing.business_date} · écart {formatAmount(closing.variance, closing.currency)}</strong>
-                <span>{closing.point.name} · compté {formatAmount(closing.counted_balance, closing.currency)}</span>
+                <strong>
+                  {new Date(cashSession.opened_at).toLocaleString("fr-FR")}
+                  {cashSession.variance !== null
+                    ? ` · écart ${formatAmount(cashSession.variance, cashSession.currency)}`
+                    : " · en cours"}
+                </strong>
+                <span>
+                  {cashSession.point.name} · ouvert par {cashSession.opened_by.full_name}
+                  {cashSession.counted_balance !== null
+                    ? ` · compté ${formatAmount(cashSession.counted_balance, cashSession.currency)}`
+                    : ""}
+                </span>
               </div>
-              <small>{closing.closed_by.full_name}</small>
+              <small>{cashSession.closed_by?.full_name ?? "Session active"}</small>
             </article>
           ))}
-          {!closings.length ? <p className={styles.muted}>Aucune clôture enregistrée pour ce point.</p> : null}
+          {!sessionStatus?.history.length ? <p className={styles.muted}>Aucune session enregistrée pour ce point.</p> : null}
         </div>
       </section>
     </div>
@@ -2424,53 +2784,199 @@ function AgentCashClosingPanel({
 }
 
 function AdminFinancialReportsPanel({
+  agents,
+  csrfToken,
+  onOpenOperations,
   onError,
   onNotice,
+  points,
+  reloadVersion,
 }: {
+  agents: AgentSummary[];
+  csrfToken: string;
+  onOpenOperations: (
+    context: AdminOperationReportContext,
+    statusFilter: AdminOperationStatusFilter,
+  ) => void;
   onError: (message: string) => void;
   onNotice: (message: string) => void;
+  points: PointSummary[];
+  reloadVersion: number;
 }) {
   const today = new Date().toISOString().slice(0, 10);
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
+  const [appliedRange, setAppliedRange] = useState({
+    startDate: today,
+    endDate: today,
+    pointId: "",
+    agentId: "",
+    requestId: 0,
+  });
+  const [pointFilter, setPointFilter] = useState("");
+  const [agentFilter, setAgentFilter] = useState("");
   const [report, setReport] = useState<AdminFinancialReport | null>(null);
   const [auditEvents, setAuditEvents] = useState<AuditEvent[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [auditTotal, setAuditTotal] = useState(0);
+  const [auditOffset, setAuditOffset] = useState(0);
+  const [auditSearch, setAuditSearch] = useState("");
+  const [appliedAuditSearch, setAppliedAuditSearch] = useState("");
+  const [auditError, setAuditError] = useState("");
+  const [completedAuditRequestKey, setCompletedAuditRequestKey] = useState<string | null>(null);
+  const [csvLoading, setCsvLoading] = useState(false);
+  const [cashAlerts, setCashAlerts] = useState<CashAlertsResponse | null>(null);
+  const [alertThresholdXof, setAlertThresholdXof] = useState("0");
+  const [alertThresholdXaf, setAlertThresholdXaf] = useState("0");
+  const [alertOpenHours, setAlertOpenHours] = useState("12");
+  const [alertChangeReason, setAlertChangeReason] = useState("");
+  const [alertsSaving, setAlertsSaving] = useState(false);
+  const [alertsError, setAlertsError] = useState("");
+  const [alertsReloadVersion, setAlertsReloadVersion] = useState(0);
+  const [completedAlertsRequestKey, setCompletedAlertsRequestKey] = useState<string | null>(null);
+  const [selectedCashSession, setSelectedCashSession] = useState<CashSession | null>(null);
+  const requestKey = `${appliedRange.requestId}:${reloadVersion}`;
+  const auditRequestKey = JSON.stringify([
+    appliedAuditSearch,
+    appliedRange.startDate,
+    appliedRange.endDate,
+    auditOffset,
+    reloadVersion,
+  ]);
+  const alertsRequestKey = `${alertsReloadVersion}:${reloadVersion}`;
+  const auditLoading = completedAuditRequestKey !== auditRequestKey;
+  const alertsLoading = completedAlertsRequestKey !== alertsRequestKey;
+  const [completedRequestKey, setCompletedRequestKey] = useState<string | null>(null);
+  const loading = completedRequestKey !== requestKey;
+  const filtersUnapplied = startDate !== appliedRange.startDate
+    || endDate !== appliedRange.endDate
+    || pointFilter !== appliedRange.pointId
+    || agentFilter !== appliedRange.agentId;
 
-  async function loadReport() {
+  useEffect(() => {
+    let active = true;
+    fetchAdminReportData(
+      appliedRange.startDate,
+      appliedRange.endDate,
+      appliedRange.pointId,
+      appliedRange.agentId,
+    )
+      .then((nextReport) => {
+        if (!active) return;
+        setReport(nextReport);
+        onError("");
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          onError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Chargement du rapport impossible.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setCompletedRequestKey(requestKey);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [appliedRange, onError, requestKey]);
+
+  useEffect(() => {
+    let active = true;
+    const parameters = new URLSearchParams({
+      limit: String(OPERATIONS_PAGE_SIZE),
+      offset: String(auditOffset),
+      start_date: appliedRange.startDate,
+      end_date: appliedRange.endDate,
+    });
+    if (appliedAuditSearch) parameters.set("search", appliedAuditSearch);
+
+    fetchJson<{ items: AuditEvent[]; total: number }>(
+      `/api/admin/audit-events?${parameters.toString()}`,
+      "Chargement du journal impossible.",
+    )
+      .then((result) => {
+        if (!active) return;
+        setAuditEvents(result.items);
+        setAuditTotal(result.total);
+        setAuditError("");
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setAuditError(loadError instanceof Error ? loadError.message : "Chargement du journal impossible.");
+      })
+      .finally(() => {
+        if (active) setCompletedAuditRequestKey(auditRequestKey);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [appliedAuditSearch, appliedRange.endDate, appliedRange.startDate, auditOffset, auditRequestKey, reloadVersion]);
+
+  useEffect(() => {
+    let active = true;
+    fetchJson<CashAlertsResponse>("/api/admin/cash-alerts", "Chargement des alertes de caisse impossible.")
+      .then((result) => {
+        if (!active) return;
+        setCashAlerts(result);
+        setAlertThresholdXof(result.settings.variance_threshold_xof);
+        setAlertThresholdXaf(result.settings.variance_threshold_xaf);
+        setAlertOpenHours(String(result.settings.open_session_hours));
+        setAlertsError("");
+      })
+      .catch((loadError: unknown) => {
+        if (active) {
+          setAlertsError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Chargement des alertes de caisse impossible.",
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setCompletedAlertsRequestKey(alertsRequestKey);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [alertsReloadVersion, alertsRequestKey, reloadVersion]);
+
+  function loadReport() {
     if (startDate > endDate) {
       onError("La date de début doit précéder ou égaler la date de fin.");
       return;
     }
-    setLoading(true);
     onError("");
-    try {
-      const parameters = new URLSearchParams({ start_date: startDate, end_date: endDate });
-      const [nextReport, audit] = await Promise.all([
-        fetchJson<AdminFinancialReport>(
-          `/api/admin/financial-report?${parameters.toString()}`,
-          "Chargement du rapport financier impossible.",
-        ),
-        fetchJson<{ items: AuditEvent[] }>("/api/admin/audit-events?limit=20", "Chargement du journal impossible."),
-      ]);
-      setReport(nextReport);
-      setAuditEvents(audit.items);
-    } catch (loadError: unknown) {
-      onError(loadError instanceof Error ? loadError.message : "Chargement du rapport impossible.");
-    } finally {
-      setLoading(false);
-    }
+    setAuditError("");
+    setAuditOffset(0);
+    setAppliedRange((current) => ({
+      startDate,
+      endDate,
+      pointId: pointFilter,
+      agentId: agentFilter,
+      requestId: current.requestId + 1,
+    }));
   }
 
   async function downloadCsv() {
-    const parameters = new URLSearchParams({ start_date: startDate, end_date: endDate });
+    const parameters = new URLSearchParams({
+      start_date: appliedRange.startDate,
+      end_date: appliedRange.endDate,
+    });
+    if (appliedRange.pointId) parameters.set("point_id", appliedRange.pointId);
+    if (appliedRange.agentId) parameters.set("agent_id", appliedRange.agentId);
+    setCsvLoading(true);
     try {
       const response = await apiFetch(`/api/admin/financial-report.csv?${parameters.toString()}`);
       await ensureSuccess(response, "Export CSV impossible.");
       const blobUrl = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = blobUrl;
-      link.download = `rapport-financier-${startDate}-${endDate}.csv`;
+      link.download = `rapport-financier-${appliedRange.startDate}-${appliedRange.endDate}.csv`;
       document.body.append(link);
       link.click();
       link.remove();
@@ -2478,7 +2984,75 @@ function AdminFinancialReportsPanel({
       onNotice("Rapport CSV téléchargé.");
     } catch (downloadError: unknown) {
       onError(downloadError instanceof Error ? downloadError.message : "Export CSV impossible.");
+    } finally {
+      setCsvLoading(false);
     }
+  }
+
+  async function saveCashAlertSettings(event: FormEvent<HTMLFormElement>) {
+      event.preventDefault();
+      setAlertsSaving(true);
+      setAlertsError("");
+      try {
+        const response = await apiFetch("/api/admin/cash-alert-settings", {
+          method: "PUT",
+          headers: {
+            "Content-Type": "application/json",
+            "X-CSRF-Token": csrfToken,
+          },
+          body: JSON.stringify({
+            variance_threshold_xof: alertThresholdXof,
+            variance_threshold_xaf: alertThresholdXaf,
+            open_session_hours: Number(alertOpenHours),
+            reason: alertChangeReason.trim(),
+          }),
+        });
+        await ensureSuccess(response, "Enregistrement des alertes impossible.");
+        const updatedSettings: CashAlertSettings = await response.json();
+        if (cashAlerts) {
+          setCashAlerts({
+            ...cashAlerts,
+            settings: updatedSettings,
+          });
+        }
+        setAlertChangeReason("");
+        setAlertsReloadVersion((version) => version + 1);
+        onNotice("Les seuils d’alerte de caisse ont été enregistrés.");
+      } catch (saveError: unknown) {
+        setAlertsError(saveError instanceof Error ? saveError.message : "Enregistrement des alertes impossible.");
+      } finally {
+        setAlertsSaving(false);
+      }
+  }
+
+  function openDepositOperations(
+    row: AdminFinancialReport["operations"][number],
+    statusFilter: AdminOperationStatusFilter,
+    statusLabel: string,
+  ) {
+    onOpenOperations(
+      {
+        source_point_id: row.point_id,
+        recorded_by: row.agent_id,
+        created_start_date: appliedRange.startDate,
+        created_end_date: appliedRange.endDate,
+        description: `${row.point_name} · ${row.agent_name} · ${statusLabel}`,
+      },
+      statusFilter,
+    );
+  }
+
+  function openPayoutOperations(row: AdminFinancialReport["payouts"][number]) {
+    onOpenOperations(
+      {
+        destination_point_id: row.point_id,
+        paid_by: row.agent_id,
+        paid_start_date: appliedRange.startDate,
+        paid_end_date: appliedRange.endDate,
+        description: `${row.point_name} · ${row.agent_name} · paiements confirmés`,
+      },
+      "paid",
+    );
   }
 
   return (
@@ -2497,13 +3071,123 @@ function AdminFinancialReportsPanel({
         >
           <label>Du<input onChange={(event) => setStartDate(event.target.value)} required type="date" value={startDate} /></label>
           <label>Au<input onChange={(event) => setEndDate(event.target.value)} required type="date" value={endDate} /></label>
+          <label>Point de vente
+            <select onChange={(event) => setPointFilter(event.target.value)} value={pointFilter}>
+              <option value="">Tous les points</option>
+              {points.map((point) => (
+                <option key={point.id} value={point.id}>{point.name} · {point.city}</option>
+              ))}
+            </select>
+          </label>
+          <label>Agent
+            <select onChange={(event) => setAgentFilter(event.target.value)} value={agentFilter}>
+              <option value="">Tous les agents</option>
+              {agents.map((agent) => (
+                <option key={agent.id} value={agent.id}>{agent.full_name}</option>
+              ))}
+            </select>
+          </label>
           <button className={styles.secondaryButton} disabled={loading} type="submit">
             <Search size={16} /> Appliquer
           </button>
-          <button className={styles.primaryButton} disabled={loading || !report} onClick={() => void downloadCsv()} type="button">
-            <Download size={16} /> Exporter CSV
+          <button className={styles.primaryButton} disabled={loading || csvLoading || filtersUnapplied || !report} onClick={() => void downloadCsv()} type="button">
+            <Download size={16} /> {csvLoading ? "Export en cours…" : "Exporter CSV"}
           </button>
         </form>
+        {filtersUnapplied ? (
+          <p className={styles.muted}>Appliquez les filtres modifiés avant d’exporter pour garder le même périmètre que le rapport.</p>
+        ) : null}
+      </section>
+      <section aria-busy={alertsLoading} className={styles.panel}>
+        <div className={styles.panelHeading}>
+          <h2>Alertes de caisse</h2>
+          <p>Les alertes sont visibles ici pour les écarts dépassant les seuils et les sessions trop anciennes.</p>
+        </div>
+        {alertsLoading && !cashAlerts ? <p className={styles.muted}>Chargement des alertes…</p> : null}
+        {alertsError ? <p className={styles.alert} role="alert">{alertsError}</p> : null}
+        <div className={styles.cashAlertList}>
+          {cashAlerts?.alerts.map((alert) => (
+            <article className={styles.cashAlertCard} key={alert.id}>
+              <div>
+                <strong>
+                  {alert.type === "open_session"
+                    ? `Session ouverte depuis ${alert.elapsed_hours ?? 0} h`
+                    : alert.type === "opening_variance"
+                      ? "Écart à l’ouverture"
+                      : "Écart à la clôture"}
+                </strong>
+                <span>{alert.point.name} · {alert.point.city} · {alert.currency}</span>
+                <small>
+                  {alert.opened_by.full_name} · ouverte le {new Date(alert.opened_at).toLocaleString("fr-FR")}
+                </small>
+              </div>
+              <strong className={alert.type === "open_session" ? "" : styles.cashAlertAmount}>
+                {alert.type === "open_session"
+                  ? `${alert.elapsed_hours ?? 0} h ouverts · seuil ${alert.threshold ?? "0"} h`
+                  : formatAmount(alert.amount ?? "0", alert.currency)}
+              </strong>
+            </article>
+          ))}
+          {cashAlerts && !cashAlerts.alerts.length ? (
+            <p className={styles.cashAlertsClear}>Aucune alerte de caisse selon les seuils actuels.</p>
+          ) : null}
+        </div>
+        <form className={styles.cashAlertSettings} onSubmit={(event) => void saveCashAlertSettings(event)}>
+          <label>
+            Seuil d’écart XOF (0 = tout écart)
+            <input
+              min="0"
+              onChange={(event) => setAlertThresholdXof(event.target.value)}
+              required
+              step="0.01"
+              type="number"
+              value={alertThresholdXof}
+            />
+          </label>
+          <label>
+            Seuil d’écart XAF (0 = tout écart)
+            <input
+              min="0"
+              onChange={(event) => setAlertThresholdXaf(event.target.value)}
+              required
+              step="0.01"
+              type="number"
+              value={alertThresholdXaf}
+            />
+          </label>
+          <label>
+            Alerter après (heures, 0 = désactivé)
+            <input
+              max="8760"
+              min="0"
+              onChange={(event) => setAlertOpenHours(event.target.value)}
+              required
+              step="1"
+              type="number"
+              value={alertOpenHours}
+            />
+          </label>
+          <label className={styles.cashAlertReason}>
+            Motif de la modification
+            <input
+              maxLength={500}
+              minLength={3}
+              onChange={(event) => setAlertChangeReason(event.target.value)}
+              placeholder="Ex. tolérance adaptée à la procédure"
+              required
+              value={alertChangeReason}
+            />
+          </label>
+          <button className={styles.secondaryButton} disabled={alertsSaving} type="submit">
+            {alertsSaving ? "Enregistrement…" : "Enregistrer les seuils"}
+          </button>
+        </form>
+        {cashAlerts?.settings.updated_at ? (
+          <p className={styles.cashAlertUpdated}>
+            Modifié par {cashAlerts.settings.updated_by?.full_name ?? "un administrateur"} le{" "}
+            {new Date(cashAlerts.settings.updated_at).toLocaleString("fr-FR")}
+          </p>
+        ) : null}
       </section>
       <section aria-busy={loading} className={styles.panel}>
         <div className={styles.panelHeading}><h2>Dépôts, frais et statuts</h2></div>
@@ -2514,11 +3198,21 @@ function AdminFinancialReportsPanel({
               {report?.operations.map((row) => (
                 <tr key={`${row.point_id}-${row.agent_id}-${row.currency}`}>
                   <td>{row.point_name} · {row.city}</td><td>{row.agent_name}</td><td>{row.currency}</td>
-                  <td>{row.operations}</td><td>{row.paid}</td><td>{row.pending}</td><td>{row.cancelled}</td><td>{row.refunded}</td>
+                  <td>
+                    <button className={styles.reportDrilldownButton} onClick={() => openDepositOperations(row, "all", "tous statuts")} type="button">
+                      {row.operations}
+                    </button>
+                  </td>
+                  <td><button className={styles.reportDrilldownButton} onClick={() => openDepositOperations(row, "paid", "payées")} type="button">{row.paid}</button></td>
+                  <td><button className={styles.reportDrilldownButton} onClick={() => openDepositOperations(row, "awaiting_payout", "en attente")} type="button">{row.pending}</button></td>
+                  <td><button className={styles.reportDrilldownButton} onClick={() => openDepositOperations(row, "cancelled", "annulées")} type="button">{row.cancelled}</button></td>
+                  <td><button className={styles.reportDrilldownButton} onClick={() => openDepositOperations(row, "cancelled_refunded", "remboursées")} type="button">{row.refunded}</button></td>
                   <td>{formatAmount(row.cash_collected, row.currency)}</td><td>{formatAmount(row.fees, row.currency)}</td>
                 </tr>
               ))}
-              {!report?.operations.length ? <tr><td colSpan={10}>Aucun dépôt sur cette période.</td></tr> : null}
+              {loading && !report ? <tr><td colSpan={10}>Chargement du rapport…</td></tr> : null}
+              {report && !report.operations.length ? <tr><td colSpan={10}>Aucun dépôt sur cette période.</td></tr> : null}
+              {!loading && !report ? <tr><td colSpan={10}>Rapport indisponible. Vérifiez votre connexion puis réessayez.</td></tr> : null}
             </tbody>
           </table>
         </div>
@@ -2527,22 +3221,89 @@ function AdminFinancialReportsPanel({
         <div className={styles.panelHeading}><h2>Paiements confirmés</h2><p>Espèces et paiements Wave, par point de retrait et devise.</p></div>
         <div className={styles.reportTableWrap}>
           <table className={styles.reportTable}>
-            <thead><tr><th>Point</th><th>Devise</th><th>Mode</th><th>Opérations</th><th>Montant payé</th></tr></thead>
+            <thead><tr><th>Point de retrait</th><th>Agent</th><th>Devise</th><th>Mode</th><th>Opérations</th><th>Montant payé</th></tr></thead>
             <tbody>
               {report?.payouts.map((row) => (
                 <tr key={`${row.point_id}-${row.currency}-${row.payout_method}`}>
-                  <td>{row.point_name} · {row.city}</td><td>{row.currency}</td>
-                  <td>{row.payout_method === "wave" ? "Wave" : "Espèces"}</td><td>{row.operations}</td>
-                  <td>{formatAmount(row.paid_amount, row.currency)}</td>
+                  <td>{row.point_name} · {row.city}</td>
+                  <td>{row.agent_name}</td>
+                  <td>{row.currency}</td>
+                  <td>{row.payout_method === "wave" ? "Wave" : "Espèces"}</td>
+                  <td><button className={styles.reportDrilldownButton} onClick={() => openPayoutOperations(row)} type="button">{row.operations}</button></td>
+                  <td><button className={styles.reportDrilldownButton} onClick={() => openPayoutOperations(row)} type="button">{formatAmount(row.paid_amount, row.currency)}</button></td>
                 </tr>
               ))}
-              {!report?.payouts.length ? <tr><td colSpan={5}>Aucun paiement sur cette période.</td></tr> : null}
+              {loading && !report ? <tr><td colSpan={6}>Chargement du rapport…</td></tr> : null}
+              {report && !report.payouts.length ? <tr><td colSpan={6}>Aucun paiement sur cette période.</td></tr> : null}
+              {!loading && !report ? <tr><td colSpan={6}>Rapport indisponible. Vérifiez votre connexion puis réessayez.</td></tr> : null}
             </tbody>
           </table>
         </div>
       </section>
+      <section aria-busy={loading} className={styles.panel}>
+        <div className={styles.panelHeading}>
+          <h2>Sessions de caisse</h2>
+          <p>Relèves par agent, mouvements en espèces et écarts. Ouvrez une fiche pour consulter tous les détails.</p>
+        </div>
+        <div className={styles.cashReportList}>
+          {report?.cash_sessions.map((cashSession) => (
+            <article className={styles.cashReportCard} key={cashSession.id}>
+              <div className={styles.cashReportHeading}>
+                <div>
+                  <h3>{cashSession.point.name}</h3>
+                  <span>{cashSession.point.city} · {cashSession.currency}</span>
+                </div>
+                <span className={cashSession.closed_at ? styles.statusInactive : styles.statusActive}>
+                  {cashSession.closed_at ? "Clôturée" : "En cours"}
+                </span>
+              </div>
+              <div className={styles.cashReportSessionInfo}>
+                <div>
+                  <span>Ouverte par</span>
+                  <strong>{cashSession.opened_by.full_name}</strong>
+                  <small>{cashSession.opened_by.phone}</small>
+                </div>
+                <div>
+                  <span>Ouverture</span>
+                  <strong>{new Date(cashSession.opened_at).toLocaleString("fr-FR")}</strong>
+                </div>
+              </div>
+              <div className={styles.cashReportSummary}>
+                <div>
+                  <span>Fonds d’ouverture</span>
+                  <strong>{formatAmount(cashSession.opening_balance, cashSession.currency)}</strong>
+                </div>
+                <div>
+                  <span>Dépôts espèces</span>
+                  <strong>{formatAmount(cashSession.cash_deposits, cashSession.currency)}</strong>
+                </div>
+                <div>
+                  <span>Sorties espèces</span>
+                  <strong>{formatAmount(cashSession.cash_payouts, cashSession.currency)}</strong>
+                </div>
+              </div>
+              {cashSession.opening_expected_balance !== null ? (
+                <p className={styles.cashReportHandover}>
+                  Clôture précédente : {formatAmount(cashSession.opening_expected_balance, cashSession.currency)}
+                  <span> · Écart à la relève : {formatAmount(cashSession.opening_variance, cashSession.currency)}</span>
+                </p>
+              ) : null}
+              <button
+                className={styles.cashReportDetailsButton}
+                onClick={() => setSelectedCashSession(cashSession)}
+                type="button"
+              >
+                Voir les détails <ChevronRight aria-hidden="true" size={16} />
+              </button>
+            </article>
+          ))}
+          {loading && !report ? <p className={styles.muted}>Chargement des sessions de caisse…</p> : null}
+          {report && !report.cash_sessions.length ? <p className={styles.muted}>Aucune session de caisse sur cette période.</p> : null}
+          {!loading && !report ? <p className={styles.muted}>Rapport indisponible. Vérifiez votre connexion puis réessayez.</p> : null}
+        </div>
+      </section>
       <section className={styles.panel}>
-        <div className={styles.panelHeading}><h2>Clôtures et écarts</h2><p>Soldes, mouvements de caisse, ajustements et agent ayant finalisé.</p></div>
+        <div className={styles.panelHeading}><h2>Anciennes clôtures quotidiennes</h2><p>Historique des clôtures enregistrées avant la mise en place des sessions par agent.</p></div>
         <div className={styles.reportTableWrap}>
           <table className={styles.reportTable}>
             <thead><tr><th>Date</th><th>Point</th><th>Devise</th><th>Agent</th><th>Solde d’ouverture</th><th>Dépôts espèces</th><th>Paiements espèces</th><th>Ajustements nets</th><th>Solde théorique</th><th>Compté</th><th>Écart</th></tr></thead>
@@ -2567,28 +3328,208 @@ function AdminFinancialReportsPanel({
                   <td>{formatAmount(closing.variance, closing.currency)}</td>
                 </tr>
               ))}
-              {!report?.cash_closings.length ? <tr><td colSpan={11}>Aucune clôture sur cette période.</td></tr> : null}
+              {loading && !report ? <tr><td colSpan={11}>Chargement du rapport…</td></tr> : null}
+              {report && !report.cash_closings.length ? <tr><td colSpan={11}>Aucune clôture sur cette période.</td></tr> : null}
+              {!loading && !report ? <tr><td colSpan={11}>Rapport indisponible. Vérifiez votre connexion puis réessayez.</td></tr> : null}
             </tbody>
           </table>
         </div>
       </section>
       <section className={styles.panel}>
-        <div className={styles.panelHeading}><h2>Journal des actions sensibles</h2><p>Annulations, remboursements, vérifications visuelles et changements de tarifs ou clôtures.</p></div>
+        <div className={styles.panelHeading}>
+          <h2>Journal des actions sensibles</h2>
+          <p>Qui a fait quoi, quand et pourquoi. La période suit les dates du rapport financier.</p>
+        </div>
+        <form
+          className={styles.auditFilters}
+          onSubmit={(event) => {
+            event.preventDefault();
+            setAuditOffset(0);
+            setAppliedAuditSearch(auditSearch.trim());
+          }}
+        >
+          <label className={styles.searchField}>
+            <Search aria-hidden="true" size={16} />
+            <input
+              aria-label="Rechercher dans le journal d’audit"
+              onChange={(event) => setAuditSearch(event.target.value)}
+              placeholder="Action, agent, point, référence, motif…"
+              type="search"
+              value={auditSearch}
+            />
+          </label>
+          <button className={styles.secondaryButton} disabled={auditLoading} type="submit">
+            <Search size={16} /> Rechercher
+          </button>
+        </form>
+        <p aria-live="polite" className={styles.adminOperationsRange}>
+          {auditLoading
+            ? "Actualisation du journal…"
+            : `${auditTotal} action(s) sur la période`}
+        </p>
+        {auditError ? <p className={styles.alert} role="alert">{auditError}</p> : null}
         <div className={styles.list}>
           {auditEvents.map((event) => (
             <article className={styles.listRow} key={event.id}>
               <div>
                 <strong>{event.action.replace(/_/g, " ")}</strong>
                 <span>{event.actor.full_name} · {event.entity_type} · {event.entity_id ?? "—"}</span>
-                <small>{Object.entries(event.details).map(([key, value]) => `${key}: ${String(value)}`).join(" · ")}</small>
+                <details className={styles.auditEventDetails}>
+                  <summary>Voir les détails et le motif</summary>
+                  {Object.keys(event.details).length ? (
+                    <dl>
+                      {Object.entries(event.details).map(([key, value]) => (
+                        <div key={key}>
+                          <dt>{key.replace(/_/g, " ")}</dt>
+                          <dd>{typeof value === "object" && value !== null ? JSON.stringify(value) : String(value)}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  ) : <p>Aucun détail complémentaire n’a été enregistré.</p>}
+                </details>
               </div>
               <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString("fr-FR")}</time>
             </article>
           ))}
-          {!auditEvents.length ? <p className={styles.muted}>Aucune action sensible enregistrée.</p> : null}
+          {!auditLoading && !auditError && !auditEvents.length ? (
+            <p className={styles.muted}>Aucune action sensible enregistrée sur cette période.</p>
+          ) : null}
         </div>
+        {auditTotal > OPERATIONS_PAGE_SIZE ? (
+          <nav aria-label="Pagination du journal d’audit" className={styles.adminOperationsPagination}>
+            <button
+              className={styles.secondaryButton}
+              disabled={auditLoading || auditOffset === 0}
+              onClick={() => setAuditOffset((offset) => Math.max(0, offset - OPERATIONS_PAGE_SIZE))}
+              type="button"
+            >
+              Précédent
+            </button>
+            <span>
+              Page {Math.floor(auditOffset / OPERATIONS_PAGE_SIZE) + 1} sur{" "}
+              {Math.ceil(auditTotal / OPERATIONS_PAGE_SIZE)}
+            </span>
+            <button
+              className={styles.secondaryButton}
+              disabled={auditLoading || auditOffset + OPERATIONS_PAGE_SIZE >= auditTotal}
+              onClick={() => setAuditOffset((offset) => offset + OPERATIONS_PAGE_SIZE)}
+              type="button"
+            >
+              Suivant
+            </button>
+          </nav>
+        ) : null}
       </section>
+      <AdminCashSessionDetailsDialog
+        cashSession={selectedCashSession}
+        onClose={() => setSelectedCashSession(null)}
+      />
     </div>
+  );
+}
+
+function AdminCashSessionDetailsDialog({
+  cashSession,
+  onClose,
+}: {
+  cashSession: CashSession | null;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (cashSession && !dialog.open) dialog.showModal();
+    if (!cashSession && dialog.open) dialog.close();
+  }, [cashSession]);
+
+  return (
+    <dialog
+      aria-labelledby="admin-cash-session-title"
+      className={styles.cashSessionDialog}
+      onKeyDown={(event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          onClose();
+        }
+      }}
+      onCancel={onClose}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      ref={dialogRef}
+    >
+      {cashSession ? (
+        <div className={styles.cashSessionDialogContent}>
+          <header className={styles.cashSessionDialogHeader}>
+            <div>
+              <p>FICHE DE CAISSE · {cashSession.currency}</p>
+              <h2 id="admin-cash-session-title">{cashSession.point.name}</h2>
+              <span>{cashSession.point.city} · Session {cashSession.id.slice(0, 8)}</span>
+            </div>
+            <span className={cashSession.closed_at ? styles.statusInactive : styles.statusActive}>
+              {cashSession.closed_at ? "Clôturée" : "En cours"}
+            </span>
+            <button
+              aria-label="Fermer les détails de session"
+              className={styles.cashSessionDialogClose}
+              onClick={onClose}
+              type="button"
+            >
+              <X aria-hidden="true" size={18} />
+            </button>
+          </header>
+          <section className={styles.cashSessionDialogSection}>
+            <h3>Équipe et horaires</h3>
+            <div className={styles.cashSessionDialogGrid}>
+              <div><span>Ouverte par</span><strong>{cashSession.opened_by.full_name}</strong><small>{cashSession.opened_by.phone}</small></div>
+              <div><span>Ouverture</span><strong>{new Date(cashSession.opened_at).toLocaleString("fr-FR")}</strong></div>
+              <div><span>Fermée par</span><strong>{cashSession.closed_by?.full_name ?? "Session toujours active"}</strong></div>
+              <div><span>Clôture</span><strong>{cashSession.closed_at ? new Date(cashSession.closed_at).toLocaleString("fr-FR") : "—"}</strong></div>
+            </div>
+          </section>
+          <section className={styles.cashSessionDialogSection}>
+            <h3>Rapprochement de caisse</h3>
+            <div className={styles.cashSessionDialogGrid}>
+              <div><span>Fonds compté à l’ouverture</span><strong>{formatAmount(cashSession.opening_balance, cashSession.currency)}</strong></div>
+              <div>
+                <span>Clôture précédente</span>
+                <strong>
+                  {cashSession.opening_expected_balance === null
+                    ? "Première session"
+                    : formatAmount(cashSession.opening_expected_balance, cashSession.currency)}
+                </strong>
+              </div>
+              <div><span>Écart à la relève</span><strong>{formatAmount(cashSession.opening_variance, cashSession.currency)}</strong></div>
+              <div><span>Dépôts espèces</span><strong>{formatAmount(cashSession.cash_deposits, cashSession.currency)}</strong></div>
+              <div><span>Paiements et remboursements</span><strong>{formatAmount(cashSession.cash_payouts, cashSession.currency)}</strong></div>
+              <div><span>Ajustements nets</span><strong>{cashSession.adjustment_total === null ? "—" : formatAmount(cashSession.adjustment_total, cashSession.currency)}</strong></div>
+              <div><span>Solde théorique</span><strong>{cashSession.theoretical_balance === null ? "Session en cours" : formatAmount(cashSession.theoretical_balance, cashSession.currency)}</strong></div>
+              <div><span>Compté à la clôture</span><strong>{cashSession.counted_balance === null ? "—" : formatAmount(cashSession.counted_balance, cashSession.currency)}</strong></div>
+              <div><span>Écart à la clôture</span><strong>{cashSession.variance === null ? "—" : formatAmount(cashSession.variance, cashSession.currency)}</strong></div>
+            </div>
+          </section>
+          <section className={styles.cashSessionDialogSection}>
+            <h3>Ajustements motivés</h3>
+            {cashSession.adjustments.length ? (
+              <ul className={styles.cashReportAdjustments}>
+                {cashSession.adjustments.map((adjustment) => (
+                  <li key={adjustment.id}>
+                    {adjustment.direction === "in" ? "Entrée" : "Sortie"} · {formatAmount(adjustment.amount, cashSession.currency)} · {adjustment.reason}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className={styles.cashSessionDialogEmpty}>Aucun ajustement enregistré pour cette session.</p>
+            )}
+          </section>
+          <footer className={styles.cashSessionDialogFooter}>
+            <button className={styles.primaryButton} onClick={onClose} type="button">Fermer</button>
+          </footer>
+        </div>
+      ) : null}
+    </dialog>
   );
 }
 
@@ -2790,12 +3731,14 @@ function AgentAssignedPointsPanel({
 }
 
 function AdminOperationsPanel({
+  reportContext,
   items,
   limit,
   loading,
   offset,
   onApplyFilters,
   onCancel,
+  onClearReportContext,
   onPageChange,
   onSearchChange,
   onStatusChange,
@@ -2803,12 +3746,14 @@ function AdminOperationsPanel({
   statusFilter,
   total,
 }: {
+  reportContext: AdminOperationReportContext | null;
   items: AdminTransferOperation[];
   limit: number;
   loading: boolean;
   offset: number;
   onApplyFilters: (search: string, status: AdminOperationStatusFilter) => void;
   onCancel: (operationId: string, reason: string) => Promise<void>;
+  onClearReportContext: () => void;
   onPageChange: (offset: number) => void;
   onSearchChange: (value: string) => void;
   onStatusChange: (status: AdminOperationStatusFilter) => void;
@@ -2863,12 +3808,20 @@ function AdminOperationsPanel({
             <option value="awaiting_payout">En attente de retrait</option>
             <option value="paid">Payés</option>
             <option value="cancelled">Annulés</option>
+            <option value="cancelled_pending_refund">En attente de remboursement</option>
+            <option value="cancelled_refunded">Remboursés</option>
           </select>
         </label>
         <button className={styles.secondaryButton} disabled={loading} type="submit">
           <Search size={16} /> Filtrer
         </button>
       </form>
+      {reportContext ? (
+        <div className={styles.reportContextBanner}>
+          <span>Filtres du rapport : {reportContext.description ?? "période sélectionnée"}.</span>
+          <button onClick={onClearReportContext} type="button">Retirer ces filtres</button>
+        </div>
+      ) : null}
       <p aria-live="polite" className={styles.adminOperationsRange}>
         {loading
           ? "Actualisation des transferts…"
@@ -3445,6 +4398,7 @@ function AgentQrScanner({
 function ClientWorkspace({
   feeRules,
   loading,
+  online,
   onNavigate,
   onSignOut,
   operations,
@@ -3454,6 +4408,7 @@ function ClientWorkspace({
 }: {
   feeRules: FeeRule[];
   loading: boolean;
+  online: boolean;
   onNavigate: (page: ClientPage) => void;
   onSignOut: () => void;
   operations: TransferOperation[];
@@ -3465,6 +4420,15 @@ function ClientWorkspace({
   const [generatedQr, setGeneratedQr] = useState<{ reference: string; dataUrl: string } | null>(null);
   const [qrErrorReference, setQrErrorReference] = useState("");
   const [showPendingAmounts, setShowPendingAmounts] = useState(false);
+  const [historySearch, setHistorySearch] = useState("");
+  const [appliedHistorySearch, setAppliedHistorySearch] = useState("");
+  const [historyOperations, setHistoryOperations] = useState<TransferOperation[]>([]);
+  const [historyTotal, setHistoryTotal] = useState(0);
+  const [historyOffset, setHistoryOffset] = useState(0);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyError, setHistoryError] = useState("");
+  const [historyRetryVersion, setHistoryRetryVersion] = useState(0);
+  const historyRequestId = useRef(0);
   const pendingOperations = operations.filter(
     (operation) => operation.status === "awaiting_payout" && operation.direction !== "sent",
   );
@@ -3501,6 +4465,52 @@ function ClientWorkspace({
       active = false;
     };
   }, [qrReference]);
+
+  useEffect(() => {
+    if (page !== "transfers") return;
+    const requestId = ++historyRequestId.current;
+    let active = true;
+
+    async function loadHistory() {
+      try {
+        const parameters = new URLSearchParams({
+          limit: String(OPERATIONS_PAGE_SIZE),
+          offset: String(historyOffset),
+        });
+        if (appliedHistorySearch) parameters.set("search", appliedHistorySearch);
+        const response = await apiFetch(`/api/client/transfers?${parameters.toString()}`);
+        await ensureSuccess(response, "Recherche de l’historique impossible.");
+        const result: ClientOperationsResponse = await response.json();
+        if (active && requestId === historyRequestId.current) {
+          setHistoryOperations(result.items);
+          setHistoryTotal(result.total);
+        }
+      } catch (loadError: unknown) {
+        if (active && requestId === historyRequestId.current) {
+          setHistoryError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Chargement de l’historique impossible.",
+          );
+        }
+      } finally {
+        if (active && requestId === historyRequestId.current) setHistoryLoading(false);
+      }
+    }
+
+    void loadHistory();
+    return () => {
+      active = false;
+    };
+  }, [appliedHistorySearch, historyOffset, historyRetryVersion, page]);
+
+  function navigateTo(nextPage: ClientPage) {
+    if (nextPage === "transfers") {
+      setHistoryLoading(true);
+      setHistoryError("");
+    }
+    onNavigate(nextPage);
+  }
 
   function showReceipt(operation: TransferOperation) {
     setSelectedReceiptId(operation.id);
@@ -3539,7 +4549,7 @@ function ClientWorkspace({
                 aria-current={page === item.id ? "page" : undefined}
                 className={page === item.id ? styles.clientNavActive : ""}
                 key={item.id}
-                onClick={() => onNavigate(item.id)}
+                onClick={() => navigateTo(item.id)}
                 type="button"
               >
                 <Icon size={17} /> {item.label}
@@ -3557,6 +4567,11 @@ function ClientWorkspace({
       </aside>
 
       <section className={styles.clientMain}>
+        {!online ? (
+          <div className={styles.offlineBanner} role="status">
+            Vous êtes hors ligne. Les reçus déjà affichés restent accessibles; les nouvelles recherches attendront le retour du réseau.
+          </div>
+        ) : null}
         <header className={styles.clientMobileTopbar}>
           <span className={styles.clientMobileBrand}>
             <span className={styles.clientMobileBrandSeal}>T</span>
@@ -3658,7 +4673,7 @@ function ClientWorkspace({
                         endpoint={`/api/client/transfers/${encodeURIComponent(activeReceipt.id)}/receipt`}
                         label="Générer le reçu de dépôt"
                       />
-                      <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">
+                      <button className={styles.clientTextButton} onClick={() => navigateTo("transfers")} type="button">
                         Voir tous mes transferts <ArrowRight size={16} />
                       </button>
                     </>
@@ -3666,7 +4681,7 @@ function ClientWorkspace({
                     <>
                       <h2>Vous n’avez pas de retrait en attente.</h2>
                       <p>Les nouveaux transferts envoyés ou reçus associés à votre numéro apparaîtront ici.</p>
-                      <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">
+                      <button className={styles.clientTextButton} onClick={() => navigateTo("transfers")} type="button">
                         Consulter l’historique <ArrowRight size={16} />
                       </button>
                     </>
@@ -3678,7 +4693,7 @@ function ClientWorkspace({
                 <button onClick={scrollToReceipt} type="button">
                   <span className={styles.quickIcon}><QrCode size={19} /></span><strong>Mon reçu</strong><small>Afficher le QR</small>
                 </button>
-                <button onClick={() => onNavigate("transfers")} type="button">
+                <button onClick={() => navigateTo("transfers")} type="button">
                   <span className={styles.quickIcon}><Clock3 size={19} /></span><strong>Transferts</strong><small>Voir l’historique</small>
                 </button>
                 <button onClick={() => onNavigate("pricing")} type="button">
@@ -3693,7 +4708,7 @@ function ClientWorkspace({
                 <section className={styles.clientRecent}>
                   <div className={styles.clientSectionHeading}>
                     <div><p>À RETIRER</p><h2>Autres transferts en attente</h2></div>
-                    <button className={styles.clientTextButton} onClick={() => onNavigate("transfers")} type="button">Tout voir <ArrowRight size={16} /></button>
+                    <button className={styles.clientTextButton} onClick={() => navigateTo("transfers")} type="button">Tout voir <ArrowRight size={16} /></button>
                   </div>
                   <div className={styles.clientPendingChoices}>
                     {pendingOperations.slice(0, 5).map((operation) => (
@@ -3719,13 +4734,85 @@ function ClientWorkspace({
             <section className={styles.clientPagePanel}>
               <div className={styles.clientSectionHeading}>
                 <div><p>VOTRE ACTIVITÉ</p><h1>Historique des transferts</h1></div>
-                <span className={styles.clientCountBadge}>{operations.length} transfert(s) envoyé(s) ou reçu(s)</span>
+                <span className={styles.clientCountBadge}>{historyTotal} transfert(s) envoyé(s) ou reçu(s)</span>
               </div>
-              <OperationList
-                clientView
-                onShowQr={showReceipt}
-                operations={operations}
-              />
+              <form
+                className={styles.clientHistorySearch}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setHistoryLoading(true);
+                  setHistoryError("");
+                  setHistoryOffset(0);
+                  setAppliedHistorySearch(historySearch.trim());
+                }}
+              >
+                <label className={styles.searchField}>
+                  <Search aria-hidden="true" size={16} />
+                  <input
+                    aria-label="Rechercher dans l’historique"
+                    onChange={(event) => setHistorySearch(event.target.value)}
+                    placeholder="Référence, nom, téléphone, ville…"
+                    type="search"
+                    value={historySearch}
+                  />
+                </label>
+                <button className={styles.secondaryButton} disabled={historyLoading} type="submit">
+                  <Search size={16} /> Rechercher
+                </button>
+              </form>
+              {historyError ? (
+                <div className={styles.historyError} role="alert">
+                  <span>{historyError}</span>
+                  <button
+                    onClick={() => {
+                      setHistoryLoading(true);
+                      setHistoryError("");
+                      setHistoryRetryVersion((version) => version + 1);
+                    }}
+                    type="button"
+                  >
+                    Réessayer
+                  </button>
+                </div>
+              ) : null}
+              {historyLoading ? <p className={styles.loading}>Chargement de l’historique…</p> : null}
+              {!historyLoading && !historyError ? (
+                <OperationList
+                  clientView
+                  onShowQr={showReceipt}
+                  operations={historyOperations}
+                />
+              ) : null}
+              {historyTotal > OPERATIONS_PAGE_SIZE ? (
+                <nav aria-label="Pagination de l’historique" className={styles.adminOperationsPagination}>
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={historyLoading || historyOffset === 0}
+                    onClick={() => {
+                      setHistoryLoading(true);
+                      setHistoryOffset((offset) => Math.max(0, offset - OPERATIONS_PAGE_SIZE));
+                    }}
+                    type="button"
+                  >
+                    Précédent
+                  </button>
+                  <span>
+                    Page {Math.floor(historyOffset / OPERATIONS_PAGE_SIZE) + 1} sur{" "}
+                    {Math.ceil(historyTotal / OPERATIONS_PAGE_SIZE)}
+                  </span>
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={historyLoading || historyOffset + OPERATIONS_PAGE_SIZE >= historyTotal}
+                    onClick={() => {
+                      setHistoryLoading(true);
+                      setHistoryOffset((offset) => offset + OPERATIONS_PAGE_SIZE);
+                    }}
+                    type="button"
+                  >
+                    Suivant
+                  </button>
+                </nav>
+              ) : null}
             </section>
           ) : null}
 
@@ -3822,7 +4909,7 @@ function OperationList({
           {clientView ? (
             <ReceiptDownloadButton
               endpoint={`/api/client/transfers/${encodeURIComponent(operation.id)}/receipt`}
-              label={receiptActionLabel(operation.status)}
+              label="Voir / réimprimer le reçu"
             />
           ) : null}
         </article>
@@ -3869,6 +4956,16 @@ function OperationDetails({ operation, clientView = false }: { operation: Transf
             : ""}
           {operation.payout_reference ? ` · référence ${operation.payout_reference}` : ""}
         </p>
+      ) : null}
+      {clientView && operation.timeline?.length ? (
+        <ol aria-label="Suivi du transfert" className={styles.clientTransferTimeline}>
+          {operation.timeline.map((event) => (
+            <li key={`${event.event_type}-${event.created_at}`}>
+              <strong>{operationEventLabel(event.event_type)}</strong>
+              <time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString("fr-FR")}</time>
+            </li>
+          ))}
+        </ol>
       ) : null}
     </div>
   );

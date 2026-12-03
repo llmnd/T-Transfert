@@ -15,6 +15,14 @@ erDiagram
   users ||--o{ cash_closings : closes
   cash_closings ||--o{ cash_closing_adjustments : includes
   users ||--o{ cash_closing_adjustments : records
+  points_of_sale ||--o{ cash_sessions : runs
+  users ||--o{ cash_sessions : opens
+  users o|--o{ cash_sessions : closes
+  cash_sessions ||--o{ cash_session_adjustments : includes
+  users ||--o{ cash_session_adjustments : records
+  cash_sessions o|--o{ operations : deposit_session
+  cash_sessions o|--o{ operations : payout_session
+  cash_sessions o|--o{ operations : refund_session
   users ||--o{ audit_events : acts
   point_agents {
     uuid point_id PK, FK
@@ -48,6 +56,9 @@ erDiagram
     uuid paid_by FK
     uuid cancelled_by FK
     uuid refunded_by FK
+    uuid deposit_cash_session_id FK
+    uuid payout_cash_session_id FK
+    uuid refund_cash_session_id FK
     text status
     numeric refund_amount
   }
@@ -77,6 +88,29 @@ erDiagram
   cash_closing_adjustments {
     uuid id PK
     uuid closing_id FK
+    uuid recorded_by FK
+    text direction
+    numeric amount
+    text reason
+  }
+  cash_sessions {
+    uuid id PK
+    uuid point_id FK
+    uuid opened_by FK
+    uuid closed_by FK
+    char currency
+    timestamp opened_at
+    timestamp closed_at
+    numeric opening_balance
+    numeric opening_expected_balance
+    numeric opening_variance
+    numeric theoretical_balance
+    numeric counted_balance
+    numeric variance
+  }
+  cash_session_adjustments {
+    uuid id PK
+    uuid cash_session_id FK
     uuid recorded_by FK
     text direction
     numeric amount

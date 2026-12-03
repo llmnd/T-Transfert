@@ -29,7 +29,7 @@ L’expéditeur remet l’argent à l’agent du pays de départ. L’agent enre
 
 [Voir le diagramme source](./D02-architecture.mmd)
 
-Les sessions et opérations sont gérées par FastAPI et PostgreSQL. La migration 0004 ajoute notamment les états de remboursement, les clôtures de caisse et les événements d’audit. Le VPS était à jour selon l’utilisateur avant les changements locaux; la migration 0004 n’a pas été déployée dans cette tâche.
+Les sessions de caisse et opérations sont gérées par FastAPI et PostgreSQL. La migration 0004 ajoute les remboursements contrôlés et l’audit; la migration 0005 ajoute les sessions de caisse attribuées à un agent et les liens avec les mouvements espèces. L’utilisateur applique les migrations manquantes et redémarre l’API.
 
 ### D03-client — Que font l’expéditeur et le bénéficiaire ?
 
@@ -47,7 +47,7 @@ L’agent de départ saisit les informations, calcule les frais et enregistre le
 
 [Voir le diagramme source](./D03-admin.mmd)
 
-L’administrateur gère les points de vente, tarifs, rapports et événements d’audit. Il peut annuler avant paiement avec motif; le remboursement reste en attente jusqu’à confirmation physique par l’agent.
+L’administrateur gère les points de vente, tarifs, rapports et événements d’audit. Dans la liste des points de vente, il voit aussi les sessions de caisse ouvertes, l’agent responsable, l’heure d’ouverture et les principaux montants. Il peut annuler avant paiement avec motif; le remboursement reste en attente jusqu’à confirmation physique par l’agent.
 
 ### D03-compliance — Qui sont les personnes externes ?
 
@@ -195,4 +195,4 @@ Les espaces sont séparés selon les rôles client, agent et admin. Les opérati
 
 ## À retenir
 
-Le MVP permet les dépôts, paiements, reçus, annulations avec remboursement confirmé par l’agent, clôtures quotidiennes et rapports CSV. La parité est fixe à 1:1, sans limite métier additionnelle de montant; la vérification d’identité est visuelle et aucune donnée de pièce n’est conservée. Le VPS était à jour selon l’utilisateur avant les changements locaux; migration 0004 et changements locaux restent à déployer séparément après validation.
+Le MVP permet les dépôts, paiements, reçus, annulations avec remboursement confirmé par l’agent, sessions de caisse séquentielles et rapports CSV. Une seule session peut être ouverte à la fois sur un point; elle est ouverte et clôturée par un agent identifié, et chaque mouvement espèces y est rattaché. À la relève, le nouveau comptage est rapproché du précédent et l’écart est tracé. La parité est fixe à 1:1, sans limite métier additionnelle de montant; la vérification d’identité est visuelle et aucune donnée de pièce n’est conservée. La migration 0005 dépend de 0004 et doit être appliquée avant d’utiliser les routes de session.

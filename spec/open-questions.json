@@ -29,10 +29,10 @@
   },
   {
     "id": "DEC-005",
-    "question": "Comment clôturer et rapprocher la caisse quotidienne ?",
+    "question": "Comment ouvrir, relayer et clôturer la caisse ?",
     "status": "RÉSOLUE",
-    "decision": "Clôture par point de vente et devise : solde d’ouverture, dépôts encaissés, paiements en espèces, remboursements effectivement remis, ajustements motivés, solde théorique, comptage physique et écart. L’agent peut saisir et finaliser sa clôture.",
-    "impact": "Les sorties Wave ne sont pas des sorties de caisse espèces; les ajustements exigent un motif et les clôtures finalisées restent consultables."
+    "decision": "Sessions séquentielles par point de vente et devise : une seule session est ouverte à la fois sur un point et elle appartient à l’agent qui l’a ouverte. Les dépôts, paiements en espèces et remboursements physiques exigent cette session; les sorties Wave n’en font pas partie. L’agent compte le fonds à l’ouverture, compare celui-ci au dernier solde clôturé lors d’une relève, puis clôture avec le solde théorique, le comptage physique, les ajustements motivés et les écarts tracés.",
+    "impact": "Un autre agent ne peut ouvrir la caisse qu’après clôture de la session active. Chaque mouvement espèces est lié à une session et à son agent; les écarts de relève et de clôture restent consultables dans les rapports."
   },
   {
     "id": "DEC-006",
