@@ -1623,7 +1623,7 @@ function SecureWorkspace({
   }
 
   return (
-    <main className={styles.workspace}>
+    <main className={`${styles.workspace} ${user.role === "agent" ? styles.agentWorkspace : ""}`}>
       <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       {!online ? (
         <div className={styles.offlineBanner} role="status">
@@ -1706,8 +1706,8 @@ function SecureWorkspace({
           <span className={styles.avatar}><UserRound size={17} /></span>
           <span><strong>{user.full_name}</strong><small>{user.phone}</small></span>
         </div>
-        <button className={styles.signOutButton} onClick={() => void signOut()} type="button">
-          <LogOut size={16} /> Déconnexion
+        <button aria-label="Se déconnecter" className={styles.signOutButton} onClick={() => void signOut()} type="button">
+          <LogOut size={16} /> <span>Déconnexion</span>
         </button>
       </aside>
       <section className={styles.main}>
@@ -5070,7 +5070,15 @@ function ThermalReceiptPreview({
           <Printer size={17} /> {qrPending ? "Préparation du QR…" : "Télécharger en PDF ou imprimer"}
         </button>
         <small>Dans la fenêtre d’impression, choisissez une imprimante thermique 80 mm ou « Enregistrer au format PDF ».</small>
-        <button className={styles.clientTextButton} onClick={onClose} type="button">Fermer l’aperçu</button>
+        <button
+          aria-label="Fermer l’aperçu du reçu"
+          className={styles.receiptDialogClose}
+          onClick={onClose}
+          title="Fermer"
+          type="button"
+        >
+          <X aria-hidden="true" size={20} />
+        </button>
       </div>
       <article className={styles.thermalReceipt}>
         <header className={styles.thermalBrand}>

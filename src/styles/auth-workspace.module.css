@@ -468,6 +468,7 @@
   .sidebarRecentList { max-height: 180px; }
   .userCard { margin-top: 10px; padding: 10px 4px 0; }
   .signOutButton { position: absolute; top: 17px; right: 12px; padding: 8px; font-size: 0; }
+  .signOutButton > span { display: none; }
   .signOutButton svg { width: 19px; height: 19px; }
   .main { padding-top: 24px; }
   .contentGrid, .pricingGrid { grid-template-columns: 1fr; }
@@ -491,10 +492,13 @@
 .receiptDownloadButton:disabled { opacity: .6; cursor: wait; }
 .receiptDialog { width: min(880px, calc(100vw - 32px)); max-width: 100%; max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: auto; border: 1px solid #e1e4eb; border-radius: 14px; background: #f4f5f8; color: #27313b; box-shadow: 0 20px 70px rgb(20 30 55 / 22%); }
 .receiptDialog::backdrop { background: rgb(20 28 45 / 62%); backdrop-filter: blur(3px); }
-.receiptActions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 18px; border-bottom: 1px solid #e6e8ed; background: #fff; }
+.receiptActions { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 62px 14px 18px; border-bottom: 1px solid #e6e8ed; background: #fff; }
 .receiptActions p { margin: 0 auto 0 0; color: #66717f; font-size: 11px; font-weight: 600; }
 .receiptActions small { max-width: 240px; color: #7b8491; font-size: 10px; line-height: 1.5; }
 .receiptActions .primaryButton { min-height: 38px; flex: 0 0 auto; padding: 0 12px; font-size: 11px; }
+.receiptDialogClose { position: absolute; top: 10px; right: 10px; display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #e1e5ed; border-radius: 10px; background: #f7f8fb; color: #596575; cursor: pointer; }
+.receiptDialogClose:hover { background: #edf0f7; color: #293d78; }
+.receiptDialogClose:focus-visible { outline: 2px solid #5974b7; outline-offset: 2px; }
 .clientTextButton { display: inline-flex; min-height: 36px; align-items: center; justify-content: center; gap: 7px; padding: 0 10px; border: 0; border-radius: 7px; background: transparent; color: #596575; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
 .clientTextButton:hover { background: #f1f3f7; color: #293d78; }
 .clientReceiptCard .clientTextButton { min-height: 36px; margin-top: 13px; padding: 0 12px; border: 1px solid rgb(255 255 255 / 28%); border-radius: 8px; background: #fff; color: #2e447a; font-size: 11px; font-weight: 700; }
@@ -829,4 +833,80 @@ button.dashboardMetric:hover { transform: translateY(-2px); border-color: #cbd4e
 
 @media (min-width: 1800px) {
   .chartDay, .chartValue { font-size: 14px; }
+}
+
+.agentWorkspace { min-width: 0; }
+.agentWorkspace .operationCard,
+.agentWorkspace .adminOperationCard,
+.agentWorkspace .panel,
+.agentWorkspace .dashboardChartCard { min-width: 0; max-width: 100%; }
+.agentWorkspace .operationHeading { flex-wrap: wrap; }
+.agentWorkspace .operationHeading > div { min-width: 0; max-width: 100%; }
+.agentWorkspace .operationHeading strong { overflow-wrap: anywhere; }
+.agentWorkspace .operationHeading > span { white-space: normal; }
+
+@keyframes agentViewEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 700px) {
+  .agentWorkspace { min-height: 100svh; overflow-x: clip; background: #f3f5fa; }
+  .agentWorkspace .sidebar { position: sticky; z-index: 20; top: 0; display: flex; height: 62px; min-height: 0; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 16px; border-right: 0; border-bottom: 1px solid #e6e9f1; background: linear-gradient(110deg, #fff, #f8f9fc); box-shadow: 0 3px 14px rgb(34 47 103 / 5%); }
+  .agentWorkspace .brand { gap: 9px; padding: 0; }
+  .agentWorkspace .brand strong { color: #293d78; font-size: 13px; letter-spacing: .12em; }
+  .agentWorkspace .sectionLabel,
+  .agentWorkspace .sidebarRecent,
+  .agentWorkspace .userCard { display: none; }
+  .agentWorkspace .sidebar nav { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid #e5e8f0; background: rgb(255 255 255 / 96%); box-shadow: 0 -8px 24px rgb(34 47 103 / 8%); backdrop-filter: blur(14px); }
+  .agentWorkspace .sidebar nav button { display: grid; min-width: 0; min-height: 58px; justify-items: center; align-content: center; gap: 4px; padding: 4px 2px; border-radius: 12px; color: #748097; font-size: 12px !important; line-height: 1.15; text-align: center; white-space: normal; }
+  .agentWorkspace .sidebar nav button span { font-size: 12px !important; line-height: 1.15; overflow-wrap: anywhere; }
+  .agentWorkspace .sidebar nav button svg { width: 20px; height: 20px; }
+  .agentWorkspace .sidebar nav button.navActive { background: #edf1fa; color: #293d78; }
+  .agentWorkspace .signOutButton { position: static; display: grid; width: 42px; height: 42px; padding: 0; place-items: center; border-radius: 12px; background: #edf0f8; color: #435b9c; }
+  .agentWorkspace .signOutButton:hover { background: #e3e8f4; color: #963f35; }
+  .agentWorkspace .signOutButton svg { width: 20px; height: 20px; }
+  .agentWorkspace .main { width: 100%; min-width: 0; margin: 0; overflow-x: clip; padding: 20px 14px calc(92px + env(safe-area-inset-bottom)); }
+  .agentWorkspace .header { align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+  .agentWorkspace .header > div:first-child { min-width: 0; }
+  .agentWorkspace .header h1 { font-size: clamp(26px, 7vw, 34px); overflow-wrap: anywhere; }
+  .agentWorkspace .headerActions { flex: 0 0 auto; gap: 7px; }
+  .agentWorkspace .roleBadge { padding: 5px 8px; }
+  .agentWorkspace .main > :not(.header) { animation: agentViewEnter 260ms ease both; }
+  .agentWorkspace .main button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; touch-action: manipulation; white-space: normal; }
+  .agentWorkspace .dashboardStack,
+  .agentWorkspace .dashboardMetrics,
+  .agentWorkspace .dashboardCharts,
+  .agentWorkspace .operationList,
+  .agentWorkspace .adminOperationsList { width: 100%; min-width: 0; max-width: 100%; }
+  .agentWorkspace .panel,
+  .agentWorkspace .dashboardChartCard,
+  .agentWorkspace .operationCard,
+  .agentWorkspace .adminOperationCard { width: 100%; min-width: 0; border-radius: 16px; }
+  .agentWorkspace .phoneEntry { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  .agentWorkspace .phoneCountryPicker { min-width: 0; }
+  .agentWorkspace .phoneCountryPicker select { width: 100%; min-width: 0; }
+  .agentWorkspace .form label,
+  .agentWorkspace .form input,
+  .agentWorkspace .form select { min-width: 0; max-width: 100%; }
+  .agentWorkspace .amountGrid strong,
+  .agentWorkspace .cashSummaryGrid strong { overflow-wrap: anywhere; }
+  .agentWorkspace .payoutMethodLabel { min-width: 0; }
+  .agentWorkspace .payoutForm > button { width: 100%; }
+  .agentWorkspace .cashAdjustmentRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .agentWorkspace .cashAdjustmentRow input { min-width: 0; }
+  .agentWorkspace .cashTheoreticalBalance { flex-wrap: wrap; }
+  .agentWorkspace .qrScannerDialog { width: calc(100vw - 20px); max-width: none; max-height: calc(100svh - 20px); padding: 18px; border-radius: 20px; }
+  .agentWorkspace .qrScannerClose { width: 44px; height: 44px; border-radius: 13px; }
+  .agentWorkspace .receiptDialog { width: calc(100vw - 20px); max-height: calc(100svh - 20px); border-radius: 18px; }
+  .agentWorkspace .receiptActions { align-items: stretch; flex-direction: column; padding: 60px 16px 16px; }
+  .agentWorkspace .receiptActions p { margin-right: auto; }
+  .agentWorkspace .receiptActions small { max-width: none; }
+  .agentWorkspace .receiptActions .primaryButton { width: 100%; }
+  .agentWorkspace .receiptDialogClose { top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 13px; }
+  .agentWorkspace .main button:active { transform: scale(.985); }
+}
+
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  .agentWorkspace .main > :not(.header) { animation: none; }
 }
