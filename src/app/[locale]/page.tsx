@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { AuthWorkspace } from "@/components/auth-workspace";
+import { AuthWorkspace } from "@/features/auth/auth-workspace";
 import type { Locale } from "@/lib/types";
 
 export function generateStaticParams() {

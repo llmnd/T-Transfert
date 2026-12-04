@@ -1,0 +1,502 @@
+
+.depositPanel .form { max-width: none; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.depositPanel .feePayerChoices, .depositPanel .quotePanel, .depositPanel .alert, .depositPanel .form > .primaryButton { grid-column: 1 / -1; }
+.adminPointEntry { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 12px; padding: 12px; border: 1px solid #eceef2; border-radius: 9px; }
+.adminPointIdentity { min-width: 0; }
+.adminPointIdentity strong { display: block; font-size: 12px; }
+.adminPointIdentity > span { display: block; margin-top: 5px; color: #77818e; font-size: 11px; }
+.adminPointSession { grid-column: 1 / -1; display: grid; gap: 10px; padding: 11px; border: 1px solid #dce8df; border-radius: 8px; background: #f5faf6; }
+.adminPointSessionHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.adminPointSessionHeading > div { display: grid; gap: 5px; }
+.adminPointSessionHeading strong { color: #354c3c; font-size: 12px; }
+.adminPointSessionHeading > div > span { color: #647568; font-size: 11px; overflow-wrap: anywhere; }
+.adminPointSessionMeta { display: grid; grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); gap: 9px; }
+.adminPointSessionMeta > div { display: grid; gap: 5px; }
+.adminPointSessionMeta span, .adminPointNoSession { color: #77818e; font-size: 10px; }
+.adminPointSessionMeta strong { color: #354052; font-size: 11px; overflow-wrap: anywhere; }
+.adminPointNoSession { grid-column: 1 / -1; margin: 0; }
+.adminOperationsPanel { display: grid; gap: 16px; }
+.agentHistoryPanel { display: grid; gap: 16px; }
+.agentHistoryPanel .adminOperationsList { margin-top: 0; }
+.agentHistoryFixedStatus { display: flex; min-height: 41px; align-items: center; padding: 0 11px; border: 1px solid #e8ebf1; border-radius: 8px; background: #f7f8fb; color: #536895; font-size: 11px; font-weight: 600; }
+.adminOperationsHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.adminOperationsTotal { flex: 0 0 auto; padding: 7px 10px; border-radius: 20px; background: #edf0f8; color: #455b96; font-size: 10px; font-weight: 700; }
+.adminOperationFilters { display: grid; grid-template-columns: minmax(0, 1fr) minmax(170px, 220px) auto; align-items: end; gap: 10px; }
+.adminOperationFilters .searchField { margin-top: 0; }
+.adminOperationFilters .secondaryButton { display: inline-flex; align-items: center; justify-content: center; gap: 7px; }
+.adminOperationStatusFilter { display: grid; gap: 7px; color: #56616d; font-size: 11px; font-weight: 600; }
+.adminOperationStatusFilter select { width: 100%; min-height: 41px; padding: 0 11px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #28323c; font: inherit; font-size: 11px; }
+.adminOperationsRange { margin: 0; color: #77818e; font-size: 11px; }
+.adminOperationsList { display: grid; gap: 12px; }
+.adminOperationCard { min-width: 0; padding: 18px; border: 1px solid #e8eaf0; border-radius: 11px; background: #fff; }
+.adminOperationActors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 15px; }
+.adminOperationActors > div { display: grid; gap: 4px; padding: 11px 12px; border-radius: 8px; background: #f6f7fa; }
+.adminOperationActors span { color: #828c9b; font-size: 9px; }
+.adminOperationActors strong { color: #354052; font-size: 11px; }
+.adminOperationActors small { color: #77818e; font-size: 10px; }
+.adminOperationDetails { margin-top: 13px; border-top: 1px solid #eceef2; }
+.adminOperationDetails summary { padding: 13px 0 2px; color: #455b96; font-size: 11px; font-weight: 650; cursor: pointer; }
+.adminOperationDetails summary:focus-visible { border-radius: 4px; outline: 2px solid #4978c8; outline-offset: 3px; }
+.adminOperationDetailsContent { display: grid; gap: 18px; padding-top: 13px; }
+.adminOperationFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin: 0; }
+.adminOperationFacts > div { min-width: 0; padding: 10px; border: 1px solid #edf0f4; border-radius: 8px; }
+.adminOperationFacts dt { color: #8992a1; font-size: 9px; }
+.adminOperationFacts dd { margin: 5px 0 0; color: #384457; font-size: 11px; overflow-wrap: anywhere; }
+.adminOperationTimeline { padding: 13px; border-radius: 9px; background: #f7f8fb; }
+.adminOperationTimeline h3 { margin: 0 0 12px; color: #3a4659; font-size: 12px; }
+.adminOperationTimeline ol { display: grid; gap: 11px; margin: 0; padding: 0 0 0 17px; }
+.adminOperationTimeline li { padding-left: 3px; color: #495568; }
+.adminOperationTimeline li::marker { color: #536895; }
+.adminOperationTimeline li > span, .adminOperationTimeline li > time, .adminOperationTimeline li > small { display: block; }
+.adminOperationTimeline li > span { font-size: 10px; font-weight: 650; }
+.adminOperationTimeline li > time, .adminOperationTimeline li > small { margin-top: 3px; color: #818b99; font-size: 9px; }
+.adminOperationTimeline li > p { margin: 5px 0 0; color: #657183; font-size: 10px; }
+.adminOperationsPagination { display: flex; align-items: center; justify-content: center; gap: 13px; padding-top: 4px; }
+.adminOperationsPagination span { color: #68758a; font-size: 10px; }
+.adminOperationsPagination .secondaryButton { min-height: 36px; font-size: 10px; }
+
+@media (max-width: 700px) {
+  .adminOperationsHeading { align-items: flex-start; flex-direction: column; }
+  .adminOperationFilters { grid-template-columns: 1fr; }
+  .adminOperationFilters .secondaryButton { width: 100%; }
+  .adminOperationActors, .adminOperationFacts { grid-template-columns: 1fr; }
+  .adminOperationsPagination { justify-content: space-between; gap: 7px; }
+  .adminOperationsPagination .secondaryButton { padding: 0 9px; }
+  .depositPanel .form { grid-template-columns: 1fr; }
+  .depositPanel .feePayerChoices, .depositPanel .quotePanel, .depositPanel .alert, .depositPanel .form > .primaryButton { grid-column: auto; }
+}
+.dashboardStack { display: grid; gap: 18px; }
+.dashboardWelcome { display: flex; min-height: 154px; align-items: center; justify-content: space-between; gap: 25px; padding: 28px clamp(22px, 4vw, 36px); border-radius: 15px; background: linear-gradient(115deg, #242f68, #344a8d); color: #fff; box-shadow: 0 12px 30px rgb(34 47 103 / 13%); }
+.dashboardWelcome > div:first-child > p { margin: 0 0 10px; color: #bec8ea; font-size: 9px; font-weight: 700; letter-spacing: .15em; }
+.dashboardWelcome h2 { margin: 0; font-size: clamp(20px, 3vw, 27px); font-weight: 600; letter-spacing: -.025em; }
+.dashboardWelcome > div:first-child > span { display: block; margin-top: 8px; color: #d3daf0; font-size: 11px; line-height: 1.5; }
+.dashboardWelcomeMeta { display: grid; flex: 0 0 auto; gap: 8px; }
+.dashboardWelcomeMeta span { padding: 9px 12px; border: 1px solid rgb(255 255 255 / 16%); border-radius: 8px; background: rgb(255 255 255 / 8%); color: #edf0fb; font-size: 10px; }
+.dashboardMetrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.dashboardMetric { position: relative; display: grid; min-height: 137px; align-content: start; justify-items: start; gap: 9px; padding: 16px; border: 1px solid #e8ebf1; border-radius: 12px; background: #fff; color: #27313b; text-align: left; }
+button.dashboardMetric { width: 100%; font: inherit; cursor: pointer; }
+button.dashboardMetric:hover { transform: translateY(-2px); border-color: #cbd4e8; box-shadow: 0 7px 20px rgb(35 45 60 / 6%); }
+.dashboardMetricIcon { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 9px; background: #edf0f8; color: #40558f; }
+.dashboardMetricLabel { color: #77818e; font-size: 10px; }
+.dashboardMetric > strong { color: #25335e; font-size: 23px; line-height: 1; }
+.dashboardMetricLink { display: inline-flex; align-items: center; gap: 3px; margin-top: 1px; color: #536895; font-size: 9px; }
+.dashboardCharts { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(260px, .85fr); gap: 14px; align-items: stretch; }
+.dashboardChartCard { min-width: 0; padding: 19px; border: 1px solid #e8ebf1; border-radius: 12px; background: #fff; }
+.dashboardChartHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.dashboardChartHeading h3 { margin: 0; color: #303b4b; font-size: 13px; font-weight: 650; }
+.dashboardChartHeading p { margin: 5px 0 0; color: #8a929f; font-size: 10px; }
+.chartPeriod { padding: 6px 9px; border-radius: 14px; background: #f3f5fa; color: #66748f; font-size: 9px; white-space: nowrap; }
+.chartLegend { display: flex; gap: 15px; margin: 15px 0 1px; color: #75808d; font-size: 9px; }
+.chartLegend span { display: inline-flex; align-items: center; gap: 6px; }
+.chartLegend i { width: 8px; height: 8px; border-radius: 3px; }
+.chartGridLine { stroke: #edf0f4; stroke-width: 1; }
+.chartPaidBar { fill: #435b9c; }
+.chartOtherBar { fill: #d9e0f0; }
+.chartDay { fill: #596575; font-size: 22px; }
+.chartValue { fill: #3e4b61; font-size: 22px; font-weight: 700; }
+.statusChartTotal { display: flex; align-items: baseline; gap: 8px; margin: 28px 0 24px; padding-bottom: 20px; border-bottom: 1px solid #eef0f4; }
+.statusChartTotal strong { color: #283865; font-size: 31px; }
+.statusChartTotal span { color: #858e9a; font-size: 10px; }
+.statusChartRows { display: grid; gap: 18px; }
+.statusChartRow > div:first-child { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 7px; color: #64707e; font-size: 10px; }
+.statusChartRow > div:first-child strong { color: #343e4c; }
+.dashboardShortcuts { display: flex; align-items: center; gap: 9px; padding: 15px; border: 1px solid #e8ebf1; border-radius: 11px; background: #fff; }
+.dashboardShortcuts > div { display: grid; gap: 4px; margin-right: auto; }
+.dashboardShortcuts > div strong { color: #354052; font-size: 11px; }
+.dashboardShortcuts > div span { color: #8992a1; font-size: 9px; }
+.dashboardShortcuts .secondaryButton { display: inline-flex; min-height: 36px; align-items: center; gap: 6px; font-size: 10px; }
+.agentDashboardActions { display: flex; flex: 0 0 auto; flex-wrap: wrap; gap: 9px; }
+.dashboardPrimaryAction, .dashboardLightAction { display: inline-flex; min-height: 40px; align-items: center; justify-content: center; gap: 7px; padding: 0 13px; border: 1px solid transparent; border-radius: 8px; font: inherit; font-size: 10px; font-weight: 650; cursor: pointer; }
+.dashboardPrimaryAction { background: #fff; color: #2a3c78; }
+.dashboardPrimaryAction:hover { background: #eef1fa; }
+.dashboardLightAction { border-color: rgb(255 255 255 / 25%); background: transparent; color: #fff; }
+.dashboardLightAction:hover { background: rgb(255 255 255 / 10%); }
+.dashboardNote { margin: 0; padding: 12px 14px; border: 1px solid #e9ebf1; border-radius: 9px; background: #f8f9fb; color: #6f7a88; font-size: 10px; line-height: 1.55; }
+
+@media (max-width: 980px) {
+  .dashboardMetrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .dashboardCharts { grid-template-columns: minmax(0, 1.2fr) minmax(235px, .8fr); }
+}
+
+@media (max-width: 700px) {
+  .dashboardWelcome { align-items: flex-start; flex-direction: column; gap: 17px; padding: 22px; }
+  .dashboardWelcomeMeta { display: flex; flex-wrap: wrap; }
+  .dashboardCharts { grid-template-columns: 1fr; }
+  .dashboardShortcuts { align-items: stretch; flex-wrap: wrap; }
+  .dashboardShortcuts > div { flex-basis: 100%; margin-bottom: 3px; }
+  .dashboardShortcuts .secondaryButton { flex: 1 1 auto; }
+  .agentDashboardActions { width: 100%; }
+  .agentDashboardActions button { flex: 1 1 auto; }
+}
+
+@media (max-width: 420px) {
+  .dashboardMetrics { gap: 9px; }
+  .dashboardMetric { min-height: 128px; padding: 13px; }
+  .dashboardChartCard { padding: 15px 12px; }
+  .dashboardWelcomeMeta span { font-size: 9px; }
+}
+
+  .appShell[data-theme="dark"] .primaryButton,
+  .appShell[data-theme="dark"] .dashboardPrimaryAction {
+    background: var(--jade);
+    color: #fff;
+  }
+
+  .appShell[data-theme="dark"] .primaryButton:hover,
+  .appShell[data-theme="dark"] .dashboardPrimaryAction:hover {
+    background: #456bc3;
+  }
+
+  .appShell[data-theme="dark"] .chartGridLine { stroke: rgb(183 195 223 / 12%); }
+  .appShell[data-theme="dark"] .chartDay,
+  .appShell[data-theme="dark"] .chartValue { fill: var(--tt-secondary); }
+  .appShell[data-theme="dark"] .chartOtherBar { fill: #344a8d; }
+
+.cashField { display: grid; max-width: 510px; gap: 7px; margin-top: 20px; color: #56616d; font-size: 11px; font-weight: 600; }
+.cashField select, .cashAdjustmentRow input, .cashAdjustmentRow select, .reportFilters input { min-height: 41px; padding: 0 11px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #28323c; font: inherit; font-size: 11px; }
+.cashSummaryGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; margin-top: 18px; }
+.cashSummaryGrid > div { display: grid; gap: 6px; padding: 11px; border: 1px solid #edf0f4; border-radius: 8px; }
+.cashSummaryGrid span, .cashTheoreticalBalance span { color: #828c9b; font-size: 10px; }
+.cashSummaryGrid strong, .cashTheoreticalBalance strong { color: #354052; font-size: 12px; }
+.cashSessionNotice, .cashHandoverNotice { display: grid; gap: 5px; margin-top: 14px; padding: 12px; border: 1px solid #dce8df; border-radius: 8px; background: #f5faf6; color: #4b6252; font-size: 11px; line-height: 1.5; }
+.cashHandoverNotice { border-color: #e7e1ca; background: #fffdf5; color: #665c38; }
+.cashSessionNotice strong, .cashHandoverNotice strong { font-size: 12px; }
+.cashSessionVariance { margin: 10px 0 0; color: #9a5e11; font-size: 11px; }
+.cashAdjustments { display: grid; gap: 10px; padding: 13px; border: 1px solid #edf0f4; border-radius: 9px; }
+.cashAdjustmentHeading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cashAdjustmentHeading > div { display: grid; gap: 4px; }
+.cashAdjustmentHeading strong { color: #46515f; font-size: 11px; }
+.cashAdjustmentHeading small { color: #8992a1; font-size: 9px; }
+.cashAdjustmentRow { display: grid; grid-template-columns: minmax(90px, .7fr) minmax(100px, .8fr) minmax(160px, 1.5fr) auto; gap: 7px; }
+.cashTheoreticalBalance { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 13px; border-radius: 8px; background: #f5f7fc; }
+.reportStack { display: grid; min-width: 0; gap: 14px; }
+.reportStack > .panel { min-width: 0; }
+.reportFilters { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 17px; }
+.reportFilters label { display: grid; min-width: 150px; flex: 1; gap: 6px; color: #56616d; font-size: 10px; font-weight: 600; }
+.reportFilters .secondaryButton, .reportFilters .primaryButton { display: inline-flex; min-height: 41px; align-items: center; justify-content: center; gap: 7px; }
+.reportTableWrap { min-width: 0; max-width: 100%; overflow-x: auto; margin-top: 14px; overscroll-behavior-x: contain; }
+.reportTable { width: 100%; min-width: 700px; border-collapse: collapse; color: #46515f; font-size: 10px; text-align: left; }
+.reportTable th, .reportTable td { padding: 10px 9px; border-bottom: 1px solid #edf0f4; vertical-align: top; }
+.reportTable th { color: #77818e; font-size: 9px; font-weight: 650; white-space: nowrap; }
+.reportTable td { line-height: 1.5; }
+.reportStack .listRow { align-items: flex-start; }
+.reportStack .listRow small { max-width: 380px; color: #8992a1; font-size: 9px; line-height: 1.5; overflow-wrap: anywhere; }
+.reportStack .listRow time { flex: 0 0 auto; color: #8992a1; font-size: 9px; }
+.cashReportList { display: grid; min-width: 0; gap: 11px; margin-top: 14px; }
+.cashReportCard { display: grid; min-width: 0; gap: 12px; padding: 14px; border: 1px solid #e8ebf1; border-radius: 10px; background: #fff; }
+.cashReportHeading { display: flex; min-width: 0; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.cashReportHeading h3 { margin: 0; color: #34425e; font-size: 13px; font-weight: 650; }
+.cashReportHeading > div > span { display: block; margin-top: 5px; color: #77818e; font-size: 10px; }
+.cashReportSessionInfo { display: grid; min-width: 0; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; }
+.cashReportSessionInfo > div { display: grid; min-width: 0; gap: 4px; }
+.cashReportSessionInfo span, .cashReportSummary span { color: #77818e; font-size: 10px; }
+.cashReportSessionInfo strong { color: #34425e; font-size: 12px; overflow-wrap: anywhere; }
+.cashReportSessionInfo small { color: #77818e; font-size: 11px; }
+.cashReportSummary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+.cashReportSummary > div { display: grid; min-width: 0; gap: 6px; padding: 11px; border: 1px solid #edf0f4; border-radius: 8px; background: #fafbfc; }
+.cashReportSummary strong { color: #293d78; font-size: 13px; overflow-wrap: anywhere; }
+.cashReportHandover { margin: 0; color: #665c38; font-size: 11px; line-height: 1.5; }
+.cashReportDetailsButton { display: inline-flex; min-height: 39px; align-items: center; justify-self: start; gap: 6px; padding: 0 11px; border: 1px solid #dfe4ef; border-radius: 8px; background: #fff; color: #344d8f; font: inherit; font-size: 11px; font-weight: 650; cursor: pointer; }
+.cashReportDetailsButton:hover { border-color: #b9c5e0; background: #f5f7fc; }
+.cashReportDetailsButton:focus-visible, .cashSessionDialogClose:focus-visible { outline: 2px solid #5974b7; outline-offset: 2px; }
+.cashReportAdjustments { display: grid; gap: 6px; margin: 0; padding: 10px 0 0 17px; border-top: 1px solid #edf0f4; color: #697482; font-size: 10px; line-height: 1.5; }
+.cashSessionDialog { width: min(720px, calc(100vw - 28px)); max-width: 100%; max-height: calc(100vh - 28px); margin: auto; padding: 0; overflow: auto; border: 1px solid #e1e5ed; border-radius: 16px; background: #fff; color: #27313b; box-shadow: 0 20px 70px rgb(20 30 55 / 22%); }
+.cashSessionDialog::backdrop { background: rgb(20 28 45 / 62%); backdrop-filter: blur(3px); }
+.cashSessionDialogContent { display: grid; gap: 19px; padding: clamp(18px, 4vw, 28px); }
+.cashSessionDialogHeader { display: flex; align-items: flex-start; gap: 12px; padding-bottom: 15px; border-bottom: 1px solid #edf0f4; }
+.cashSessionDialogHeader > div { min-width: 0; margin-right: auto; }
+.cashSessionDialogHeader p { margin: 0 0 7px; color: #77819a; font-size: 9px; font-weight: 700; letter-spacing: .13em; }
+.cashSessionDialogHeader h2 { margin: 0; color: #293d78; font-size: 21px; }
+.cashSessionDialogHeader > div > span { display: block; margin-top: 5px; color: #77818e; font-size: 11px; overflow-wrap: anywhere; }
+.cashSessionDialogClose { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 1px solid #e7e9ef; border-radius: 9px; background: #fff; color: #66717f; cursor: pointer; }
+.cashSessionDialogClose:hover { background: #f4f6fb; color: #293d78; }
+.cashSessionDialogSection { display: grid; gap: 11px; }
+.cashSessionDialogSection h3 { margin: 0; color: #34425e; font-size: 13px; }
+.cashSessionDialogGrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px; }
+.cashSessionDialogGrid > div { display: grid; min-width: 0; align-content: start; gap: 5px; padding: 11px; border: 1px solid #edf0f4; border-radius: 9px; background: #fafbfc; }
+.cashSessionDialogGrid span { color: #77818e; font-size: 10px; }
+.cashSessionDialogGrid strong { color: #34425e; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
+.cashSessionDialogGrid small { color: #77818e; font-size: 10px; }
+.cashSessionDialogEmpty { margin: 0; color: #77818e; font-size: 11px; }
+.cashSessionDialogFooter { display: flex; justify-content: flex-end; padding-top: 14px; border-top: 1px solid #edf0f4; }
+.adminCancellationForm { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px; margin-top: 14px; padding-top: 13px; border-top: 1px solid #edf0f4; }
+.adminCancellationForm label { display: grid; gap: 6px; color: #6f7a88; font-size: 10px; font-weight: 600; }
+.adminCancellationForm input { min-height: 39px; padding: 0 10px; border: 1px solid #dfe3e9; border-radius: 7px; font: inherit; font-size: 11px; }
+.reportFilters select { min-height: 41px; padding: 0 11px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #28323c; font: inherit; font-size: 11px; }
+.reportDrilldownButton { padding: 2px 4px; border: 0; border-radius: 5px; background: transparent; color: #344d8f; font: inherit; font-weight: 650; text-decoration: underline; text-decoration-color: #b7c3df; text-underline-offset: 3px; cursor: pointer; }
+.reportDrilldownButton:hover, .reportDrilldownButton:focus-visible { background: #f0f3fa; color: #293d78; }
+.reportDrilldownButton:focus-visible { outline: 2px solid #5974b7; outline-offset: 1px; }
+.reportContextBanner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 10px 12px; border: 1px solid #dce5f4; border-radius: 8px; background: #f4f7fc; color: #46577c; font-size: 10px; }
+.reportContextBanner button { padding: 5px 8px; border: 0; border-radius: 6px; background: #e7edf8; color: #344d8f; font: inherit; font-weight: 650; cursor: pointer; }
+.auditEventDetails { margin-top: 8px; color: #596575; font-size: 10px; }
+.auditEventDetails summary { color: #435785; font-weight: 650; cursor: pointer; }
+.auditEventDetails dl { display: grid; gap: 6px; margin: 8px 0 0; }
+.auditEventDetails dl > div { display: grid; grid-template-columns: minmax(100px, .7fr) minmax(0, 1.3fr); gap: 8px; padding: 7px; border-radius: 6px; background: #f7f8fb; }
+.auditEventDetails dt { color: #77818e; text-transform: capitalize; }
+.auditEventDetails dd { min-width: 0; margin: 0; color: #46515f; overflow-wrap: anywhere; }
+.auditEventDetails > p { margin: 8px 0 0; color: #77818e; }
+.cashAlertList { display: grid; gap: 8px; margin-top: 14px; }
+.cashAlertCard { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px 12px; border: 1px solid #f0dfc2; border-radius: 9px; background: #fffaf1; }
+.cashAlertCard > div { display: grid; min-width: 0; gap: 4px; }
+.cashAlertCard strong { color: #775319; font-size: 11px; }
+.cashAlertCard span, .cashAlertCard small { color: #796e5b; font-size: 10px; line-height: 1.45; }
+.cashAlertCard .cashAlertAmount { color: #9c4337; white-space: nowrap; }
+.cashAlertsClear { margin: 0; padding: 11px; border-radius: 8px; background: #f5faf6; color: #4b6252; font-size: 10px; }
+.cashAlertSettings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 15px; padding-top: 14px; border-top: 1px solid #edf0f4; }
+.cashAlertSettings label { display: grid; min-width: 0; gap: 6px; color: #56616d; font-size: 10px; font-weight: 600; }
+.cashAlertSettings input { min-width: 0; min-height: 39px; padding: 0 10px; border: 1px solid #dfe3e9; border-radius: 7px; background: #fff; color: #28323c; font: inherit; font-size: 11px; }
+.cashAlertSettings button { justify-self: start; min-height: 39px; }
+.cashAlertReason { grid-column: 1 / -1; }
+.cashAlertUpdated { margin: 10px 0 0; color: #8992a1; font-size: 9px; }
+.depositFormFieldset { display: contents; min-width: 0; margin: 0; padding: 0; border: 0; }
+.depositRetryNotice { display: grid; justify-items: start; gap: 9px; margin-top: 12px; padding: 12px; border: 1px solid #e8c27d; border-radius: 9px; background: #fff8e9; color: #70511a; font-size: 11px; line-height: 1.5; }
+.depositRetryNotice button { min-height: 39px; }
+
+@media (max-width: 700px) {
+  .cashSummaryGrid { grid-template-columns: 1fr 1fr; }
+  .cashAdjustmentRow { grid-template-columns: 1fr 1fr auto; }
+  .cashAdjustmentRow input[aria-label="Motif de l’ajustement"] { grid-column: 1 / -1; grid-row: 2; }
+  .cashAdjustmentRow button { grid-column: 3; grid-row: 1; }
+  .reportFilters { align-items: stretch; flex-direction: column; }
+  .reportFilters label { width: 100%; }
+  .cashAlertSettings { grid-template-columns: minmax(0, 1fr); }
+  .cashAlertReason { grid-column: auto; }
+  .cashAlertCard { align-items: flex-start; }
+  .cashAlertCard > strong { text-align: right; }
+  .reportFilters .secondaryButton, .reportFilters .primaryButton { width: 100%; }
+  .adminCancellationForm { grid-template-columns: 1fr; }
+  .adminCancellationForm .dangerButton { width: 100%; }
+}
+
+@media (min-width: 1200px) {
+  .chartDay, .chartValue { font-size: 20px; }
+}
+
+@media (min-width: 1440px) {
+  .chartDay, .chartValue { font-size: 18px; }
+}
+
+@media (min-width: 1800px) {
+  .chartDay, .chartValue { font-size: 14px; }
+}
+
+.agentWorkspace { min-width: 0; }
+.agentWorkspace .operationCard,
+.agentWorkspace .adminOperationCard,
+.agentWorkspace .panel,
+.agentWorkspace .dashboardChartCard { min-width: 0; max-width: 100%; }
+.agentWorkspace .operationHeading { flex-wrap: wrap; }
+.agentWorkspace .operationHeading > div { min-width: 0; max-width: 100%; }
+.agentWorkspace .operationHeading strong { overflow-wrap: anywhere; }
+.agentWorkspace .operationHeading > span { white-space: normal; }
+
+@keyframes agentViewEnter {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 700px) {
+  .agentWorkspace { min-height: 100svh; overflow-x: clip; background: #f3f5fa; }
+  .agentWorkspace .sidebar { position: sticky; z-index: 20; top: 0; display: flex; height: 62px; min-height: 0; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 16px; border-right: 0; border-bottom: 1px solid #e6e9f1; background: linear-gradient(110deg, #fff, #f8f9fc); box-shadow: 0 3px 14px rgb(34 47 103 / 5%); }
+  .agentWorkspace .brand { gap: 9px; padding: 0; }
+  .agentWorkspace .brand strong { color: #293d78; font-size: 13px; letter-spacing: .12em; }
+  .agentWorkspace .sectionLabel,
+  .agentWorkspace .sidebarRecent,
+  .agentWorkspace .userCard { display: none; }
+  .agentWorkspace .sidebar nav { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); border-top: 1px solid #e5e8f0; background: rgb(255 255 255 / 96%); box-shadow: 0 -8px 24px rgb(34 47 103 / 8%); backdrop-filter: blur(14px); }
+  .agentWorkspace .sidebar nav button { display: grid; min-width: 0; min-height: 58px; justify-items: center; align-content: center; gap: 4px; padding: 4px 2px; border-radius: 12px; color: #748097; font-size: 12px !important; line-height: 1.15; text-align: center; white-space: normal; }
+  .agentWorkspace .sidebar nav button span { font-size: 12px !important; line-height: 1.15; overflow-wrap: anywhere; }
+  .agentWorkspace .sidebar nav button svg { width: 20px; height: 20px; }
+  .agentWorkspace .sidebar nav button.navActive { background: #edf1fa; color: #293d78; }
+  .agentWorkspace .signOutButton { position: static; display: grid; width: 42px; height: 42px; padding: 0; place-items: center; border-radius: 12px; background: #edf0f8; color: #435b9c; }
+  .agentWorkspace .signOutButton:hover { background: #e3e8f4; color: #963f35; }
+  .agentWorkspace .signOutButton svg { width: 20px; height: 20px; }
+  .agentWorkspace .main { width: 100%; min-width: 0; margin: 0; overflow-x: clip; padding: 20px 14px calc(92px + env(safe-area-inset-bottom)); }
+  .agentWorkspace .header { align-items: flex-start; gap: 10px; margin-bottom: 18px; }
+  .agentWorkspace .header > div:first-child { min-width: 0; }
+  .agentWorkspace .header h1 { font-size: clamp(26px, 7vw, 34px); overflow-wrap: anywhere; }
+  .agentWorkspace .headerActions { flex: 0 0 auto; gap: 7px; }
+  .agentWorkspace .roleBadge { padding: 5px 8px; }
+  .agentWorkspace .main > :not(.header) { animation: agentViewEnter 260ms ease both; }
+  .agentWorkspace .main button { min-width: 0; max-width: 100%; overflow-wrap: anywhere; touch-action: manipulation; white-space: normal; }
+  .agentWorkspace .dashboardStack,
+  .agentWorkspace .dashboardMetrics,
+  .agentWorkspace .dashboardCharts,
+  .agentWorkspace .operationList,
+  .agentWorkspace .adminOperationsList { width: 100%; min-width: 0; max-width: 100%; }
+  .agentWorkspace .panel,
+  .agentWorkspace .dashboardChartCard,
+  .agentWorkspace .operationCard,
+  .agentWorkspace .adminOperationCard { width: 100%; min-width: 0; border-radius: 16px; }
+  .agentWorkspace .form label,
+  .agentWorkspace .form input,
+  .agentWorkspace .form select { min-width: 0; max-width: 100%; }
+  .agentWorkspace .amountGrid strong,
+  .agentWorkspace .cashSummaryGrid strong { overflow-wrap: anywhere; }
+  .agentWorkspace .cashAdjustmentRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .agentWorkspace .cashAdjustmentRow input { min-width: 0; }
+  .agentWorkspace .cashTheoreticalBalance { flex-wrap: wrap; }
+  .agentWorkspace .main button:active { transform: scale(.985); }
+}
+
+@media (max-width: 700px) and (prefers-reduced-motion: reduce) {
+  .agentWorkspace .main > :not(.header) { animation: none; }
+}
+
+.appShell[data-theme="dark"] .reportTable { color: var(--tt-secondary); }
+.appShell[data-theme="dark"] .reportTable th,
+.appShell[data-theme="dark"] .reportStack .listRow small,
+.appShell[data-theme="dark"] .reportStack .listRow time,
+.appShell[data-theme="dark"] .cashReportHeading > div > span,
+.appShell[data-theme="dark"] .cashReportSessionInfo span,
+.appShell[data-theme="dark"] .cashReportSessionInfo small,
+.appShell[data-theme="dark"] .cashReportSummary span,
+.appShell[data-theme="dark"] .cashSessionDialogGrid span,
+.appShell[data-theme="dark"] .cashSessionDialogGrid small,
+.appShell[data-theme="dark"] .cashSessionDialogEmpty,
+.appShell[data-theme="dark"] .cashAlertCard span,
+.appShell[data-theme="dark"] .cashAlertCard small,
+.appShell[data-theme="dark"] .auditEventDetails dt,
+.appShell[data-theme="dark"] .auditEventDetails > p,
+.appShell[data-theme="dark"] .cashAlertUpdated {
+  color: var(--tt-secondary);
+}
+
+.appShell[data-theme="dark"] .cashReportCard,
+.appShell[data-theme="dark"] .cashSessionDialog,
+.appShell[data-theme="dark"] .cashSessionDialogGrid > div,
+.appShell[data-theme="dark"] .cashReportSummary > div,
+.appShell[data-theme="dark"] .cashAlertCard,
+.appShell[data-theme="dark"] .auditEventDetails dl > div {
+  border-color: var(--tt-border);
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+}
+
+.appShell[data-theme="dark"] .cashReportHeading h3,
+.appShell[data-theme="dark"] .cashReportSessionInfo strong,
+.appShell[data-theme="dark"] .cashSessionDialogHeader h2,
+.appShell[data-theme="dark"] .cashSessionDialogSection h3,
+.appShell[data-theme="dark"] .cashSessionDialogGrid strong,
+.appShell[data-theme="dark"] .auditEventDetails dd {
+  color: var(--tt-text);
+}
+
+.appShell[data-theme="dark"] .cashReportDetailsButton,
+.appShell[data-theme="dark"] .cashSessionDialogClose,
+.appShell[data-theme="dark"] .historyError button,
+.appShell[data-theme="dark"] .reportContextBanner button {
+  border-color: var(--tt-border);
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+}
+
+.appShell[data-theme="dark"] .cashReportDetailsButton:hover,
+.appShell[data-theme="dark"] .cashSessionDialogClose:hover,
+.appShell[data-theme="dark"] .historyError button:hover,
+.appShell[data-theme="dark"] .reportContextBanner button:hover {
+  background: var(--tt-surface-3);
+  color: var(--tt-text);
+}
+
+.appShell[data-theme="dark"] .cashSessionNotice,
+.appShell[data-theme="dark"] .cashAlertsClear {
+  border-color: var(--tt-border);
+  background: var(--tt-success-soft);
+  color: #b9d8bd;
+}
+
+.appShell[data-theme="dark"] .cashHandoverNotice,
+.appShell[data-theme="dark"] .reportContextBanner,
+.appShell[data-theme="dark"] .cashAlertSettings {
+  border-color: var(--tt-border);
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+}
+
+.appShell[data-theme="dark"] .cashSessionVariance,
+.appShell[data-theme="dark"] .cashReportHandover {
+  color: #f1d57f;
+}
+
+.appShell[data-theme="dark"] .cashAlertCard strong { color: #f1d57f; }
+.appShell[data-theme="dark"] .cashAlertCard .cashAlertAmount { color: #f0b5ae; }
+
+.appShell[data-theme="dark"] .agentWorkspace .sidebar nav {
+  border-color: var(--tt-border);
+  background: rgb(20 26 37 / 96%);
+}
+
+.appShell[data-theme="dark"] .agentWorkspace .sidebar nav button { color: var(--tt-muted); }
+.appShell[data-theme="dark"] .agentWorkspace .sidebar nav button.navActive {
+  background: var(--tt-accent-soft);
+  color: var(--tt-text);
+}
+
+.appShell[data-theme="dark"] .agentWorkspace .brand strong { color: var(--tt-text); }
+.appShell[data-theme="dark"] .agentWorkspace .signOutButton {
+  background: var(--tt-surface-2);
+  color: var(--tt-secondary);
+}
+
+.appShell[data-theme="dark"] .agentWorkspace .signOutButton:hover { background: var(--tt-surface-3); }
+.appShell[data-theme] .dashboardMetricLabel { font-size: 12.5px; }
+.appShell[data-theme] .dashboardChartHeading h3 { font-size: 15px; }
+.appShell[data-theme] .dashboardChartHeading p { font-size: 12px; }
+.appShell[data-theme] .dashboardMetric > strong {
+  color: var(--tt-text);
+  font-size: 32px;
+  font-weight: 400;
+  letter-spacing: -.03em;
+  font-variant-numeric: tabular-nums;
+}
+.appShell[data-theme] .statusChartTotal strong { font-weight: 400; font-size: 36px; letter-spacing: -.03em; }
+
+.appShell[data-theme] .adminPointSession { border-color: transparent; border-radius: var(--tt-r-md); background: var(--tt-success-soft); }
+
+.appShell[data-theme] .primaryButton,
+.appShell[data-theme] .dashboardPrimaryAction.primaryButton {
+  min-height: 50px;
+  padding: 0 22px;
+  border-radius: 14px;
+  background: var(--tt-button);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .005em;
+  box-shadow: 0 14px 28px -14px var(--tt-button);
+  transition: background-color 160ms var(--tt-ease), transform 160ms var(--tt-ease), box-shadow 160ms var(--tt-ease);
+}
+
+.appShell[data-theme] .dashboardWelcome {
+  min-height: 170px;
+  border-radius: 28px;
+  background:
+    radial-gradient(480px 240px at 96% 0%, rgb(255 206 0 / 8%), transparent 70%),
+    linear-gradient(130deg, #16225a 0%, #1f3070 55%, #263c86 100%);
+  box-shadow: 0 34px 60px -34px rgb(10 16 45 / 75%);
+}
+
+.appShell[data-theme] .dashboardWelcome h2 { font-family: var(--font-editorial); font-size: clamp(28px, 3.4vw, 38px); font-weight: 400; letter-spacing: -.015em; }
+.appShell[data-theme] .dashboardWelcome > div:first-child > p { color: #b5c1e6; font-size: 11px; letter-spacing: .1em; }
+.appShell[data-theme] .dashboardWelcomeMeta span { border-color: transparent; background: rgb(255 255 255 / 8%); font-size: 12px; }
+.appShell[data-theme] .dashboardLightAction { border-color: rgb(255 255 255 / 20%); }
+
+.appShell[data-theme] .dashboardMetric { min-height: 150px; padding: 20px; }
+.appShell[data-theme] .dashboardMetricIcon { background: var(--tt-accent-soft); color: var(--tt-accent); }
+.appShell[data-theme] .dashboardMetricLink { color: var(--tt-accent); font-size: 11.5px; }
+.appShell[data-theme] button.dashboardMetric:hover { transform: none; background: var(--tt-surface-3); box-shadow: var(--tt-card-shadow); }
+
+.appShell[data-theme] .chartGridLine { stroke: var(--tt-border); }
+.appShell[data-theme] .chartPaidBar { fill: var(--tt-accent); }
+.appShell[data-theme] .chartOtherBar { fill: var(--tt-surface-3); }
+.appShell[data-theme] :is(.chartDay, .chartValue) { fill: var(--tt-secondary); }
+.appShell[data-theme] .statusChartRow > div:first-child { font-size: 12.5px; }
+
+.appShell[data-theme] .reportTable { font-size: 12.5px; color: var(--tt-secondary); }
+.appShell[data-theme] .reportTable th { color: var(--tt-muted); font-size: 11.5px; font-weight: 600; }
+.appShell[data-theme] .reportTable th,
+.appShell[data-theme] .reportTable td { padding: 13px 12px; border-bottom-color: var(--tt-border); }
+.appShell[data-theme] .reportTable tbody tr:hover { background: var(--tt-surface-1); }
+.appShell[data-theme] .reportDrilldownButton { color: var(--tt-accent); text-decoration-color: var(--tt-accent-soft); }
+.appShell[data-theme] .reportDrilldownButton:hover { background: var(--tt-accent-soft); color: var(--tt-text); }

@@ -11,9 +11,19 @@
   --jade-pale: #e8ecf7;
   --gold: #ffce00;
   --danger: #a74d42;
-  --font-sans: "Avenir Next", Avenir, "Segoe UI", sans-serif;
+  --success: #28603a;
+  --warning: #80551c;
+  --font-sans: "Inter", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   --font-editorial: "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Georgia, serif;
   --shadow-soft: 0 20px 60px rgb(35 45 97 / 9%);
+  --space-1: 8px;
+  --space-2: 16px;
+  --space-3: 24px;
+  --space-4: 32px;
+  --radius-card: 20px;
+  --radius-control: 14px;
+  --shadow-elevation-1: 0 12px 32px rgb(20 30 55 / 8%);
+  --shadow-elevation-2: 0 24px 64px rgb(20 30 55 / 14%);
 }
 
 * { box-sizing: border-box; }
@@ -31,9 +41,6 @@ body {
 }
 
 button, input, select, textarea { font: inherit; }
-body :is(p, span, small, label, button, input, select, textarea, strong, em, li, time, legend, summary, th, td, a, caption, dt, dd, figcaption, blockquote) {
-  font-size: max(12px, 1em) !important;
-}
 button { color: inherit; }
 button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, summary:focus-visible {
   outline: 2px solid var(--jade);

@@ -1,0 +1,209 @@
+
+.payoutForm { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; margin-top: 17px; padding-top: 14px; border-top: 1px solid #eceef2; }
+.payoutMethodLabel { display: grid; min-width: min(250px, 100%); flex: 1 1 220px; gap: 7px; color: #56616d; font-size: 11px; font-weight: 600; }
+.payoutMethodLabel input, .payoutMethodLabel select { width: 100%; min-height: 40px; padding: 8px 10px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #28323c; font: inherit; font-size: 12px; }
+.payoutMethodHint { flex-basis: 100%; margin: 0; color: #697483; font-size: 10px; line-height: 1.55; }
+.qrScannerDialog { width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); margin: auto; padding: 22px; overflow-y: auto; border: 1px solid #e7e9ee; border-radius: 16px; background: #fff; color: #27313b; box-shadow: 0 20px 70px rgb(20 30 55 / 22%); }
+.qrScannerDialog::backdrop { background: rgb(20 28 45 / 58%); backdrop-filter: blur(3px); }
+.qrScannerHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.qrScannerHeader p { margin: 0 0 5px; color: #7d8797; font-size: 9px; font-weight: 700; letter-spacing: .14em; }
+.qrScannerHeader h2 { margin: 0; color: #293d78; font-size: 19px; }
+.qrScannerClose { display: grid; width: 36px; height: 36px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 9px; background: #f3f5f8; color: #596575; cursor: pointer; }
+.qrScannerClose:hover { background: #e9edf5; color: #293d78; }
+.qrScannerVideo { display: block; width: 100%; aspect-ratio: 4 / 3; border-radius: 11px; background: #141a25; object-fit: cover; }
+.qrScannerHint, .qrScannerError { margin: 11px 0 0; color: #77818e; font-size: 11px; line-height: 1.55; }
+.qrScannerError { color: #913f35; }
+.qrManualForm { display: grid; gap: 9px; margin-top: 17px; padding-top: 16px; border-top: 1px solid #eceef2; }
+.qrManualForm label { color: #56616d; font-size: 11px; font-weight: 600; }
+.qrManualForm input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #dfe3e9; border-radius: 8px; outline: none; background: #fff; color: #28323c; font: inherit; font-size: 13px; }
+.qrManualForm input:focus { border-color: #667bb4; box-shadow: 0 0 0 3px rgb(84 110 175 / 12%); }
+.qrManualForm .secondaryButton { justify-self: start; }
+
+@media (max-width: 700px) {
+  .payoutForm { align-items: stretch; flex-direction: column; }
+  .qrScannerDialog { padding: 17px; border-radius: 13px; }
+  .qrManualForm .secondaryButton { width: 100%; }
+}
+
+.receiptDownloadButton { display: inline-flex; min-height: 38px; align-items: center; justify-content: center; gap: 8px; margin-top: 13px; padding: 0 12px; border: 1px solid #dfe3e9; border-radius: 8px; background: #fff; color: #293d78; font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
+.receiptDownloadButton:hover { border-color: #b9c3dd; background: #f5f7fc; }
+.receiptDownloadButton:disabled { opacity: .6; cursor: wait; }
+.receiptDialog { width: min(880px, calc(100vw - 32px)); max-width: 100%; max-height: calc(100vh - 32px); margin: auto; padding: 0; overflow: auto; border: 1px solid #e1e4eb; border-radius: 14px; background: #f4f5f8; color: #27313b; box-shadow: 0 20px 70px rgb(20 30 55 / 22%); }
+.receiptDialog::backdrop { background: rgb(20 28 45 / 62%); backdrop-filter: blur(3px); }
+.receiptActions { position: relative; display: flex; align-items: center; justify-content: flex-end; gap: 12px; padding: 14px 62px 14px 18px; border-bottom: 1px solid #e6e8ed; background: #fff; }
+.receiptActions p { margin: 0 auto 0 0; color: #66717f; font-size: 11px; font-weight: 600; }
+.receiptActions small { max-width: 240px; color: #7b8491; font-size: 10px; line-height: 1.5; }
+.receiptActions .primaryButton { min-height: 38px; flex: 0 0 auto; padding: 0 12px; font-size: 11px; }
+.receiptDialogClose { position: absolute; top: 10px; right: 10px; display: grid; width: 40px; height: 40px; place-items: center; border: 1px solid #e1e5ed; border-radius: 10px; background: #f7f8fb; color: #596575; cursor: pointer; }
+.receiptDialogClose:hover { background: #edf0f7; color: #293d78; }
+.receiptDialogClose:focus-visible { outline: 2px solid #5974b7; outline-offset: 2px; }
+.thermalReceipt { box-sizing: border-box; width: 80mm; max-width: 100%; margin: 18px auto; padding: 7mm 6mm; background: #fff; color: #17191c; font-family: Arial, Helvetica, sans-serif; font-size: 13px; line-height: 1.5; box-shadow: 0 4px 20px rgb(30 40 60 / 10%); overflow-wrap: anywhere; }
+.thermalReceiptTitle { margin: 0; color: #17191c; font-size: 16px; font-weight: 700; text-align: center; }
+.thermalReceiptReference { margin: 4px 0 0; font-size: 13px; font-weight: 700; text-align: center; }
+.thermalReceiptDate { margin: 3px 0; color: #30343a; font-size: 12px; }
+.thermalReceiptSection { margin: 10px 0; }
+.thermalReceiptSection h3 { margin: 0 0 5px; color: #30343a; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
+.thermalReceiptSection p { margin: 2px 0; font-size: 13px; }
+.thermalReceiptSection p:nth-of-type(2) { color: #41464d; }
+.thermalReceiptStatus { margin: 10px 0; padding: 7px; background: #f0f2f6; font-size: 9px; font-weight: 700; text-align: center; }
+.thermalReceiptQr { display: grid; justify-items: center; gap: 5px; margin: 13px auto 8px; text-align: center; }
+.thermalReceiptQr img { display: block; width: 42mm; height: 42mm; }
+.thermalReceiptQr small, .thermalReceiptQrError { color: #41464d; font-size: 12px; }
+.thermalReceiptQrError { text-align: center; }
+.thermalReceiptFooter { margin-top: 17px; padding-top: 10px; border-top: 1px dashed #9ca1a8; text-align: center; }
+.thermalReceiptFooter p { margin: 0 0 4px; font-weight: 700; }
+.thermalReceiptFooter small { color: #41464d; font-size: 12px; }
+
+@page {
+  size: 80mm auto;
+  margin: 0;
+}
+
+@media print {
+  .receiptDialog, .receiptDialog * { visibility: visible !important; }
+  .receiptDialog { position: fixed; top: 0; left: 0; display: block; width: 80mm; max-width: none; max-height: none; overflow: visible; border: 0; border-radius: 0; background: #fff; box-shadow: none; }
+  .receiptDialog::backdrop { display: none; }
+  .receiptActions { display: none; }
+  .thermalReceipt { width: 80mm; max-width: none; margin: 0; padding: 5mm; box-shadow: none; break-inside: avoid; }
+}
+
+@media (max-width: 700px) {
+  .receiptActions { align-items: stretch; flex-direction: column; }
+  .receiptActions p { margin-right: auto; }
+  .receiptActions small { max-width: none; }
+  .receiptActions .primaryButton { width: 100%; }
+  .thermalReceipt { margin: 12px auto; }
+}
+
+  .appShell[data-theme="dark"] .form input,
+  .appShell[data-theme="dark"] .form select,
+  .appShell[data-theme="dark"] .cashField select,
+  .appShell[data-theme="dark"] .cashAdjustmentRow input,
+  .appShell[data-theme="dark"] .cashAdjustmentRow select,
+  .appShell[data-theme="dark"] .reportFilters input,
+  .appShell[data-theme="dark"] .adminOperationStatusFilter select,
+  .appShell[data-theme="dark"] .payoutMethodLabel input,
+  .appShell[data-theme="dark"] .payoutMethodLabel select,
+  .appShell[data-theme="dark"] .qrManualForm input,
+  .appShell[data-theme="dark"] .searchField,
+  .appShell[data-theme="dark"] .searchField input {
+    border-color: var(--tt-border);
+    background: var(--tt-surface-1);
+    color: var(--tt-text);
+  }
+
+  .appShell[data-theme="dark"] .form input:focus,
+  .appShell[data-theme="dark"] .form select:focus,
+  .appShell[data-theme="dark"] .searchField:focus-within,
+  .appShell[data-theme="dark"] .qrManualForm input:focus {
+    border-color: var(--tt-accent);
+    box-shadow: 0 0 0 3px var(--tt-accent-soft);
+  }
+
+  .appShell[data-theme="dark"] .secondaryButton,
+  .appShell[data-theme="dark"] .refreshButton,
+  .appShell[data-theme="dark"] .receiptDownloadButton {
+    border-color: var(--tt-border);
+    background: var(--tt-surface-1);
+    color: var(--tt-secondary);
+  }
+
+  .appShell[data-theme="dark"] .secondaryButton:hover,
+  .appShell[data-theme="dark"] .refreshButton:hover,
+  .appShell[data-theme="dark"] .receiptDownloadButton:hover {
+    background: var(--tt-surface-3);
+    color: var(--tt-text);
+  }
+
+  .appShell[data-theme="dark"] .receiptDialog,
+  .appShell[data-theme="dark"] .qrScannerDialog {
+    border-color: var(--tt-border);
+    background: var(--tt-surface-1);
+    color: var(--tt-text);
+  }
+
+  .appShell[data-theme="dark"] .receiptActions {
+    border-color: var(--tt-border);
+    background: var(--tt-surface-2);
+  }
+
+  .appShell[data-theme="dark"] .thermalReceipt {
+    background: #fff;
+    color: #17191c;
+  }
+
+@media (max-width: 700px) {
+  .agentWorkspace .payoutMethodLabel { min-width: 0; }
+  .agentWorkspace .payoutForm > button { width: 100%; }
+  .agentWorkspace .qrScannerDialog { width: calc(100vw - 20px); max-width: none; max-height: calc(100svh - 20px); padding: 18px; border-radius: 20px; }
+  .agentWorkspace .qrScannerClose { width: 44px; height: 44px; border-radius: 13px; }
+  .agentWorkspace .receiptDialog { width: calc(100vw - 20px); max-height: calc(100svh - 20px); border-radius: 18px; }
+  .agentWorkspace .receiptActions { align-items: stretch; flex-direction: column; padding: 60px 16px 16px; }
+  .agentWorkspace .receiptActions p { margin-right: auto; }
+  .agentWorkspace .receiptActions small { max-width: none; }
+  .agentWorkspace .receiptActions .primaryButton { width: 100%; }
+  .agentWorkspace .receiptDialogClose { top: 10px; right: 10px; width: 44px; height: 44px; border-radius: 13px; }
+}
+
+.appShell[data-theme] :is(
+  .form input:not([type="checkbox"]):not([type="radio"]), .form select,
+  .cashField select, .cashAdjustmentRow input, .cashAdjustmentRow select,
+  .reportFilters input, .reportFilters select, .adminOperationStatusFilter select,
+  .payoutMethodLabel input, .payoutMethodLabel select, .qrManualForm input,
+  .cashAlertSettings input, .adminCancellationForm input
+) {
+  min-height: 48px;
+  padding: 0 15px;
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background-color: var(--tt-surface-1);
+  color: var(--tt-text);
+  font-size: 14px;
+  transition: background-color 160ms var(--tt-ease), border-color 160ms var(--tt-ease), box-shadow 160ms var(--tt-ease);
+}
+
+.appShell[data-theme] :is(.form input, .form select, .cashField select, .reportFilters input, .reportFilters select, .payoutMethodLabel input, .payoutMethodLabel select, .qrManualForm input, .cashAlertSettings input, .adminCancellationForm input):focus {
+  border-color: var(--tt-accent);
+  background-color: var(--tt-surface-1);
+  box-shadow: 0 0 0 4px var(--tt-accent-soft);
+}
+
+.appShell[data-theme] :is(.secondaryButton, .refreshButton, .receiptDownloadButton, .cashReportDetailsButton) {
+  min-height: 44px;
+  border-color: transparent;
+  border-radius: 12px;
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+
+.appShell[data-theme] :is(.secondaryButton, .refreshButton, .receiptDownloadButton, .cashReportDetailsButton):hover:not(:disabled) {
+  background: var(--tt-surface-3);
+  color: var(--tt-text);
+}
+
+.appShell[data-theme] :is(.qrScannerDialog, .cashSessionDialog) {
+  border: 0;
+  border-radius: 26px;
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  box-shadow: var(--tt-pop-shadow);
+}
+
+.appShell[data-theme] .receiptDialog {
+  border: 0;
+  border-radius: 26px;
+  background: var(--tt-surface-1);
+  color: var(--tt-text);
+  box-shadow: var(--tt-pop-shadow);
+}
+
+.appShell[data-theme] .receiptActions { border-bottom-color: var(--tt-border); background: var(--tt-surface-2); }
+.appShell[data-theme] .receiptDialogClose,
+.appShell[data-theme] .qrScannerClose,
+.appShell[data-theme] .cashSessionDialogClose { border-color: transparent; background: var(--tt-surface-1); color: var(--tt-secondary); }
+.appShell[data-theme] .qrScannerVideo { border-radius: 18px; }
+.appShell[data-theme] .qrScannerHeader h2 { color: var(--tt-text); font-size: 20px; }
+.appShell[data-theme] .thermalReceipt { border-radius: 4px; background: #fff; color: #17191c; }

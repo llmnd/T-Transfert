@@ -1,0 +1,703 @@
+/* =========================================================================
+   T TRANSFERT — Espace client (version refonte)
+   Remplace TOUT l'ancien bloc client (.clientWorkspace … .clientBottomNav)
+   dans le module CSS, ainsi que la section « 9. ESPACE CLIENT » de design-refresh.css.
+   Dépend des jetons --tt-* définis dans la section 1 de design-refresh.css.
+   ========================================================================= */
+
+.cxShell {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  min-height: 100vh;
+  color: var(--tt-text);
+}
+
+/* ---------- Colonne latérale ---------- */
+
+.cxRail {
+  position: sticky;
+  top: 0;
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+  flex-direction: column;
+  gap: 8px;
+  padding: 28px 18px 20px;
+  overflow-y: auto;
+  background: var(--tt-sidebar);
+}
+
+.cxBrand { display: flex; align-items: center; gap: 12px; padding: 0 8px 20px; }
+
+.cxSeal {
+  position: relative;
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #2a3f82, #16225a);
+  color: #fff;
+  font-family: var(--font-editorial);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.cxSeal::after {
+  position: absolute;
+  bottom: 8px;
+  width: 14px;
+  height: 2px;
+  border-radius: 2px;
+  background: #ffce00;
+  content: "";
+}
+
+.cxBrandText strong { display: block; color: var(--tt-text); font-size: 15px; font-weight: 700; letter-spacing: -.01em; }
+.cxBrandRoute { display: flex; align-items: center; gap: 6px; margin-top: 6px; color: var(--tt-muted); font-size: 11.5px; }
+
+.cxFlag { position: relative; display: block; width: 18px; height: 12px; flex: 0 0 auto; overflow: hidden; border-radius: 3px; box-shadow: 0 0 0 1px rgb(255 255 255 / 12%); }
+.cxFlag.senegalFlag::after { font-size: 7px; }
+
+.cxProfile { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 18px; background: var(--tt-surface-1); }
+.cxAvatar { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 50%; background: var(--tt-accent-soft); color: var(--tt-accent); font-size: 14px; font-weight: 700; }
+.cxProfileText { min-width: 0; }
+.cxProfileText strong, .cxProfileText small { display: block; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cxProfileText strong { color: var(--tt-text); font-size: 13px; font-weight: 600; }
+.cxProfileText small { margin-top: 3px; color: var(--tt-muted); font-size: 12px; }
+
+.cxMenu { display: grid; gap: 4px; margin-top: 14px; }
+
+.cxMenu button {
+  display: flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 13px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--tt-secondary);
+  text-align: left;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+
+.cxMenu button svg { color: var(--tt-muted); transition: color 160ms var(--tt-ease); }
+.cxMenu button:hover { background: var(--tt-surface-1); color: var(--tt-text); }
+.cxMenu button.cxMenuActive { background: var(--tt-accent-soft); color: var(--tt-text); font-weight: 600; }
+.cxMenu button.cxMenuActive svg { color: var(--tt-accent); }
+
+.cxAside { display: flex; align-items: flex-start; gap: 10px; margin-top: auto; padding: 14px; border-radius: 18px; background: var(--tt-surface-1); color: var(--tt-accent); }
+.cxAside svg { flex: 0 0 auto; margin-top: 1px; }
+.cxAside p { margin: 0; color: var(--tt-secondary); font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+
+.cxSignOut, .cxSignOutInline {
+  display: flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--tt-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+
+.cxSignOut:hover, .cxSignOutInline:hover { background: var(--tt-danger-soft); color: var(--tt-danger); }
+.cxSignOutInline { margin-top: 24px; background: var(--tt-surface-1); }
+
+/* ---------- Zone principale ---------- */
+
+.cxMain { min-width: 0; }
+.cxMobileBar { display: none; }
+
+.cxTopbar { display: flex; min-height: 76px; align-items: center; justify-content: space-between; gap: 18px; padding: 0 clamp(24px, 4vw, 56px); }
+.cxCrumb { display: flex; align-items: center; gap: 8px; color: var(--tt-muted); font-size: 13px; }
+.cxCrumb strong { color: var(--tt-text); font-weight: 600; }
+.cxTopbarMeta { display: flex; align-items: center; gap: 14px; }
+.cxLang { display: inline-flex; align-items: center; gap: 6px; color: var(--tt-secondary); font-size: 12.5px; }
+.cxBadge { padding: 7px 12px; border-radius: 999px; background: var(--tt-accent-soft); color: var(--tt-accent); font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+
+.cxContent { width: min(1080px, 100%); margin: 0 auto; padding: 8px clamp(20px, 4vw, 56px) 72px; }
+.cxDashboard { display: grid; gap: 0; }
+
+/* ---------- Hero : montant à retirer ---------- */
+
+.cxHero {
+  position: relative;
+  overflow: hidden;
+  padding: 34px clamp(28px, 4vw, 48px) 78px;
+  border-radius: 32px;
+  background:
+    radial-gradient(520px 260px at 92% 0%, rgb(255 206 0 / 9%), transparent 70%),
+    radial-gradient(640px 360px at 0% 120%, rgb(99 132 218 / 26%), transparent 65%),
+    linear-gradient(140deg, #16225a 0%, #1d2e72 58%, #24398a 100%);
+  color: #fff;
+  box-shadow: 0 34px 60px -34px rgb(10 16 45 / 75%);
+}
+
+.cxHeroTop { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.cxHeroGreeting { margin: 0; color: rgb(255 255 255 / 72%); font-size: 14px; }
+
+.cxCorridor { display: inline-flex; align-items: center; gap: 9px; padding: 8px 13px; border-radius: 999px; background: rgb(255 255 255 / 9%); color: rgb(255 255 255 / 80%); }
+.cxCorridor .cxFlag { width: 20px; height: 14px; }
+
+.cxHeroTitle { margin: 30px 0 0; font-family: var(--font-editorial); font-size: clamp(28px, 3.2vw, 38px); font-weight: 400; letter-spacing: -.015em; line-height: 1.1; }
+
+.cxHeroAmount { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+
+.cxHeroAmount strong {
+  font-size: clamp(40px, 6vw, 64px);
+  font-weight: 300;
+  letter-spacing: -.04em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cxEye {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease);
+}
+
+.cxEye:hover { background: rgb(255 255 255 / 18%); }
+.cxEye:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.cxHeroCount { margin: 14px 0 0; color: rgb(255 255 255 / 68%); font-size: 14px; }
+
+/* ---------- Reçu en forme de ticket ---------- */
+
+.cxTicketWrap {
+  position: relative;
+  z-index: 1;
+  margin: -40px 28px 0;
+  filter: drop-shadow(0 24px 26px rgb(8 14 40 / 42%));
+}
+
+.cxTicket {
+  --stub: 216px;
+  display: grid;
+  grid-template-columns: var(--stub) minmax(0, 1fr);
+  border-radius: 28px;
+  background: linear-gradient(145deg, #2d4489, #243569);
+  color: #fff;
+  -webkit-mask:
+    radial-gradient(circle 14px at var(--stub) 0, #0000 96%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 14px at var(--stub) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat;
+  mask:
+    radial-gradient(circle 14px at var(--stub) 0, #0000 96%, #000) top / 100% 51% no-repeat,
+    radial-gradient(circle 14px at var(--stub) 100%, #0000 96%, #000) bottom / 100% 51% no-repeat;
+}
+
+.cxTicketStub { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px 22px; }
+.cxTicketStub::after { position: absolute; top: 22px; right: 0; bottom: 22px; border-right: 2px dashed rgb(255 255 255 / 20%); content: ""; }
+
+.cxQrTile { display: grid; width: 168px; aspect-ratio: 1; place-items: center; padding: 8px; border-radius: 20px; background: #fff; }
+.cxQrTile img { display: block; width: 100%; height: 100%; image-rendering: pixelated; }
+.cxQrState { display: grid; justify-items: center; gap: 8px; color: #6a7694; font-size: 12px; text-align: center; }
+.cxStubCaption { color: rgb(255 255 255 / 68%); font-size: 12px; text-align: center; }
+
+.cxTicketBody { display: grid; align-content: center; gap: 18px; min-width: 0; padding: 30px clamp(24px, 3vw, 40px); }
+.cxTicketBody h2 { max-width: 460px; margin: 0; font-family: var(--font-editorial); font-size: clamp(26px, 2.8vw, 34px); font-weight: 400; letter-spacing: -.015em; line-height: 1.12; }
+
+.cxFacts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 28px; margin: 0; }
+.cxFacts > div { min-width: 0; }
+.cxFactWide { grid-column: 1 / -1; }
+.cxFacts dt { color: rgb(255 255 255 / 62%); font-size: 12px; }
+.cxFacts dd { margin: 5px 0 0; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cxFacts dd.cxFactAmount { font-size: clamp(26px, 3vw, 34px); font-weight: 300; letter-spacing: -.03em; line-height: 1.1; }
+
+.cxTicketNote { margin: 0; color: rgb(255 255 255 / 66%); font-size: 12.5px; line-height: 1.6; }
+.cxTicketActions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+.appShell[data-theme] .cxTicketActions .receiptDownloadButton {
+  min-height: 46px;
+  margin-top: 0;
+  padding: 0 18px;
+  border-radius: 14px;
+  background: #fff;
+  color: #243569;
+  font-size: 13.5px;
+}
+
+.appShell[data-theme] .cxTicketActions .receiptDownloadButton:hover:not(:disabled) { background: #eef2ff; color: #1b2a5c; }
+
+.cxGhostButton {
+  display: inline-flex;
+  min-height: 46px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 10%);
+  color: #fff;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease);
+}
+
+.cxGhostButton:hover { background: rgb(255 255 255 / 17%); }
+
+/* ---------- État vide ---------- */
+
+.cxEmpty { display: grid; justify-items: center; gap: 10px; margin-top: -40px; padding: 64px 28px 44px; border-radius: 28px; background: var(--tt-surface-2); box-shadow: var(--tt-card-shadow); text-align: center; position: relative; }
+.cxEmptyIcon { display: grid; width: 60px; height: 60px; place-items: center; border-radius: 20px; background: var(--tt-accent-soft); color: var(--tt-accent); }
+.cxEmpty h2 { margin: 8px 0 0; font-family: var(--font-editorial); font-size: 30px; font-weight: 400; letter-spacing: -.015em; }
+.cxEmpty p { max-width: 380px; margin: 0; color: var(--tt-secondary); font-size: 14px; line-height: 1.7; }
+
+.cxSoftButton {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease);
+}
+
+.cxSoftButton:hover { background: var(--tt-surface-3); color: var(--tt-text); }
+
+/* ---------- Raccourcis ---------- */
+
+.cxShortcuts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 28px 0; }
+
+.cxShortcuts button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 20px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--tt-surface-2);
+  box-shadow: var(--tt-card-shadow);
+  color: var(--tt-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease);
+}
+
+.cxShortcuts button:hover { background: var(--tt-surface-3); }
+.cxShortcutIcon { display: grid; width: 44px; height: 44px; place-items: center; margin-bottom: 12px; border-radius: 14px; background: var(--tt-accent-soft); color: var(--tt-accent); }
+.cxShortcuts strong { font-size: 14.5px; font-weight: 600; }
+.cxShortcuts small { color: var(--tt-muted); font-size: 12px; }
+
+/* ---------- Panneaux ---------- */
+
+.cxPanel { padding: clamp(22px, 3vw, 36px); border-radius: 28px; background: var(--tt-surface-2); box-shadow: var(--tt-card-shadow); }
+.cxPanel + .cxPanel { margin-top: 20px; }
+.cxPanelHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.cxPanelHead h1, .cxPanelHead h2 { margin: 0; color: var(--tt-text); font-family: var(--font-editorial); font-size: clamp(30px, 3.6vw, 42px); font-weight: 400; letter-spacing: -.015em; line-height: 1.08; }
+.cxPanelHead h2 { font-size: clamp(24px, 2.6vw, 30px); }
+.cxPanelHead p { max-width: 56ch; margin: 10px 0 0; color: var(--tt-secondary); font-size: 14px; line-height: 1.7; }
+
+.cxSearch { display: flex; flex-wrap: wrap; align-items: stretch; gap: 10px; margin: 0 0 22px; }
+.cxSearch .searchField { min-width: min(280px, 100%); flex: 1; margin-top: 0; }
+
+.cxChips { display: grid; grid-template-columns: repeat(auto-fit, minmax(176px, 1fr)); gap: 10px; }
+
+.cxChips button {
+  display: grid;
+  gap: 5px;
+  padding: 16px;
+  border: 0;
+  border-radius: 18px;
+  background: var(--tt-surface-1);
+  color: var(--tt-text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), box-shadow 160ms var(--tt-ease);
+}
+
+.cxChips button:hover { background: var(--tt-surface-3); }
+.cxChips button.cxChipActive { background: var(--tt-accent-soft); box-shadow: inset 0 0 0 1px var(--tt-accent); }
+.cxChips span { overflow: hidden; color: var(--tt-muted); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.cxChips strong { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cxChips small { color: var(--tt-secondary); font-size: 12px; }
+
+/* ---------- Tarifs ---------- */
+
+.cxRates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.cxRate { display: grid; align-content: start; gap: 6px; padding: 26px; border-radius: 24px; background: var(--tt-surface-1); }
+.cxRateRoute { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; color: var(--tt-secondary); font-size: 13px; font-weight: 600; }
+.cxRateRoute .cxFlag { width: 20px; height: 14px; }
+.cxRatePercent { margin: 22px 0 0; color: var(--tt-text); font-size: 60px; font-weight: 300; letter-spacing: -.05em; line-height: 1; font-variant-numeric: tabular-nums; }
+.cxRatePercent span { margin-left: 4px; color: var(--tt-muted); font-size: 26px; letter-spacing: 0; }
+.cxRateCaption { margin: 8px 0 0; color: var(--tt-secondary); font-size: 13px; line-height: 1.6; }
+.cxRateList { display: grid; gap: 8px; margin: 16px 0 0; padding: 16px 0 0; border-top: 1px solid var(--tt-border); list-style: none; }
+.cxRateList li { color: var(--tt-accent); font-size: 12.5px; line-height: 1.5; }
+
+/* ---------- Sécurité ---------- */
+
+.cxAccount { display: flex; align-items: center; gap: 16px; padding: 20px; border-radius: 22px; background: var(--tt-accent-soft); }
+.cxAccountIcon { display: grid; width: 48px; height: 48px; flex: 0 0 auto; place-items: center; border-radius: 16px; background: var(--tt-surface-2); color: var(--tt-accent); }
+.cxAccount strong { color: var(--tt-text); font-size: 15px; }
+.cxAccount p { margin: 4px 0 0; color: var(--tt-secondary); font-size: 13px; }
+
+.cxGuide { margin-top: 18px; padding: 24px; border-radius: 22px; background: var(--tt-surface-1); }
+.cxGuide h2 { margin: 0 0 14px; font-size: 16px; font-weight: 600; }
+.cxGuide ul { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+.cxGuide li { position: relative; padding-left: 22px; color: var(--tt-secondary); font-size: 13.5px; line-height: 1.7; }
+.cxGuide li::before { position: absolute; top: 9px; left: 2px; width: 7px; height: 7px; border-radius: 50%; background: var(--tt-accent); content: ""; }
+
+/* ---------- Éléments partagés avec la liste des transferts ---------- */
+
+.clientTextButton {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+
+.clientTextButton:hover { background: var(--tt-surface-3); color: var(--tt-text); }
+
+.clientTransferTimeline { display: grid; gap: 10px; margin: 14px 0 0; padding: 14px 0 0 18px; border-top: 1px solid var(--tt-border); color: var(--tt-secondary); font-size: 12px; }
+.clientTransferTimeline li { padding-left: 2px; }
+.clientTransferTimeline li::marker { color: var(--tt-accent); }
+.clientTransferTimeline strong { color: var(--tt-text); font-weight: 600; }
+.clientTransferTimeline time { display: block; margin-top: 3px; color: var(--tt-muted); font-size: 11.5px; }
+
+.cxShell .operationList { margin-top: 0; }
+
+/* ---------- Tablette ---------- */
+
+@media (max-width: 1000px) {
+  .cxShortcuts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cxRates { grid-template-columns: 1fr; }
+  .cxTicketWrap { margin-right: 14px; margin-left: 14px; }
+}
+
+/* ---------- Mobile ---------- */
+
+@media (max-width: 760px) {
+  .cxShell { display: block; min-height: 100svh; }
+  .cxRail, .cxTopbar { display: none; }
+  .cxMain { min-height: 100svh; padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+
+  .cxMobileBar {
+    display: flex;
+    min-height: 60px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: max(10px, env(safe-area-inset-top)) 14px 0;
+    background: #16225a;
+    color: #fff;
+  }
+
+  .cxMobileBrand { display: flex; align-items: center; gap: 10px; }
+  .cxMobileBrand .cxSeal { width: 38px; height: 38px; background: rgb(255 255 255 / 12%); font-size: 24px; }
+  .cxMobileBrand strong { font-size: 14px; font-weight: 700; letter-spacing: -.01em; }
+
+  .cxMobileSettings { display: grid; width: 44px; height: 44px; flex: 0 0 auto; place-items: center; border: 0; border-radius: 50%; background: transparent; color: #fff; cursor: pointer; }
+  .cxMobileSettings:hover, .cxMobileSettings:focus-visible { background: rgb(255 255 255 / 12%); }
+
+  .appShell[data-theme] .cxMobileBar .themeToggle { width: 44px; height: 44px; background: rgb(255 255 255 / 12%); color: #fff; box-shadow: none; }
+
+  .cxContent { width: 100%; padding: 0 16px 32px; }
+
+  .cxHero { margin: 0 -16px; padding: 14px 22px 96px; border-radius: 0 0 34px 34px; background: radial-gradient(420px 220px at 100% 0%, rgb(255 206 0 / 8%), transparent 70%), linear-gradient(180deg, #16225a 0%, #1f3175 100%); box-shadow: none; }
+  .cxHeroTop { margin-top: 6px; }
+  .cxHeroTitle { margin-top: 22px; font-size: 26px; }
+  .cxHeroAmount strong { font-size: clamp(36px, 11vw, 46px); }
+
+  .cxTicketWrap { margin: -66px 0 0; }
+
+  .cxTicket {
+    --stub-h: 262px;
+    grid-template-columns: 1fr;
+    grid-template-rows: var(--stub-h) auto;
+    border-radius: 26px;
+    -webkit-mask:
+      radial-gradient(circle 14px at 0 var(--stub-h), #0000 96%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle 14px at 100% var(--stub-h), #0000 96%, #000) right / 51% 100% no-repeat;
+    mask:
+      radial-gradient(circle 14px at 0 var(--stub-h), #0000 96%, #000) left / 51% 100% no-repeat,
+      radial-gradient(circle 14px at 100% var(--stub-h), #0000 96%, #000) right / 51% 100% no-repeat;
+  }
+
+  .cxTicketStub { padding: 24px 22px 20px; }
+  .cxTicketStub::after { top: auto; right: 22px; bottom: 0; left: 22px; border-right: 0; border-bottom: 2px dashed rgb(255 255 255 / 20%); }
+  .cxQrTile { width: min(52vw, 176px); }
+  .cxTicketBody { gap: 16px; padding: 24px 22px 26px; }
+  .cxTicketBody h2 { font-size: 26px; }
+  .cxTicketActions { display: grid; grid-template-columns: 1fr; }
+  .appShell[data-theme] .cxTicketActions .receiptDownloadButton, .cxGhostButton { width: 100%; justify-content: center; }
+
+  .cxEmpty { margin-top: -66px; padding: 56px 22px 36px; border-radius: 26px; }
+
+  .cxShortcuts { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 24px 0 20px; }
+  .cxShortcuts button { align-items: center; gap: 8px; padding: 6px 0; border-radius: 18px; background: transparent; box-shadow: none; text-align: center; }
+  .cxShortcuts button:hover { background: transparent; }
+  .cxShortcutIcon { width: 60px; height: 60px; margin: 0; border-radius: 20px; background: var(--tt-surface-2); box-shadow: var(--tt-card-shadow); }
+  .cxShortcuts strong { font-size: 12.5px; }
+  .cxShortcuts small { display: none; }
+
+  .cxPanel { padding: 22px 16px; border-radius: 24px; }
+  .cxPanelHead { flex-direction: column; gap: 14px; margin-bottom: 20px; }
+  .cxChips { grid-template-columns: 1fr; }
+  .cxRate { padding: 22px; }
+
+  .cxSearch { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .cxSearch .secondaryButton { width: 100%; }
+
+  .cxShell .operationList, .cxShell .operationCard, .cxShell .operationDetails { min-width: 0; max-width: 100%; }
+  .cxShell .operationCard { padding: 16px; }
+  .cxShell .operationHeading { flex-wrap: wrap; min-width: 0; }
+  .cxShell .operationHeading > div { min-width: 0; max-width: 100%; }
+  .cxShell .operationHeading strong, .cxShell .operationHeading div > span, .cxShell .route, .cxShell .people { overflow-wrap: anywhere; }
+  .cxShell .operationHeading > span { max-width: 100%; white-space: normal; }
+  .cxShell .amountGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cxShell .amountGrid > div { min-width: 0; }
+  .cxShell .amountGrid strong { overflow-wrap: anywhere; }
+  .cxShell .operationCard > .clientTextButton, .cxShell .operationCard > .receiptDownloadButton { width: 100%; justify-content: center; }
+  .cxShell .adminOperationsPagination { flex-wrap: wrap; }
+}
+
+/* ---------- Barre d'onglets mobile ---------- */
+
+.cxTabs { display: none; }
+
+@media (max-width: 760px) {
+  .cxTabs {
+    position: fixed;
+    z-index: 5;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 8px 10px max(8px, env(safe-area-inset-bottom));
+    background: color-mix(in srgb, var(--tt-surface-2) 88%, transparent);
+    box-shadow: 0 -14px 34px -18px rgb(0 0 0 / 40%);
+    backdrop-filter: blur(18px) saturate(1.3);
+  }
+
+  .cxTabs button { display: grid; min-height: 52px; justify-items: center; align-content: center; gap: 4px; border: 0; border-radius: 16px; background: transparent; color: var(--tt-muted); cursor: pointer; }
+  .cxTabs button span { font-size: 12px; }
+  .cxTabs button.cxTabActive { background: var(--tt-accent-soft); color: var(--tt-accent); }
+  .cxTabs button.cxTabActive span { font-weight: 700; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cxShell * { transition-duration: .01ms !important; }
+}
+
+.cxPill { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; border-radius: 999px; font-size: 11.5px; font-weight: 600; white-space: nowrap; }
+.cxPill::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
+.cxToneSuccess { background: var(--tt-success-soft); color: var(--tt-success); }
+.cxToneWarning { background: var(--tt-warning-soft); color: var(--tt-warning); }
+.cxToneDanger { background: var(--tt-danger-soft); color: var(--tt-danger); }
+.cxToneMuted { background: var(--tt-surface-3); color: var(--tt-muted); }
+
+.cxFlag.cxFlagLarge { width: 36px; height: 25px; border-radius: 6px; }
+.cxFlag.cxFlagLarge.senegalFlag::after { font-size: 12px; }
+
+.cxhList { display: grid; gap: 28px; }
+.cxhGroup h3 { margin: 0 0 12px 4px; color: var(--tt-muted); font-size: 13px; font-weight: 600; }
+.cxhRows { display: grid; gap: 8px; }
+
+.cxhRow {
+  display: grid;
+  width: 100%;
+  grid-template-columns: 48px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 15px;
+  padding: 14px 18px 14px 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--tt-surface-1);
+  color: var(--tt-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), transform 160ms var(--tt-ease);
+}
+
+.cxhRow:hover { background: var(--tt-surface-3); }
+.cxhRow:active { transform: scale(.992); }
+.cxhRow:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 3px; }
+
+.cxhIcon { display: grid; width: 48px; height: 48px; place-items: center; border-radius: 16px; }
+.cxhIconSent { background: var(--tt-accent-soft); color: var(--tt-accent); }
+.cxhIconReceived { background: var(--tt-success-soft); color: var(--tt-success); }
+
+.cxhMain { display: grid; min-width: 0; gap: 6px; }
+.cxhMain > strong { overflow: hidden; font-size: 15px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+
+.cxhMeta { display: flex; min-width: 0; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--tt-secondary); font-size: 12.5px; }
+.cxhMeta .cxFlag { width: 18px; height: 12px; }
+.cxhMeta svg { color: var(--tt-muted); }
+.cxhMeta i { color: var(--tt-muted); font-style: normal; }
+
+.cxhSide { display: grid; justify-items: end; gap: 7px; }
+.cxhSide > strong { font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cxhSide .cxhAmountIn { color: var(--tt-success); }
+.cxhSide > small { color: var(--tt-muted); font-size: 11px; }
+
+.cxhEmpty { display: grid; justify-items: center; gap: 8px; padding: 56px 20px; border-radius: 24px; background: var(--tt-surface-1); text-align: center; }
+.cxhEmpty strong { margin-top: 8px; font-family: var(--font-editorial); font-size: 26px; font-weight: 400; letter-spacing: -.015em; }
+.cxhEmpty p { max-width: 340px; margin: 0; color: var(--tt-secondary); font-size: 13.5px; line-height: 1.7; }
+
+@keyframes cxmIn {
+  from { opacity: 0; transform: translateY(14px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+
+.cxmDialog {
+  width: min(560px, calc(100vw - 32px));
+  max-width: 100%;
+  max-height: calc(100svh - 32px);
+  margin: auto;
+  padding: 0;
+  overflow-y: auto;
+  border: 0;
+  border-radius: 30px;
+  background: var(--tt-surface-2);
+  color: var(--tt-text);
+  box-shadow: var(--tt-pop-shadow);
+  scrollbar-width: thin;
+}
+
+.cxmDialog[open] { animation: cxmIn 220ms var(--tt-ease); }
+.cxmDialog::backdrop { background: rgb(8 12 28 / 64%); backdrop-filter: blur(5px); }
+
+.cxmHero {
+  padding: 22px 28px 30px;
+  background:
+    radial-gradient(420px 220px at 100% 0%, rgb(255 206 0 / 9%), transparent 70%),
+    radial-gradient(520px 300px at 0% 110%, rgb(99 132 218 / 26%), transparent 65%),
+    linear-gradient(140deg, #16225a 0%, #1d2e72 58%, #24398a 100%);
+  color: #fff;
+}
+
+.cxmHeroTop { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+
+.cxmHero .cxToneSuccess { background: rgb(123 181 147 / 22%); color: #c4e8d0; }
+.cxmHero .cxToneWarning { background: rgb(230 198 117 / 20%); color: #f4dea0; }
+.cxmHero .cxToneDanger { background: rgb(224 135 124 / 22%); color: #f6bdb5; }
+.cxmHero .cxToneMuted { background: rgb(255 255 255 / 14%); color: rgb(255 255 255 / 78%); }
+
+.cxmClose { display: grid; width: 40px; height: 40px; place-items: center; border: 0; border-radius: 50%; background: rgb(255 255 255 / 12%); color: #fff; cursor: pointer; transition: background-color 160ms var(--tt-ease); }
+.cxmClose:hover { background: rgb(255 255 255 / 20%); }
+.cxmClose:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+
+.cxmRoute { display: flex; align-items: flex-start; gap: 14px; margin-top: 26px; }
+.cxmPlace { display: grid; min-width: 0; gap: 6px; justify-items: start; }
+.cxmPlaceEnd { justify-items: end; text-align: right; }
+.cxmPlace strong { font-size: 17px; font-weight: 600; letter-spacing: -.01em; }
+.cxmPlace small { color: rgb(255 255 255 / 62%); font-size: 12px; }
+
+.cxmRouteLine { position: relative; display: flex; min-width: 40px; flex: 1; height: 25px; align-items: center; justify-content: flex-end; color: rgb(255 255 255 / 70%); }
+.cxmRouteLine::before { position: absolute; top: 50%; right: 22px; left: 0; border-top: 2px dashed rgb(255 255 255 / 26%); content: ""; }
+
+.cxmHeroLabel { margin: 30px 0 0; color: rgb(255 255 255 / 72%); font-size: 14px; }
+.cxmHeroAmount { margin: 8px 0 0; font-size: clamp(34px, 8vw, 46px); font-weight: 400; letter-spacing: -.04em; line-height: 1.05; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.cxmHeroNote { margin: 10px 0 0; color: rgb(255 255 255 / 66%); font-size: 13.5px; }
+
+.cxmBody { display: grid; gap: 8px; padding: 10px 28px 28px; }
+.cxmSection { padding: 20px 0 8px; }
+.cxmSection + .cxmSection { padding-top: 24px; }
+.cxmSection h3 { margin: 0 0 14px; color: var(--tt-muted); font-size: 13px; font-weight: 600; }
+
+.cxmRows { display: grid; margin: 0; }
+.cxmRows > div { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; padding: 14px 0; }
+.cxmRows > div + div { box-shadow: 0 -1px 0 var(--tt-border); }
+.cxmRows dt { display: grid; gap: 4px; color: var(--tt-secondary); font-size: 13.5px; }
+.cxmRows dt small { color: var(--tt-muted); font-size: 12px; }
+.cxmRows dd { margin: 0; color: var(--tt-text); font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; overflow-wrap: anywhere; }
+
+.cxmRowTotal { margin-top: 6px; padding: 16px 18px !important; border-radius: 18px; background: var(--tt-accent-soft); box-shadow: none !important; }
+.cxmRowTotal dt { color: var(--tt-text); font-weight: 600; }
+.cxmRowTotal dd { font-size: 18px; }
+
+.cxmNote { margin: 12px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--tt-warning-soft); color: var(--tt-warning); font-size: 12.5px; line-height: 1.6; }
+
+.cxmTiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.cxmTiles > div { display: grid; align-content: start; gap: 4px; min-width: 0; padding: 14px 16px; border-radius: 18px; background: var(--tt-surface-1); }
+.cxmTiles small { color: var(--tt-muted); font-size: 12px; }
+.cxmTiles strong { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+.cxmTiles span { color: var(--tt-secondary); font-size: 12.5px; overflow-wrap: anywhere; }
+.cxmTileWide { grid-column: 1 / -1; }
+
+.cxmTimeline { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.cxmTimeline li { position: relative; display: grid; gap: 3px; padding: 0 0 20px 30px; }
+.cxmTimeline li:last-child { padding-bottom: 0; }
+.cxmTimeline li::before { position: absolute; top: 5px; left: 0; width: 12px; height: 12px; border-radius: 50%; background: var(--tt-accent); box-shadow: 0 0 0 4px var(--tt-accent-soft); content: ""; }
+.cxmTimeline li::after { position: absolute; top: 22px; bottom: 2px; left: 5px; width: 2px; border-radius: 2px; background: var(--tt-border); content: ""; }
+.cxmTimeline li:last-child::after { display: none; }
+.cxmTimeline strong { font-size: 14px; font-weight: 600; }
+.cxmTimeline time { color: var(--tt-muted); font-size: 12.5px; }
+.cxmReference { margin: 18px 0 0; color: var(--tt-muted); font-size: 12px; }
+
+.cxmActions { display: flex; flex-wrap: wrap; gap: 10px; padding-top: 18px; }
+.cxmActions .cxSoftButton { margin-top: 0; min-height: 48px; }
+
+.appShell[data-theme] .cxmActions .receiptDownloadButton {
+  min-height: 48px;
+  margin-top: 0;
+  padding: 0 20px;
+  border-radius: 14px;
+  background: var(--tt-button);
+  color: #fff;
+  font-size: 13.5px;
+}
+
+.appShell[data-theme] .cxmActions .receiptDownloadButton:hover:not(:disabled) { background: var(--tt-button-hover); color: #fff; }
+
+@media (max-width: 760px) {
+  .cxhRow { grid-template-columns: 44px minmax(0, 1fr) auto; gap: 12px; padding: 13px 14px 13px 12px; border-radius: 20px; }
+  .cxhIcon { width: 44px; height: 44px; border-radius: 14px; }
+  .cxhMain > strong { font-size: 14.5px; }
+  .cxhMeta { font-size: 12px; }
+  .cxhSide > strong { font-size: 14px; }
+
+  .cxmDialog { width: 100%; max-height: 92svh; margin: auto 0 0; border-radius: 30px 30px 0 0; }
+  .cxmHero { padding: 20px 22px 28px; }
+  .cxmBody { padding: 8px 22px max(26px, env(safe-area-inset-bottom)); }
+  .cxmTiles { grid-template-columns: 1fr 1fr; }
+  .cxmActions { display: grid; grid-template-columns: 1fr; }
+  .appShell[data-theme] .cxmActions .receiptDownloadButton, .cxmActions .cxSoftButton { width: 100%; justify-content: center; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cxmDialog[open] { animation: none; }
+}
