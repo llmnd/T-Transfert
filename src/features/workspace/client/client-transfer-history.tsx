@@ -96,8 +96,6 @@ export function ClientTransferHistory({
       }
     }
 
-    setHistoryLoading(true);
-    setHistoryError("");
     void loadHistory();
     return () => {
       active = false;

@@ -4,7 +4,7 @@ import { countryName, currencyForCountry, formatAmount, formatCents, type Client
 import { ThemeToggle } from "@/features/workspace/ui";
 import { ClientTransferHistory } from "@/features/workspace/client/client-transfer-history";
 import { ReceiptDownloadButton } from "@/features/workspace/transfers/transfer-components";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import { ArrowLeftRight, ArrowRight, BadgePercent, ChevronRight, Clock3, Eye, EyeOff, Globe2, Home, LogOut, QrCode, Settings, ShieldCheck } from "lucide-react";
 import QRCode from "qrcode";
