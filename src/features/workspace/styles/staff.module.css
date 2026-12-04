@@ -16,25 +16,212 @@
 /* ---------- Coque : sidebar, header, contenu ---------- */
 .appShell[data-theme] .workspace { min-height: 100svh; background: transparent; color: var(--tt-text); }
 .appShell[data-theme] .sidebar {
-  position: sticky; top: 0; height: 100svh; overflow-y: auto;
-  padding: 32px 16px 20px; border: 0; box-shadow: none; background: var(--tt-sidebar);
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  display: flex;
+  min-height: 0;
+  height: 100svh;
+  flex-direction: column;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 28px 14px 18px;
+  border: 0;
+  box-shadow: inset -1px 0 0 var(--tt-border);
+  background:
+    radial-gradient(ellipse at 0 0, var(--tt-accent-soft), transparent 48%),
+    var(--tt-sidebar);
+  scrollbar-width: thin;
 }
-.appShell[data-theme] .brand { min-height: 44px; gap: 11px; padding: 0 12px; color: var(--tt-accent); }
-.appShell[data-theme] .brand strong { color: var(--tt-text); font-size: 13px; font-weight: 600; letter-spacing: .14em; }
-.appShell[data-theme] .sectionLabel { margin: 34px 12px 10px; color: var(--tt-muted); font-size: 11px; letter-spacing: .04em; }
-.appShell[data-theme] .sidebar nav { display: grid; gap: 4px; }
+.appShell[data-theme] .brand {
+  min-height: 48px;
+  gap: 11px;
+  padding: 0 8px 0 9px;
+  color: var(--tt-accent);
+}
+.appShell[data-theme] .brand svg {
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  padding: 9px;
+  border-radius: 13px;
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+}
+.appShell[data-theme] .brand strong {
+  color: var(--tt-text);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .12em;
+}
+.appShell[data-theme] .sectionLabel {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 30px 9px 12px;
+  color: var(--tt-muted);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: .14em;
+}
+.appShell[data-theme] .sectionLabel::after {
+  height: 1px;
+  flex: 1;
+  background: var(--tt-border);
+  content: "";
+}
+.appShell[data-theme] .sidebar nav { display: grid; gap: 5px; }
 .appShell[data-theme] .sidebar nav button {
-  min-height: 46px; gap: 12px; padding: 0 14px; border: 0; border-radius: 14px;
-  background: transparent; color: var(--tt-secondary); font-size: 13px;
-  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 50px;
+  align-items: center;
+  gap: 11px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 15px;
+  background: transparent;
+  color: var(--tt-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  text-align: left;
+  transition:
+    background-color 180ms var(--tt-ease),
+    color 180ms var(--tt-ease),
+    transform 180ms var(--tt-ease);
 }
-.appShell[data-theme] .sidebar nav button:hover { background: var(--tt-surface-1); color: var(--tt-text); }
-.appShell[data-theme] .sidebar nav button.navActive { background: var(--tt-accent-soft); color: var(--tt-text); }
-.appShell[data-theme] .sidebar nav button.navActive svg { color: var(--tt-accent); }
+.appShell[data-theme] .sidebar nav button svg {
+  box-sizing: border-box;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  padding: 8px;
+  border-radius: 11px;
+  background: var(--tt-surface-1);
+  color: var(--tt-muted);
+  transition:
+    background-color 180ms var(--tt-ease),
+    color 180ms var(--tt-ease);
+}
+.appShell[data-theme] .sidebar nav button span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.appShell[data-theme] .sidebar nav button:hover {
+  background: var(--tt-surface-1);
+  color: var(--tt-text);
+}
+.appShell[data-theme] .sidebar nav button:hover svg {
+  background: var(--tt-surface-3);
+  color: var(--tt-accent);
+}
+.appShell[data-theme] .sidebar nav button.navActive {
+  background: linear-gradient(100deg, var(--tt-accent-soft), transparent 135%);
+  color: var(--tt-text);
+  font-weight: 600;
+}
+.appShell[data-theme] .sidebar nav button.navActive::before {
+  position: absolute;
+  top: 13px;
+  bottom: 13px;
+  left: 0;
+  width: 3px;
+  border-radius: var(--pill);
+  background: var(--tt-accent);
+  content: "";
+}
+.appShell[data-theme] .sidebar nav button.navActive svg {
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+}
+.appShell[data-theme] .sidebar nav button:active { transform: scale(.985); }
 .appShell[data-theme] .sidebarRecentToggle,
 .appShell[data-theme] .sidebarRecentItem { border: 0; border-radius: 14px; background: var(--tt-surface-1); color: var(--tt-secondary); }
-.appShell[data-theme] .userCard { border-top: 0; box-shadow: 0 -1px 0 var(--tt-border); }
-.appShell[data-theme] .signOutButton { min-height: 44px; border-radius: 12px; }
+.appShell[data-theme] .sidebarRecent { margin: 22px 0 0; }
+.appShell[data-theme] .sidebarRecentToggle {
+  min-height: 46px;
+  grid-template-columns: 18px minmax(0, 1fr) auto 16px;
+  gap: 9px;
+  padding: 0 11px;
+  border-radius: 14px;
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+  font-size: 11px;
+  font-weight: 500;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+.appShell[data-theme] .sidebarRecentToggle:hover {
+  background: var(--tt-surface-3);
+  color: var(--tt-text);
+}
+.appShell[data-theme] .sidebarRecentCount {
+  min-width: 24px;
+  height: 22px;
+  border-radius: var(--pill);
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+  font-size: 10px;
+  font-weight: 600;
+}
+.appShell[data-theme] .sidebarRecentList { max-height: min(34vh, 320px); gap: 7px; margin-top: 8px; }
+.appShell[data-theme] .sidebarRecentItem {
+  width: 100%;
+  gap: 6px;
+  padding: 11px;
+  border-radius: 13px;
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease), transform 160ms var(--tt-ease);
+}
+.appShell[data-theme] .sidebarRecentItem:hover {
+  background: var(--tt-surface-3);
+  color: var(--tt-text);
+  transform: translateY(-1px);
+}
+.appShell[data-theme] .sidebarRecentItem:focus-visible {
+  outline: 2px solid var(--tt-accent);
+  outline-offset: 2px;
+}
+.appShell[data-theme] .sidebarRecentItemHeading strong { color: var(--tt-text); font-size: 10px; }
+.appShell[data-theme] .sidebarRecentPeople { color: var(--tt-secondary); font-size: 10px; }
+.appShell[data-theme] .sidebarRecentItem small,
+.appShell[data-theme] .sidebarRecentEmpty { color: var(--tt-muted); font-size: 10px; }
+.appShell[data-theme] .userCard {
+  min-width: 0;
+  gap: 10px;
+  margin-top: auto;
+  padding: 13px 10px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--tt-surface-1);
+}
+.appShell[data-theme] .userCard > span:last-child { min-width: 0; }
+.appShell[data-theme] .userCard strong { color: var(--tt-text); font-size: 11.5px; }
+.appShell[data-theme] .userCard small { color: var(--tt-muted); font-size: 10.5px; }
+.appShell[data-theme] .avatar {
+  width: 36px;
+  height: 36px;
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+}
+.appShell[data-theme] .signOutButton {
+  width: 100%;
+  min-height: 44px;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 7px;
+  padding: 0 12px;
+  border-radius: 13px;
+  color: var(--tt-muted);
+  font-size: 11.5px;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+.appShell[data-theme] .signOutButton:hover { background: var(--tt-danger-soft); color: var(--tt-danger); }
 
 .appShell[data-theme] .main { width: min(1400px, 100%); padding: clamp(28px, 4vw, 56px) clamp(22px, 4.5vw, 72px); }
 .appShell[data-theme] .header { align-items: flex-end; margin-bottom: clamp(28px, 4vw, 44px); }
@@ -446,6 +633,267 @@
 .appShell[data-theme] .depositRetryNotice button { min-height: 44px; }
 
 /* ---------- Caisse & rapports ---------- */
+.appShell[data-theme] .cashPanel {
+  display: grid;
+  width: min(940px, 100%);
+  min-width: 0;
+  align-content: start;
+  gap: 22px;
+  margin-inline: auto;
+}
+.appShell[data-theme] .cashPanelHeader {
+  display: flex;
+  min-width: 0;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+}
+.appShell[data-theme] .cashPanelHeader .panelHeading { gap: 7px; }
+.appShell[data-theme] .cashPanelHeader .panelHeading h2 { font-size: clamp(28px, 4vw, 36px); }
+.appShell[data-theme] .cashLoadingState {
+  display: flex;
+  min-height: 108px;
+  align-items: center;
+  gap: 14px;
+  padding: 22px;
+  border-radius: 20px;
+  background: var(--tt-surface-1);
+  color: var(--tt-accent);
+}
+.appShell[data-theme] .cashLoadingIcon { flex: 0 0 auto; animation: cashSpin 900ms linear infinite; }
+.appShell[data-theme] .cashLoadingState > div { display: grid; gap: 5px; }
+.appShell[data-theme] .cashLoadingState strong { color: var(--tt-text); font-size: 14px; font-weight: 500; }
+.appShell[data-theme] .cashLoadingState span { color: var(--tt-muted); font-size: 12.5px; line-height: 1.5; }
+.appShell[data-theme] .cashLoadError {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+  padding: 20px;
+  border-radius: 20px;
+  background: var(--tt-warning-soft);
+  color: var(--tt-warning);
+}
+.appShell[data-theme] .cashLoadError p { margin: 0; font-size: 13px; line-height: 1.55; }
+.appShell[data-theme] .cashPointSelect {
+  width: min(100%, 300px);
+  min-height: 46px;
+  padding: 0 42px 0 16px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--tt-surface-1);
+  color: var(--tt-text);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.appShell[data-theme] .cashPointSelect:focus-visible,
+.appShell[data-theme] .cashActionButton:focus-visible,
+.appShell[data-theme] .cashHistoryButton:focus-visible {
+  outline: 2px solid var(--tt-accent);
+  outline-offset: 3px;
+}
+.appShell[data-theme] .cashPointName {
+  max-width: 100%;
+  padding: 10px 14px;
+  border-radius: var(--pill);
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.appShell[data-theme] .cashHero {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  min-height: 208px;
+  align-content: center;
+  gap: 9px;
+  overflow: hidden;
+  padding: clamp(24px, 5vw, 38px);
+  border-radius: 26px;
+  background:
+    radial-gradient(ellipse at 92% 0%, var(--tt-accent-soft), transparent 48%),
+    var(--tt-surface-1);
+  box-shadow: var(--tt-card-shadow);
+}
+.appShell[data-theme] .cashHero small {
+  color: var(--tt-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.appShell[data-theme] .cashHero > strong {
+  color: var(--tt-text);
+  font-size: clamp(36px, 7vw, 54px);
+  font-weight: 500;
+  letter-spacing: -.04em;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.appShell[data-theme] .cashHero > span {
+  color: var(--tt-secondary);
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.appShell[data-theme] .cashSummaryGrid { gap: 12px; margin-top: 0; }
+.appShell[data-theme] .cashSummaryGrid > div { min-height: 78px; align-content: center; padding: 16px 18px; }
+.appShell[data-theme] .cashActions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.appShell[data-theme] .cashActionButton {
+  display: inline-flex;
+  min-width: 0;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 16px;
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--tt-ease),
+    color 160ms var(--tt-ease),
+    transform 160ms var(--tt-ease);
+}
+.appShell[data-theme] .cashActionButton:hover {
+  background: var(--tt-surface-3);
+  color: var(--tt-text);
+}
+.appShell[data-theme] .cashActionButton[data-active="true"] {
+  background: var(--tt-accent-soft);
+  color: var(--tt-accent);
+}
+.appShell[data-theme] .cashActionButton:active { transform: scale(.985); }
+.appShell[data-theme] .cashSubForm {
+  gap: 18px;
+  margin-top: 0;
+  padding: clamp(18px, 3vw, 26px);
+  border-radius: 22px;
+  background: var(--tt-surface-1);
+  animation: cashPanelReveal 180ms var(--tt-ease) both;
+}
+.appShell[data-theme] .cashSubForm > p { margin: 0; }
+.appShell[data-theme] .cashSubForm .cashAmountField { max-width: none; margin: 0; }
+.appShell[data-theme] .cashSubForm .cashAmountInput {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--tt-muted) 30%, transparent);
+  border-radius: 14px;
+  background: var(--tt-surface-2);
+  transition: border-color 160ms var(--tt-ease), box-shadow 160ms var(--tt-ease);
+}
+.appShell[data-theme] .cashSubForm .cashAmountInput:focus-within {
+  border-color: var(--tt-accent);
+  box-shadow: 0 0 0 3px var(--tt-accent-soft);
+}
+.appShell[data-theme] .cashSubForm .cashAmountInput input {
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.appShell[data-theme] .cashSubForm .cashAmountInput input:focus {
+  background: transparent;
+  box-shadow: none;
+}
+.appShell[data-theme] .cashSubForm .cashCurrencyBadge {
+  display: grid;
+  min-height: 50px;
+  place-items: center;
+  padding: 0 16px;
+  border-left: 1px solid color-mix(in srgb, var(--tt-muted) 24%, transparent);
+  color: var(--tt-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .05em;
+}
+.appShell[data-theme] .cashSubForm label > input,
+.appShell[data-theme] .cashProvenanceInput {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid color-mix(in srgb, var(--tt-muted) 38%, transparent);
+  background: var(--tt-surface-2);
+}
+.appShell[data-theme] .cashSubForm label > input:focus,
+.appShell[data-theme] .cashProvenanceInput:focus {
+  border-color: var(--tt-accent);
+  box-shadow: 0 0 0 3px var(--tt-accent-soft);
+}
+.appShell[data-theme] .cashSubForm > .primaryButton { width: 100%; }
+.appShell[data-theme] .cashSubForm .cashReplenishmentHistory {
+  gap: 12px;
+  margin: 0;
+  padding: 16px;
+  background: var(--tt-surface-2);
+}
+.appShell[data-theme] .cashHistoryButton {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: var(--pill);
+  background: transparent;
+  color: var(--tt-muted);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+.appShell[data-theme] .cashHistoryButton:hover {
+  background: var(--tt-surface-1);
+  color: var(--tt-text);
+}
+.appShell[data-theme] .cashHistoryList { display: grid; gap: 8px; }
+.appShell[data-theme] .cashHistoryRow {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border-radius: 16px;
+  background: var(--tt-surface-1);
+}
+.appShell[data-theme] .cashHistoryRow > div:first-child { display: grid; min-width: 0; gap: 5px; }
+.appShell[data-theme] .cashHistoryRow > div:first-child strong {
+  color: var(--tt-text);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.appShell[data-theme] .cashHistoryRow > div:first-child span {
+  color: var(--tt-muted);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.appShell[data-theme] .cashHistoryAmounts { display: grid; justify-items: end; gap: 5px; }
+.appShell[data-theme] .cashHistoryAmounts > strong {
+  color: var(--tt-text);
+  font-size: 13px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.appShell[data-theme] .cashHistoryAmounts small { font-size: 11px; }
+.appShell[data-theme] .cashHistoryAmounts small[data-tone="ok"] { color: var(--tt-success); }
+.appShell[data-theme] .cashHistoryAmounts small[data-tone="warn"] { color: var(--tt-warning); }
 .appShell[data-theme] .cashField { max-width: 510px; margin-top: 20px; }
 .appShell[data-theme] .cashSummaryGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
 .appShell[data-theme] :is(.cashSummaryGrid > div, .cashReportSummary > div, .cashSessionDialogGrid > div) { display: grid; min-width: 0; align-content: start; gap: 6px; padding: 14px 16px; border: 0; border-radius: 16px; background: var(--tt-surface-1); }
@@ -464,7 +912,11 @@
 .appShell[data-theme] .cashReplenishmentHistory > div strong { flex: 0 0 auto; color: var(--tt-text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .appShell[data-theme] :is(.cashSummaryGrid span, .cashTheoreticalBalance span, .cashReportSummary span, .cashSessionDialogGrid span, .cashReportSessionInfo span) { color: var(--tt-muted); font-size: 12px; }
 .appShell[data-theme] :is(.cashSummaryGrid strong, .cashTheoreticalBalance strong) { color: var(--tt-text); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
-.appShell[data-theme] :is(.cashSessionNotice, .cashHandoverNotice) { display: grid; gap: 5px; margin-top: 16px; padding: 16px; border: 0; border-radius: var(--r-md); background: var(--tt-success-soft); color: var(--tt-success); font-size: 13px; line-height: 1.55; }
+.appShell[data-theme] :is(.cashSessionNotice, .cashHandoverNotice) { display: flex; align-items: flex-start; gap: 14px; margin-top: 16px; padding: 16px; border: 0; border-radius: var(--r-md); background: var(--tt-success-soft); color: var(--tt-success); font-size: 13px; line-height: 1.55; }
+.appShell[data-theme] .cashNoticeIcon { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 13px; background: rgb(255 255 255 / 8%); }
+.appShell[data-theme] :is(.cashSessionNotice, .cashHandoverNotice) > div { display: grid; min-width: 0; gap: 4px; }
+.appShell[data-theme] :is(.cashSessionNotice, .cashHandoverNotice) strong { font-weight: 600; }
+.appShell[data-theme] :is(.cashSessionNotice, .cashHandoverNotice) > div > span { color: var(--tt-secondary); }
 .appShell[data-theme] .cashHandoverNotice { background: var(--tt-warning-soft); color: var(--tt-warning); }
 .appShell[data-theme] .cashSessionVariance { margin: 10px 0 0; color: var(--tt-warning); font-size: 13px; }
 .appShell[data-theme] .cashAdjustments { display: grid; gap: 14px; padding: 18px; border: 0; border-radius: var(--r-md); background: var(--tt-surface-1); }
@@ -563,7 +1015,7 @@
 }
 
 @media (max-width: 700px) {
-  .appShell[data-theme] .sidebar { position: relative; top: auto; height: auto; overflow: visible; padding: 12px 14px; box-shadow: 0 1px 0 var(--tt-border); }
+  .appShell[data-theme] .sidebar { position: relative; top: auto; min-height: auto; height: auto; overflow: visible; padding: 12px 14px; box-shadow: 0 1px 0 var(--tt-border); }
   .appShell[data-theme] .main { padding: 22px 16px calc(104px + env(safe-area-inset-bottom)); }
   .appShell[data-theme] .header { align-items: flex-start; margin-bottom: 24px; }
   .appShell[data-theme] .header h1 { font-size: clamp(30px, 8vw, 36px); }
@@ -609,6 +1061,12 @@
   .appShell[data-theme] .cashAdjustmentRow { grid-template-columns: 1fr 1fr auto; }
   .appShell[data-theme] .cashAdjustmentRow input[aria-label="Motif de l’ajustement"] { grid-column: 1 / -1; grid-row: 2; }
   .appShell[data-theme] .cashAdjustmentRow button { grid-column: 3; grid-row: 1; }
+  .appShell[data-theme] .cashPanel { gap: 18px; }
+  .appShell[data-theme] .cashPanelHeader { align-items: stretch; flex-direction: column; gap: 14px; }
+  .appShell[data-theme] .cashPointSelect { width: 100%; max-width: none; }
+  .appShell[data-theme] .cashHero { min-height: 184px; }
+  .appShell[data-theme] .cashHistoryRow { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 14px; }
+  .appShell[data-theme] .cashSessionDialogContent { gap: 18px; }
   .appShell[data-theme] .reportFilters { align-items: stretch; flex-direction: column; }
   .appShell[data-theme] .reportFilters label,
   .appShell[data-theme] .reportFilters .secondaryButton,
@@ -622,7 +1080,7 @@
 
   /* Espace agent : barre du haut + navigation basse */
   .appShell[data-theme] .agentWorkspace { min-height: 100svh; overflow-x: clip; }
-  .appShell[data-theme] .agentWorkspace .sidebar { position: sticky; z-index: 20; top: 0; display: flex; height: 62px; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 16px; border: 0; background: var(--tt-sidebar); box-shadow: 0 1px 0 var(--tt-border); }
+  .appShell[data-theme] .agentWorkspace .sidebar { position: sticky; z-index: 20; top: 0; display: flex; min-height: 62px; height: 62px; flex-direction: row; align-items: center; justify-content: space-between; padding: 8px 16px; border: 0; background: var(--tt-sidebar); box-shadow: 0 1px 0 var(--tt-border); }
   .appShell[data-theme] .agentWorkspace .brand { gap: 9px; padding: 0; }
   .appShell[data-theme] .agentWorkspace .sectionLabel,
   .appShell[data-theme] .agentWorkspace .sidebarRecent,
@@ -630,7 +1088,9 @@
   .appShell[data-theme] .agentWorkspace .sidebar nav { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: grid; width: 100%; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 8px 8px max(8px, env(safe-area-inset-bottom)); border: 0; border-radius: 24px 24px 0 0; background: var(--tt-surface-2); box-shadow: 0 -10px 32px rgb(11 16 32 / 12%); }
   .appShell[data-theme] .agentWorkspace .sidebar nav button { display: grid; min-width: 0; min-height: 58px; justify-items: center; align-content: center; gap: 4px; padding: 4px 2px; border-radius: 16px; font-size: 11px !important; line-height: 1.15; text-align: center; white-space: normal; }
   .appShell[data-theme] .agentWorkspace .sidebar nav button span { font-size: 11px !important; line-height: 1.15; overflow-wrap: anywhere; }
-  .appShell[data-theme] .agentWorkspace .sidebar nav button svg { width: 21px; height: 21px; }
+  .appShell[data-theme] .agentWorkspace .sidebar nav button.navActive::before { display: none; }
+  .appShell[data-theme] .agentWorkspace .sidebar nav button svg { box-sizing: content-box; width: 21px; height: 21px; padding: 0; border-radius: 0; background: transparent; }
+  .appShell[data-theme] .agentWorkspace .sidebar nav button.navActive svg { background: transparent; color: var(--tt-accent); }
   .appShell[data-theme] .agentWorkspace .signOutButton { position: static; display: grid; width: 42px; height: 42px; padding: 0; place-items: center; border-radius: 50%; background: var(--tt-surface-2); color: var(--tt-secondary); }
   .appShell[data-theme] .agentWorkspace .signOutButton:hover { background: var(--tt-surface-3); }
   .appShell[data-theme] .agentWorkspace .main { width: 100%; min-width: 0; margin: 0; overflow-x: clip; }
@@ -650,6 +1110,9 @@
   .appShell[data-theme] .dashboardMetrics { grid-template-columns: 1fr 1fr; }
   .appShell[data-theme] .methodChoices { grid-template-columns: 1fr; }
   .appShell[data-theme] .cashSummaryGrid { grid-template-columns: 1fr; }
+  .appShell[data-theme] .cashActions { grid-template-columns: 1fr; }
+  .appShell[data-theme] .cashHistoryRow { grid-template-columns: minmax(0, 1fr); }
+  .appShell[data-theme] .cashHistoryAmounts { justify-items: start; }
   .appShell[data-theme] .headerActions .refreshButton { width: 42px; padding: 0; }
   .appShell[data-theme] .headerActions .refreshButton span { display: none; }
   .appShell[data-theme] .staffTransferAction { max-width: 105px; font-size: 11px; }
@@ -664,4 +1127,13 @@
     animation-iteration-count: 1 !important;
     transition-duration: .01ms !important;
   }
+}
+
+@keyframes cashPanelReveal {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes cashSpin {
+  to { transform: rotate(360deg); }
 }

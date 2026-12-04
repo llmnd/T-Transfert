@@ -22,14 +22,14 @@ import {
 } from "@/features/workspace/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
-  Banknote,
   ChevronRight,
   Download,
   History,
+  LoaderCircle,
   LockKeyhole,
   Plus,
+  RefreshCw,
   Search,
-  Store,
   UnlockKeyhole,
   X,
 } from "lucide-react";
@@ -37,8 +37,42 @@ import { apiFetch } from "@/lib/api";
 import styles from "@/features/workspace/styles";
 
 /* -------------------------------------------------------------------------- */
+/*                                  HELPERS                                   */
+/* -------------------------------------------------------------------------- */
+
+const ZERO = BigInt(0);
+
+const shortDateTime = (value: string) =>
+  new Date(value).toLocaleString("fr-FR", {
+    day: "numeric",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+
+const fullDateTime = (value: string) => new Date(value).toLocaleString("fr-FR");
+
+function useDialogSync(ref: { current: HTMLDialogElement | null }, open: boolean) {
+  useEffect(() => {
+    const dialog = ref.current;
+    if (!dialog) return;
+    if (open && !dialog.open) dialog.showModal();
+    if (!open && dialog.open) dialog.close();
+  }, [open, ref]);
+}
+
+const isoDay = (date: Date) => date.toISOString().slice(0, 10);
+function daysAgo(count: number) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() - count);
+  return isoDay(date);
+}
+
+/* -------------------------------------------------------------------------- */
 /*                          AGENT CASH SESSION PANEL                          */
 /* -------------------------------------------------------------------------- */
+
+type CashView = "none" | "replenish" | "close";
 
 export function AgentCashSessionPanel({
   csrfToken,
@@ -68,8 +102,11 @@ export function AgentCashSessionPanel({
     { id: number; direction: "in" | "out"; amount: string; reason: string }[]
   >([]);
   const [loading, setLoading] = useState(true);
+  const [sessionLoadError, setSessionLoadError] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [refreshVersion, setRefreshVersion] = useState(0);
+  const [view, setView] = useState<CashView>("none");
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   const selectedPoint = points.find((item) => item.id === pointId) ?? points[0] ?? null;
   const activePointId = selectedPoint?.id ?? "";
@@ -105,15 +142,18 @@ export function AgentCashSessionPanel({
             data: nextPreview,
           });
         }
+        setSessionLoadError(false);
         onError("");
       })
       .catch((loadError: unknown) => {
-        if (active)
+        if (active) {
+          setSessionLoadError(true);
           onError(
             loadError instanceof Error
               ? loadError.message
               : "Chargement de la session impossible.",
           );
+        }
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -178,6 +218,7 @@ export function AgentCashSessionPanel({
       setReplenishmentAmount("");
       setReplenishmentReason("");
       setAdjustments([]);
+      setView("none");
       setLoading(true);
       setRefreshVersion((version) => version + 1);
     } catch (closeError: unknown) {
@@ -212,6 +253,7 @@ export function AgentCashSessionPanel({
       onNotice("Approvisionnement enregistré. Le nouveau solde est disponible.");
       setReplenishmentAmount("");
       setReplenishmentReason("");
+      setView("none");
       setLoading(true);
       setRefreshVersion((version) => version + 1);
     } catch (replenishmentError: unknown) {
@@ -226,216 +268,268 @@ export function AgentCashSessionPanel({
   }
 
   const availableBalanceCents = currentPreview
-    ? parseScaledDecimal(currentPreview.theoretical_balance, 2) ?? BigInt(0)
-    : BigInt(0);
+    ? parseScaledDecimal(currentPreview.theoretical_balance, 2) ?? ZERO
+    : ZERO;
   const theoreticalBalanceCents = currentPreview
     ? availableBalanceCents +
       adjustments.reduce((total, adjustment) => {
-        const amount = parseScaledDecimal(adjustment.amount || "0", 2) ?? BigInt(0);
+        const amount = parseScaledDecimal(adjustment.amount || "0", 2) ?? ZERO;
         return total + (adjustment.direction === "in" ? amount : -amount);
-      }, BigInt(0))
-    : BigInt(0);
+      }, ZERO)
+    : ZERO;
+  const closingVarianceCents =
+    countedBalance !== ""
+      ? (parseScaledDecimal(countedBalance, 2) ?? ZERO) - theoreticalBalanceCents
+      : null;
+  const currency = currentPreview?.currency ?? activeSession?.currency ?? "XOF";
+  const replenishments =
+    activeSession?.adjustments.filter((item) => item.direction === "in") ?? [];
+
+  function changePoint(value: string) {
+    setPointId(value);
+    setReplenishmentAmount("");
+    setReplenishmentReason("");
+    setSessionLoadError(false);
+    setView("none");
+    setLoading(true);
+  }
+
+  function retrySessionLoad() {
+    setSessionLoadError(false);
+    setLoading(true);
+    setRefreshVersion((version) => version + 1);
+  }
 
   return (
-    <div className={styles.contentGrid}>
-      <section aria-busy={loading} className={styles.panel}>
+    <section aria-busy={loading} className={`${styles.panel} ${styles.cashPanel}`}>
+      <div className={styles.cashPanelHeader}>
         <div className={styles.panelHeading}>
-          <h2>
-            <Banknote size={22} aria-hidden="true" /> Session de caisse
-          </h2>
-          <p>
-            Ouvrez la caisse en comptant les espèces. À la relève, clôturez la
-            session pour que l’agent suivant puisse ouvrir la sienne.
-          </p>
+          <h2>Caisse</h2>
+          <p>Comptez les espèces à l’ouverture et à la relève.</p>
         </div>
+        {points.length > 1 ? (
+          <select
+            aria-label="Point de vente"
+            className={styles.cashPointSelect}
+            onChange={(event) => changePoint(event.target.value)}
+            value={activePointId}
+          >
+            {points.map((point) => (
+              <option key={point.id} value={point.id}>
+                {point.name} · {point.city}
+              </option>
+            ))}
+          </select>
+        ) : selectedPoint ? (
+          <span className={styles.cashPointName}>
+            {selectedPoint.name} · {selectedPoint.city}
+          </span>
+        ) : null}
+      </div>
 
-        {!points.length ? (
-          <p className={styles.muted}>
-            Aucun point ne vous est affecté. Contactez un administrateur.
+      {!points.length ? (
+        <p className={styles.opsEmpty}>
+          Aucun point ne vous est affecté. Contactez un administrateur.
+        </p>
+      ) : loading ? (
+        <div className={styles.cashLoadingState} role="status">
+          <LoaderCircle
+            aria-hidden="true"
+            className={styles.cashLoadingIcon}
+            size={22}
+          />
+          <div>
+            <strong>Vérification de la caisse</strong>
+            <span>Nous recherchons une session ouverte pour ce point.</span>
+          </div>
+        </div>
+      ) : sessionLoadError ? (
+        <div className={styles.cashLoadError} role="alert">
+          <p>
+            Impossible de vérifier la caisse. Réessayez avant d’ouvrir une session ou
+            d’effectuer un retrait.
           </p>
-        ) : (
-          <>
-            <label className={styles.cashField}>
-              <Store size={15} aria-hidden="true" />
-              Point de vente
-              <select
-                onChange={(event) => {
-                  setPointId(event.target.value);
-                  setReplenishmentAmount("");
-                  setReplenishmentReason("");
-                  setLoading(true);
-                }}
-                value={activePointId}
-              >
-                {points.map((point) => (
-                  <option key={point.id} value={point.id}>
-                    {point.name} · {point.city}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {activeSession && !isMySession ? (
-              <div className={styles.cashSessionNotice} role="status">
-                <div className={styles.cashNoticeIcon}>
-                  <LockKeyhole size={20} aria-hidden="true" />
-                </div>
-                <div>
-                  <strong>Caisse déjà ouverte</strong>
-                  <span>
-                    {activeSession.opened_by.full_name} a ouvert cette session le{" "}
-                    {new Date(activeSession.opened_at).toLocaleString("fr-FR")}.
-                    Cette personne doit la clôturer avant votre prise de caisse.
-                  </span>
-                </div>
+          <button
+            className={styles.secondaryButton}
+            onClick={retrySessionLoad}
+            type="button"
+          >
+            <RefreshCw aria-hidden="true" size={16} />
+            Réessayer
+          </button>
+        </div>
+      ) : (
+        <>
+          {/* Caisse tenue par un autre agent */}
+          {activeSession && !isMySession ? (
+            <div className={styles.cashSessionNotice} role="status">
+              <span className={styles.cashNoticeIcon}>
+                <LockKeyhole size={20} aria-hidden="true" />
+              </span>
+              <div>
+                <strong>Caisse déjà ouverte</strong>
+                <span>
+                  {activeSession.opened_by.full_name} l’a ouverte le{" "}
+                  {fullDateTime(activeSession.opened_at)}. Elle doit la clôturer avant
+                  votre prise de caisse.
+                </span>
               </div>
-            ) : null}
+            </div>
+          ) : null}
 
-            {!activeSession ? (
-              <form className={styles.form} onSubmit={(event) => void submitOpening(event)}>
-                {sessionStatus?.last_closed_session ? (
-                  <div className={styles.cashHandoverNotice}>
-                    <div className={styles.cashNoticeIcon}>
-                      <History size={20} aria-hidden="true" />
-                    </div>
-                    <div>
-                      <strong>
-                        Relève de{" "}
-                        {sessionStatus.last_closed_session.closed_by?.full_name ??
-                          "l’agent précédent"}
-                      </strong>
-                      <span>
-                        Solde de clôture précédent :{" "}
-                        {formatAmount(
-                          sessionStatus.last_closed_session.counted_balance ?? "0",
-                          sessionStatus.last_closed_session.currency,
-                        )}
-                        . Comptez les espèces présentes pour l’ouverture; tout écart
-                        sera tracé.
-                      </span>
-                    </div>
-                  </div>
-                ) : (
-                  <p className={styles.muted}>
-                    Première session pour ce point : saisissez le fonds de caisse
-                    physique de départ.
-                  </p>
-                )}
-
-                <label className={styles.cashAmountField}>
-                  <span>Espèces comptées à l’ouverture</span>
-                  <div className={styles.cashAmountInput}>
-                    <input
-                      min="0"
-                      onChange={(event) => setOpeningBalance(event.target.value)}
-                      required
-                      step="0.01"
-                      type="number"
-                      value={openingBalance}
-                    />
-                    <span className={styles.cashCurrencyBadge}>
-                      {sessionStatus?.last_closed_session?.currency ?? "XOF"}
-                    </span>
-                  </div>
-                </label>
-
-                {sessionStatus?.last_closed_session && openingBalance !== "" ? (
-                  <p className={styles.cashVariancePreview}>
-                    Écart à la clôture précédente :{" "}
+          {/* Aucune session : ouverture */}
+          {!activeSession ? (
+            <form className={styles.form} onSubmit={(event) => void submitOpening(event)}>
+              {sessionStatus?.last_closed_session ? (
+                <div className={styles.cashHandoverNotice}>
+                  <span className={styles.cashNoticeIcon}>
+                    <History size={20} aria-hidden="true" />
+                  </span>
+                  <div>
                     <strong>
-                      {formatCents(
-                        (parseScaledDecimal(openingBalance, 2) ?? BigInt(0)) -
-                          (parseScaledDecimal(
-                            sessionStatus.last_closed_session.counted_balance ?? "0",
-                            2,
-                          ) ?? BigInt(0)),
+                      Relève de{" "}
+                      {sessionStatus.last_closed_session.closed_by?.full_name ??
+                        "l’agent précédent"}
+                    </strong>
+                    <span>
+                      Clôture précédente :{" "}
+                      {formatAmount(
+                        sessionStatus.last_closed_session.counted_balance ?? "0",
                         sessionStatus.last_closed_session.currency,
                       )}
-                    </strong>
-                  </p>
-                ) : null}
-
-                <button
-                  className={styles.primaryButton}
-                  disabled={loading || submitting}
-                  type="submit"
-                >
-                  <UnlockKeyhole size={17} aria-hidden="true" />
-                  {submitting ? "Ouverture…" : "Ouvrir la caisse"}
-                </button>
-              </form>
-            ) : null}
-
-            {activeSession && isMySession ? (
-              <>
-                <div className={styles.cashSessionNotice} role="status">
-                  <div className={styles.cashNoticeIcon}>
-                    <UnlockKeyhole size={20} aria-hidden="true" />
-                  </div>
-                  <div>
-                    <strong>Session ouverte · {activeSession.currency}</strong>
-                    <span>
-                      Depuis le{" "}
-                      {new Date(activeSession.opened_at).toLocaleString("fr-FR")} ·
-                      fonds compté à l’ouverture :{" "}
-                      {formatAmount(
-                        activeSession.opening_balance,
-                        activeSession.currency,
-                      )}
+                      . Tout écart sera tracé.
                     </span>
                   </div>
                 </div>
+              ) : (
+                <p className={styles.muted}>
+                  Première session sur ce point : saisissez le fonds de caisse de départ.
+                </p>
+              )}
 
-                {activeSession.opening_expected_balance !== null &&
-                activeSession.opening_variance !== "0.00" ? (
-                  <p className={styles.cashSessionVariance}>
-                    Écart de relève enregistré :{" "}
-                    {formatAmount(activeSession.opening_variance, activeSession.currency)}
-                  </p>
-                ) : null}
+              <label className={styles.cashAmountField}>
+                <span>Espèces comptées à l’ouverture</span>
+                <div className={styles.cashAmountInput}>
+                  <input
+                    inputMode="decimal"
+                    min="0"
+                    onChange={(event) => setOpeningBalance(event.target.value)}
+                    required
+                    step="0.01"
+                    type="number"
+                    value={openingBalance}
+                  />
+                  <span className={styles.cashCurrencyBadge}>
+                    {sessionStatus?.last_closed_session?.currency ?? "XOF"}
+                  </span>
+                </div>
+              </label>
 
-                <div className={styles.cashAvailableBalance} aria-live="polite">
-                  <span>Espèces disponibles pour les retraits</span>
+              {sessionStatus?.last_closed_session && openingBalance !== "" ? (
+                <p className={styles.cashVariancePreview}>
+                  Écart avec la clôture précédente{" "}
+                  <strong>
+                    {formatCents(
+                      (parseScaledDecimal(openingBalance, 2) ?? ZERO) -
+                        (parseScaledDecimal(
+                          sessionStatus.last_closed_session.counted_balance ?? "0",
+                          2,
+                        ) ?? ZERO),
+                      sessionStatus.last_closed_session.currency,
+                    )}
+                  </strong>
+                </p>
+              ) : null}
+
+              <button
+                className={styles.primaryButton}
+                disabled={loading || submitting}
+                type="submit"
+              >
+                <UnlockKeyhole size={17} aria-hidden="true" />
+                {submitting ? "Ouverture…" : "Ouvrir la caisse"}
+              </button>
+            </form>
+          ) : null}
+
+          {/* Ma session : tableau de bord de caisse */}
+          {activeSession && isMySession ? (
+            <>
+              <div aria-live="polite" className={styles.cashHero}>
+                <small>Espèces disponibles pour les retraits</small>
+                <strong>
+                  {currentPreview
+                    ? formatCents(availableBalanceCents, currentPreview.currency)
+                    : "—"}
+                </strong>
+                <span>
+                  Ouverte le {shortDateTime(activeSession.opened_at)} · fonds de
+                  départ{" "}
+                  {formatAmount(activeSession.opening_balance, activeSession.currency)}
+                </span>
+              </div>
+
+              <div className={styles.cashSummaryGrid}>
+                <div>
+                  <span>Dépôts espèces</span>
                   <strong>
                     {currentPreview
-                      ? formatCents(availableBalanceCents, currentPreview.currency)
+                      ? formatAmount(currentPreview.cash_deposits, currentPreview.currency)
                       : "—"}
                   </strong>
                 </div>
-
-                <div className={styles.cashSummaryGrid}>
-                  <div>
-                    <span>Dépôts espèces</span>
-                    <strong>
-                      {currentPreview
-                        ? formatAmount(currentPreview.cash_deposits, currentPreview.currency)
-                        : "—"}
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Paiements et remboursements</span>
-                    <strong>
-                      {currentPreview
-                        ? formatAmount(currentPreview.cash_payouts, currentPreview.currency)
-                        : "—"}
-                    </strong>
-                  </div>
+                <div>
+                  <span>Paiements et remboursements</span>
+                  <strong>
+                    {currentPreview
+                      ? formatAmount(currentPreview.cash_payouts, currentPreview.currency)
+                      : "—"}
+                  </strong>
                 </div>
+              </div>
 
+              {activeSession.opening_expected_balance !== null &&
+              activeSession.opening_variance !== "0.00" ? (
+                <p className={styles.cashSessionVariance}>
+                  Écart de relève enregistré :{" "}
+                  {formatAmount(activeSession.opening_variance, activeSession.currency)}
+                </p>
+              ) : null}
+
+              <div className={styles.cashActions} role="group" aria-label="Actions de caisse">
+                <button
+                  aria-expanded={view === "replenish"}
+                  className={styles.cashActionButton}
+                  data-active={view === "replenish"}
+                  onClick={() => setView(view === "replenish" ? "none" : "replenish")}
+                  type="button"
+                >
+                  <Plus size={17} aria-hidden="true" /> Approvisionner
+                </button>
+                <button
+                  aria-expanded={view === "close"}
+                  className={styles.cashActionButton}
+                  data-active={view === "close"}
+                  onClick={() => setView(view === "close" ? "none" : "close")}
+                  type="button"
+                >
+                  <LockKeyhole size={17} aria-hidden="true" /> Clôturer
+                </button>
+              </div>
+
+              {view === "replenish" ? (
                 <form
-                  className={`${styles.form} ${styles.cashReplenishmentForm}`}
+                  className={`${styles.form} ${styles.cashSubForm}`}
                   onSubmit={(event) => void submitReplenishment(event)}
                 >
-                  <div className={styles.cashReplenishmentHeading}>
-                    <strong>Approvisionner la caisse</strong>
-                    <span>
-                      Enregistrez les fonds remis à ce point avant de payer un retrait.
-                    </span>
-                  </div>
+                  <p className={styles.muted}>
+                    Enregistrez les fonds remis à ce point avant de payer un retrait.
+                  </p>
                   <label className={styles.cashAmountField}>
                     <span>Montant à ajouter</span>
                     <div className={styles.cashAmountInput}>
                       <input
+                        inputMode="decimal"
                         min="0.01"
                         onChange={(event) => setReplenishmentAmount(event.target.value)}
                         required
@@ -443,14 +537,13 @@ export function AgentCashSessionPanel({
                         type="number"
                         value={replenishmentAmount}
                       />
-                      <span className={styles.cashCurrencyBadge}>
-                        {currentPreview?.currency ?? activeSession.currency}
-                      </span>
+                      <span className={styles.cashCurrencyBadge}>{currency}</span>
                     </div>
                   </label>
                   <label>
-                    <span>Provenance des fonds</span>
+                    Provenance des fonds
                     <input
+                      className={styles.cashProvenanceInput}
                       maxLength={500}
                       minLength={3}
                       onChange={(event) => setReplenishmentReason(event.target.value)}
@@ -460,47 +553,85 @@ export function AgentCashSessionPanel({
                     />
                   </label>
                   <button
-                    className={styles.secondaryButton}
+                    className={styles.primaryButton}
                     disabled={loading || submitting || !currentPreview}
                     type="submit"
                   >
-                    <Plus size={16} aria-hidden="true" />
                     {submitting ? "Enregistrement…" : "Enregistrer l’approvisionnement"}
                   </button>
-                </form>
 
-                {activeSession.adjustments.filter((item) => item.direction === "in").length ? (
-                  <div className={styles.cashReplenishmentHistory}>
-                    <strong>Approvisionnements enregistrés</strong>
-                    {activeSession.adjustments
-                      .filter((item) => item.direction === "in")
-                      .map((item) => (
+                  {replenishments.length ? (
+                    <div className={styles.cashReplenishmentHistory}>
+                      <strong>Déjà enregistrés sur cette session</strong>
+                      {replenishments.map((item) => (
                         <div key={item.id}>
                           <span>{item.reason}</span>
                           <strong>{formatAmount(item.amount, activeSession.currency)}</strong>
                         </div>
                       ))}
-                  </div>
-                ) : null}
+                    </div>
+                  ) : null}
+                </form>
+              ) : null}
 
-                <form className={styles.form} onSubmit={(event) => void submitClosing(event)}>
+              {view === "close" ? (
+                <form
+                  className={`${styles.form} ${styles.cashSubForm}`}
+                  onSubmit={(event) => void submitClosing(event)}
+                >
+                  <label className={styles.cashAmountField}>
+                    <span>Espèces comptées à la clôture</span>
+                    <div className={styles.cashAmountInput}>
+                      <input
+                        inputMode="decimal"
+                        min="0"
+                        onChange={(event) => setCountedBalance(event.target.value)}
+                        required
+                        step="0.01"
+                        type="number"
+                        value={countedBalance}
+                      />
+                      <span className={styles.cashCurrencyBadge}>{currency}</span>
+                    </div>
+                  </label>
+
+                  <div className={styles.cashTheoreticalBalance}>
+                    <span>Solde théorique</span>
+                    <strong>
+                      {currentPreview
+                        ? formatCents(theoreticalBalanceCents, currentPreview.currency)
+                        : "—"}
+                    </strong>
+                  </div>
+
+                  {closingVarianceCents !== null && currentPreview ? (
+                    <p
+                      className={styles.cashVariancePreview}
+                      data-tone={closingVarianceCents === ZERO ? "ok" : "warn"}
+                    >
+                      {closingVarianceCents === ZERO
+                        ? "Aucun écart : la caisse est juste."
+                        : "Écart constaté "}
+                      {closingVarianceCents === ZERO ? null : (
+                        <strong>
+                          {formatCents(closingVarianceCents, currentPreview.currency)}
+                        </strong>
+                      )}
+                    </p>
+                  ) : null}
+
                   <section className={styles.cashAdjustments}>
                     <div className={styles.cashAdjustmentHeading}>
                       <div>
-                        <strong>Ajustements motivés</strong>
-                        <small>Entrée ou sortie hors transferts, avec motif obligatoire.</small>
+                        <strong>Ajustements</strong>
+                        <small>Facultatif. Entrée ou sortie hors transferts, avec motif.</small>
                       </div>
                       <button
                         className={styles.secondaryButton}
                         onClick={() =>
                           setAdjustments((items) => [
                             ...items,
-                            {
-                              id: Date.now(),
-                              direction: "out",
-                              amount: "",
-                              reason: "",
-                            },
+                            { id: Date.now(), direction: "out", amount: "", reason: "" },
                           ])
                         }
                         type="button"
@@ -519,8 +650,7 @@ export function AgentCashSessionPanel({
                                 item.id === adjustment.id
                                   ? {
                                       ...item,
-                                      direction:
-                                        event.target.value === "in" ? "in" : "out",
+                                      direction: event.target.value === "in" ? "in" : "out",
                                     }
                                   : item,
                               ),
@@ -533,6 +663,7 @@ export function AgentCashSessionPanel({
                         </select>
                         <input
                           aria-label="Montant de l’ajustement"
+                          inputMode="decimal"
                           min="0.01"
                           onChange={(event) =>
                             setAdjustments((items) =>
@@ -576,37 +707,11 @@ export function AgentCashSessionPanel({
                           }
                           type="button"
                         >
-                          <X size={15} aria-hidden="true" />
+                          <X size={16} aria-hidden="true" />
                         </button>
                       </div>
                     ))}
                   </section>
-
-                  <label className={styles.cashAmountField}>
-                    <span>Espèces comptées à la clôture</span>
-                    <div className={styles.cashAmountInput}>
-                      <input
-                        min="0"
-                        onChange={(event) => setCountedBalance(event.target.value)}
-                        required
-                        step="0.01"
-                        type="number"
-                        value={countedBalance}
-                      />
-                      <span className={styles.cashCurrencyBadge}>
-                        {currentPreview?.currency ?? activeSession.currency}
-                      </span>
-                    </div>
-                  </label>
-
-                  <div className={styles.cashTheoreticalBalance}>
-                    <span>Solde théorique de la session</span>
-                    <strong>
-                      {currentPreview
-                        ? formatCents(theoreticalBalanceCents, currentPreview.currency)
-                        : "—"}
-                    </strong>
-                  </div>
 
                   <button
                     className={styles.primaryButton}
@@ -617,58 +722,129 @@ export function AgentCashSessionPanel({
                     {submitting ? "Clôture…" : "Clôturer et passer la caisse"}
                   </button>
                 </form>
-              </>
-            ) : null}
-          </>
-        )}
-      </section>
+              ) : null}
+            </>
+          ) : null}
 
-      <section className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>
-            <History size={20} aria-hidden="true" /> Historique des sessions
-          </h2>
-          <p>Les relais et leurs écarts restent associés à chaque agent.</p>
-        </div>
-        <div className={styles.list}>
-          {(sessionStatus?.history ?? []).map((cashSession) => (
-            <article className={styles.listRow} key={cashSession.id}>
-              <div>
-                <strong>
-                  {new Date(cashSession.opened_at).toLocaleString("fr-FR")}
-                  {cashSession.variance !== null
-                    ? ` · écart ${formatAmount(
-                        cashSession.variance,
-                        cashSession.currency,
-                      )}`
-                    : " · en cours"}
-                </strong>
-                <span>
-                  {cashSession.point.name} · ouvert par{" "}
-                  {cashSession.opened_by.full_name}
-                  {cashSession.counted_balance !== null
-                    ? ` · compté ${formatAmount(
-                        cashSession.counted_balance,
-                        cashSession.currency,
-                      )}`
-                    : ""}
-                </span>
-              </div>
-              <small>{cashSession.closed_by?.full_name ?? "Session active"}</small>
-            </article>
-          ))}
-          {!sessionStatus?.history.length ? (
-            <p className={styles.muted}>Aucune session enregistrée pour ce point.</p>
+          <button
+            className={styles.cashHistoryButton}
+            onClick={() => setHistoryOpen(true)}
+            type="button"
+          >
+            <History size={17} aria-hidden="true" /> Historique des sessions
+          </button>
+        </>
+      )}
+
+      <CashHistoryDialog
+        history={sessionStatus?.history ?? []}
+        onClose={() => setHistoryOpen(false)}
+        open={historyOpen}
+      />
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         CASH HISTORY (MODAL AGENT)                         */
+/* -------------------------------------------------------------------------- */
+
+function CashHistoryDialog({
+  history,
+  open,
+  onClose,
+}: {
+  history: CashSessionStatus["history"];
+  open: boolean;
+  onClose: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useDialogSync(dialogRef, open);
+
+  return (
+    <dialog
+      aria-labelledby="cash-history-title"
+      className={styles.cashSessionDialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onClose={onClose}
+      ref={dialogRef}
+    >
+      <div className={styles.cashSessionDialogContent}>
+        <header className={styles.cashSessionDialogHeader}>
+          <div>
+            <h2 id="cash-history-title">Historique des sessions</h2>
+            <span>Les relèves et leurs écarts, session par session.</span>
+          </div>
+          <button
+            aria-label="Fermer l’historique"
+            className={styles.cashSessionDialogClose}
+            onClick={onClose}
+            type="button"
+          >
+            <X aria-hidden="true" size={18} />
+          </button>
+        </header>
+
+        <div className={styles.cashHistoryList}>
+          {history.map((cashSession) => {
+            const hasVariance =
+              cashSession.variance !== null && cashSession.variance !== "0.00";
+            return (
+              <article className={styles.cashHistoryRow} key={cashSession.id}>
+                <div>
+                  <strong>{fullDateTime(cashSession.opened_at)}</strong>
+                  <span>
+                    {cashSession.point.name} · {cashSession.opened_by.full_name}
+                    {cashSession.closed_by
+                      ? ` → ${cashSession.closed_by.full_name}`
+                      : ""}
+                  </span>
+                </div>
+                <div className={styles.cashHistoryAmounts}>
+                  {cashSession.counted_balance !== null ? (
+                    <strong>
+                      {formatAmount(cashSession.counted_balance, cashSession.currency)}
+                    </strong>
+                  ) : (
+                    <strong>En cours</strong>
+                  )}
+                  <small data-tone={hasVariance ? "warn" : "ok"}>
+                    {cashSession.variance === null
+                      ? "Session active"
+                      : hasVariance
+                        ? `Écart ${formatAmount(cashSession.variance, cashSession.currency)}`
+                        : "Aucun écart"}
+                  </small>
+                </div>
+              </article>
+            );
+          })}
+          {!history.length ? (
+            <p className={styles.opsEmpty}>Aucune session enregistrée pour ce point.</p>
           ) : null}
         </div>
-      </section>
-    </div>
+
+        <footer className={styles.cashSessionDialogFooter}>
+          <button className={styles.secondaryButton} onClick={onClose} type="button">
+            Fermer
+          </button>
+        </footer>
+      </div>
+    </dialog>
   );
 }
 
 /* -------------------------------------------------------------------------- */
 /*                     ADMIN FINANCIAL REPORTS PANEL                          */
 /* -------------------------------------------------------------------------- */
+
+type ReportTab = "report" | "cash" | "audit";
 
 export function AdminFinancialReportsPanel({
   agents,
@@ -690,7 +866,8 @@ export function AdminFinancialReportsPanel({
   points: PointSummary[];
   reloadVersion: number;
 }) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = isoDay(new Date());
+  const [tab, setTab] = useState<ReportTab>("report");
   const [startDate, setStartDate] = useState(today);
   const [endDate, setEndDate] = useState(today);
   const [appliedRange, setAppliedRange] = useState({
@@ -739,6 +916,16 @@ export function AdminFinancialReportsPanel({
     endDate !== appliedRange.endDate ||
     pointFilter !== appliedRange.pointId ||
     agentFilter !== appliedRange.agentId;
+  const alertCount = cashAlerts?.alerts.length ?? 0;
+
+  const presets = [
+    { id: "today", label: "Aujourd’hui", days: 0 },
+    { id: "week", label: "7 jours", days: 6 },
+    { id: "month", label: "30 jours", days: 29 },
+  ];
+  const activePreset = presets.find(
+    (preset) => startDate === daysAgo(preset.days) && endDate === today,
+  )?.id;
 
   useEffect(() => {
     let active = true;
@@ -844,8 +1031,8 @@ export function AdminFinancialReportsPanel({
     };
   }, [alertsReloadVersion, alertsRequestKey, reloadVersion]);
 
-  function loadReport() {
-    if (startDate > endDate) {
+  function applyRange(nextStart: string, nextEnd: string) {
+    if (nextStart > nextEnd) {
       onError("La date de début doit précéder ou égaler la date de fin.");
       return;
     }
@@ -853,12 +1040,23 @@ export function AdminFinancialReportsPanel({
     setAuditError("");
     setAuditOffset(0);
     setAppliedRange((current) => ({
-      startDate,
-      endDate,
+      startDate: nextStart,
+      endDate: nextEnd,
       pointId: pointFilter,
       agentId: agentFilter,
       requestId: current.requestId + 1,
     }));
+  }
+
+  function loadReport() {
+    applyRange(startDate, endDate);
+  }
+
+  function applyPreset(days: number) {
+    const nextStart = daysAgo(days);
+    setStartDate(nextStart);
+    setEndDate(today);
+    applyRange(nextStart, today);
   }
 
   async function downloadCsv() {
@@ -961,23 +1159,48 @@ export function AdminFinancialReportsPanel({
     );
   }
 
+  const unavailable = !loading && !report;
+
   return (
     <div className={styles.reportStack}>
+      {/* ---------- Filtres communs ---------- */}
       <section className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>
-            <Download size={20} aria-hidden="true" /> Rapport financier
-          </h2>
-          <p>
-            Totaux par période, point, agent et devise. Les dates de rapport sont
-            interprétées en UTC.
-          </p>
+        <div className={styles.adminOperationsHeading}>
+          <div className={styles.panelHeading}>
+            <h2>Rapports</h2>
+            <p>Dates interprétées en UTC.</p>
+          </div>
+          <button
+            className={styles.secondaryButton}
+            disabled={loading || csvLoading || filtersUnapplied || !report}
+            onClick={() => void downloadCsv()}
+            type="button"
+          >
+            <Download size={16} aria-hidden="true" />
+            {csvLoading ? "Export…" : "Exporter CSV"}
+          </button>
         </div>
+
+        <div aria-label="Périodes rapides" className={styles.filterChips} role="group">
+          {presets.map((preset) => (
+            <button
+              aria-pressed={activePreset === preset.id}
+              className={styles.filterChip}
+              data-active={activePreset === preset.id}
+              key={preset.id}
+              onClick={() => applyPreset(preset.days)}
+              type="button"
+            >
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
         <form
           className={styles.reportFilters}
           onSubmit={(event) => {
             event.preventDefault();
-            void loadReport();
+            loadReport();
           }}
         >
           <label>
@@ -1026,603 +1249,568 @@ export function AdminFinancialReportsPanel({
               ))}
             </select>
           </label>
-          <button className={styles.secondaryButton} disabled={loading} type="submit">
-            <Search size={16} /> Appliquer
-          </button>
           <button
-            className={styles.primaryButton}
-            disabled={loading || csvLoading || filtersUnapplied || !report}
-            onClick={() => void downloadCsv()}
-            type="button"
+            className={filtersUnapplied ? styles.primaryButton : styles.secondaryButton}
+            disabled={loading}
+            type="submit"
           >
-            <Download size={16} /> {csvLoading ? "Export en cours…" : "Exporter CSV"}
+            <Search size={16} aria-hidden="true" /> Appliquer
           </button>
         </form>
         {filtersUnapplied ? (
-          <p className={styles.muted}>
-            Appliquez les filtres modifiés avant d’exporter pour garder le même
-            périmètre que le rapport.
+          <p className={styles.dashboardNote}>
+            Filtres modifiés : appliquez-les avant d’exporter.
           </p>
         ) : null}
       </section>
 
-      <section aria-busy={alertsLoading} className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>Alertes de caisse</h2>
-          <p>
-            Les alertes sont visibles ici pour les écarts dépassant les seuils et les
-            sessions trop anciennes.
-          </p>
-        </div>
-        {alertsLoading && !cashAlerts ? (
-          <p className={styles.muted}>Chargement des alertes…</p>
-        ) : null}
-        {alertsError ? (
-          <p className={styles.alert} role="alert">
-            {alertsError}
-          </p>
-        ) : null}
-        <div className={styles.cashAlertList}>
-          {cashAlerts?.alerts.map((alert) => (
-            <article className={styles.cashAlertCard} key={alert.id}>
-              <div>
-                <strong>
-                  {alert.type === "open_session"
-                    ? `Session ouverte depuis ${alert.elapsed_hours ?? 0} h`
-                    : alert.type === "opening_variance"
-                      ? "Écart à l’ouverture"
-                      : "Écart à la clôture"}
-                </strong>
-                <span>
-                  {alert.point.name} · {alert.point.city} · {alert.currency}
-                </span>
-                <small>
-                  {alert.opened_by.full_name} · ouverte le{" "}
-                  {new Date(alert.opened_at).toLocaleString("fr-FR")}
-                </small>
-              </div>
-              <strong
-                className={
-                  alert.type === "open_session" ? "" : styles.cashAlertAmount
-                }
-              >
-                {alert.type === "open_session"
-                  ? `${alert.elapsed_hours ?? 0} h ouverts · seuil ${alert.threshold ?? "0"} h`
-                  : formatAmount(alert.amount ?? "0", alert.currency)}
-              </strong>
-            </article>
-          ))}
-          {cashAlerts && !cashAlerts.alerts.length ? (
-            <p className={styles.cashAlertsClear}>
-              Aucune alerte de caisse selon les seuils actuels.
-            </p>
-          ) : null}
-        </div>
-        <form
-          className={styles.cashAlertSettings}
-          onSubmit={(event) => void saveCashAlertSettings(event)}
+      {/* ---------- Onglets ---------- */}
+      <div aria-label="Sections du rapport" className={styles.dialogTabs} role="tablist">
+        <button
+          aria-selected={tab === "report"}
+          className={styles.dialogTab}
+          onClick={() => setTab("report")}
+          role="tab"
+          type="button"
         >
-          <label>
-            Seuil d’écart XOF (0 = tout écart)
-            <input
-              min="0"
-              onChange={(event) => setAlertThresholdXof(event.target.value)}
-              required
-              step="0.01"
-              type="number"
-              value={alertThresholdXof}
-            />
-          </label>
-          <label>
-            Seuil d’écart XAF (0 = tout écart)
-            <input
-              min="0"
-              onChange={(event) => setAlertThresholdXaf(event.target.value)}
-              required
-              step="0.01"
-              type="number"
-              value={alertThresholdXaf}
-            />
-          </label>
-          <label>
-            Alerter après (heures, 0 = désactivé)
-            <input
-              max="8760"
-              min="0"
-              onChange={(event) => setAlertOpenHours(event.target.value)}
-              required
-              step="1"
-              type="number"
-              value={alertOpenHours}
-            />
-          </label>
-          <label className={styles.cashAlertReason}>
-            Motif de la modification
-            <input
-              maxLength={500}
-              minLength={3}
-              onChange={(event) => setAlertChangeReason(event.target.value)}
-              placeholder="Ex. tolérance adaptée à la procédure"
-              required
-              value={alertChangeReason}
-            />
-          </label>
-          <button
-            className={styles.secondaryButton}
-            disabled={alertsSaving}
-            type="submit"
-          >
-            {alertsSaving ? "Enregistrement…" : "Enregistrer les seuils"}
-          </button>
-        </form>
-        {cashAlerts?.settings.updated_at ? (
-          <p className={styles.cashAlertUpdated}>
-            Modifié par{" "}
-            {cashAlerts.settings.updated_by?.full_name ?? "un administrateur"} le{" "}
-            {new Date(cashAlerts.settings.updated_at).toLocaleString("fr-FR")}
-          </p>
-        ) : null}
-      </section>
+          Opérations
+        </button>
+        <button
+          aria-selected={tab === "cash"}
+          className={styles.dialogTab}
+          onClick={() => setTab("cash")}
+          role="tab"
+          type="button"
+        >
+          Caisses
+          {alertCount > 0 ? <span className={styles.tabBadge}>{alertCount}</span> : null}
+        </button>
+        <button
+          aria-selected={tab === "audit"}
+          className={styles.dialogTab}
+          onClick={() => setTab("audit")}
+          role="tab"
+          type="button"
+        >
+          Journal
+        </button>
+      </div>
 
-      <section aria-busy={loading} className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>Dépôts, frais et statuts</h2>
-        </div>
-        <div className={styles.reportTableWrap}>
-          <table className={styles.reportTable}>
-            <thead>
-              <tr>
-                <th>Point</th>
-                <th>Agent</th>
-                <th>Devise</th>
-                <th>Opérations</th>
-                <th>Payées</th>
-                <th>En attente</th>
-                <th>Annulées</th>
-                <th>Remboursées</th>
-                <th>Encaissé au dépôt</th>
-                <th>Frais</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report?.operations.map((row) => (
-                <tr key={`${row.point_id}-${row.agent_id}-${row.currency}`}>
-                  <td>
-                    {row.point_name} · {row.city}
-                  </td>
-                  <td>{row.agent_name}</td>
-                  <td>{row.currency}</td>
-                  <td>
-                    <button
-                      className={styles.reportDrilldownButton}
-                      onClick={() =>
-                        openDepositOperations(row, "all", "tous statuts")
-                      }
-                      type="button"
-                    >
-                      {row.operations}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      className={styles.reportDrilldownButton}
-                      onClick={() => openDepositOperations(row, "paid", "payées")}
-                      type="button"
-                    >
-                      {row.paid}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      className={styles.reportDrilldownButton}
-                      onClick={() =>
-                        openDepositOperations(row, "awaiting_payout", "en attente")
-                      }
-                      type="button"
-                    >
-                      {row.pending}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      className={styles.reportDrilldownButton}
-                      onClick={() =>
-                        openDepositOperations(row, "cancelled", "annulées")
-                      }
-                      type="button"
-                    >
-                      {row.cancelled}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      className={styles.reportDrilldownButton}
-                      onClick={() =>
-                        openDepositOperations(row, "cancelled_refunded", "remboursées")
-                      }
-                      type="button"
-                    >
-                      {row.refunded}
-                    </button>
-                  </td>
-                  <td>{formatAmount(row.cash_collected, row.currency)}</td>
-                  <td>{formatAmount(row.fees, row.currency)}</td>
-                </tr>
+      {/* ---------- Onglet : opérations ---------- */}
+      {tab === "report" ? (
+        <>
+          <section aria-busy={loading} className={styles.panel} role="tabpanel">
+            <div className={styles.panelHeading}>
+              <h2>Dépôts, frais et statuts</h2>
+              <p>Touchez un chiffre pour voir les transferts concernés.</p>
+            </div>
+            <div className={styles.reportTableWrap}>
+              <table className={styles.reportTable}>
+                <thead>
+                  <tr>
+                    <th>Point</th>
+                    <th>Agent</th>
+                    <th>Devise</th>
+                    <th>Opérations</th>
+                    <th>Payées</th>
+                    <th>En attente</th>
+                    <th>Annulées</th>
+                    <th>Remboursées</th>
+                    <th>Encaissé au dépôt</th>
+                    <th>Frais</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report?.operations.map((row) => (
+                    <tr key={`${row.point_id}-${row.agent_id}-${row.currency}`}>
+                      <td>
+                        {row.point_name} · {row.city}
+                      </td>
+                      <td>{row.agent_name}</td>
+                      <td>{row.currency}</td>
+                      <td>
+                        <button
+                          className={styles.reportDrilldownButton}
+                          onClick={() => openDepositOperations(row, "all", "tous statuts")}
+                          type="button"
+                        >
+                          {row.operations}
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          className={styles.reportDrilldownButton}
+                          onClick={() => openDepositOperations(row, "paid", "payées")}
+                          type="button"
+                        >
+                          {row.paid}
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          className={styles.reportDrilldownButton}
+                          onClick={() =>
+                            openDepositOperations(row, "awaiting_payout", "en attente")
+                          }
+                          type="button"
+                        >
+                          {row.pending}
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          className={styles.reportDrilldownButton}
+                          onClick={() => openDepositOperations(row, "cancelled", "annulées")}
+                          type="button"
+                        >
+                          {row.cancelled}
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          className={styles.reportDrilldownButton}
+                          onClick={() =>
+                            openDepositOperations(row, "cancelled_refunded", "remboursées")
+                          }
+                          type="button"
+                        >
+                          {row.refunded}
+                        </button>
+                      </td>
+                      <td>{formatAmount(row.cash_collected, row.currency)}</td>
+                      <td>{formatAmount(row.fees, row.currency)}</td>
+                    </tr>
+                  ))}
+                  {loading && !report ? (
+                    <tr>
+                      <td colSpan={10}>Chargement du rapport…</td>
+                    </tr>
+                  ) : null}
+                  {report && !report.operations.length ? (
+                    <tr>
+                      <td colSpan={10}>Aucun dépôt sur cette période.</td>
+                    </tr>
+                  ) : null}
+                  {unavailable ? (
+                    <tr>
+                      <td colSpan={10}>
+                        Rapport indisponible. Vérifiez votre connexion puis réessayez.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section aria-busy={loading} className={styles.panel}>
+            <div className={styles.panelHeading}>
+              <h2>Paiements confirmés</h2>
+              <p>Espèces et Wave, par point de retrait et devise.</p>
+            </div>
+            <div className={styles.reportTableWrap}>
+              <table className={styles.reportTable}>
+                <thead>
+                  <tr>
+                    <th>Point de retrait</th>
+                    <th>Agent</th>
+                    <th>Devise</th>
+                    <th>Mode</th>
+                    <th>Opérations</th>
+                    <th>Montant payé</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {report?.payouts.map((row) => (
+                    <tr key={`${row.point_id}-${row.currency}-${row.payout_method}`}>
+                      <td>
+                        {row.point_name} · {row.city}
+                      </td>
+                      <td>{row.agent_name}</td>
+                      <td>{row.currency}</td>
+                      <td>{row.payout_method === "wave" ? "Wave" : "Espèces"}</td>
+                      <td>
+                        <button
+                          className={styles.reportDrilldownButton}
+                          onClick={() => openPayoutOperations(row)}
+                          type="button"
+                        >
+                          {row.operations}
+                        </button>
+                      </td>
+                      <td>
+                        <button
+                          className={styles.reportDrilldownButton}
+                          onClick={() => openPayoutOperations(row)}
+                          type="button"
+                        >
+                          {formatAmount(row.paid_amount, row.currency)}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                  {loading && !report ? (
+                    <tr>
+                      <td colSpan={6}>Chargement du rapport…</td>
+                    </tr>
+                  ) : null}
+                  {report && !report.payouts.length ? (
+                    <tr>
+                      <td colSpan={6}>Aucun paiement sur cette période.</td>
+                    </tr>
+                  ) : null}
+                  {unavailable ? (
+                    <tr>
+                      <td colSpan={6}>
+                        Rapport indisponible. Vérifiez votre connexion puis réessayez.
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      ) : null}
+
+      {/* ---------- Onglet : caisses ---------- */}
+      {tab === "cash" ? (
+        <>
+          <section aria-busy={alertsLoading} className={styles.panel} role="tabpanel">
+            <div className={styles.panelHeading}>
+              <h2>Alertes de caisse</h2>
+              <p>Écarts au-delà des seuils et sessions ouvertes trop longtemps.</p>
+            </div>
+            {alertsLoading && !cashAlerts ? (
+              <p className={styles.muted}>Chargement des alertes…</p>
+            ) : null}
+            {alertsError ? (
+              <p className={styles.alert} role="alert">
+                {alertsError}
+              </p>
+            ) : null}
+            <div className={styles.cashAlertList}>
+              {cashAlerts?.alerts.map((alert) => (
+                <article className={styles.cashAlertCard} key={alert.id}>
+                  <div>
+                    <strong>
+                      {alert.type === "open_session"
+                        ? `Session ouverte depuis ${alert.elapsed_hours ?? 0} h`
+                        : alert.type === "opening_variance"
+                          ? "Écart à l’ouverture"
+                          : "Écart à la clôture"}
+                    </strong>
+                    <span>
+                      {alert.point.name} · {alert.point.city} · {alert.opened_by.full_name}
+                    </span>
+                    <small>Ouverte le {fullDateTime(alert.opened_at)}</small>
+                  </div>
+                  <strong
+                    className={alert.type === "open_session" ? "" : styles.cashAlertAmount}
+                  >
+                    {alert.type === "open_session"
+                      ? `seuil ${alert.threshold ?? "0"} h`
+                      : formatAmount(alert.amount ?? "0", alert.currency)}
+                  </strong>
+                </article>
               ))}
-              {loading && !report ? (
-                <tr>
-                  <td colSpan={10}>Chargement du rapport…</td>
-                </tr>
-              ) : null}
-              {report && !report.operations.length ? (
-                <tr>
-                  <td colSpan={10}>Aucun dépôt sur cette période.</td>
-                </tr>
-              ) : null}
-              {!loading && !report ? (
-                <tr>
-                  <td colSpan={10}>
-                    Rapport indisponible. Vérifiez votre connexion puis réessayez.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>Paiements confirmés</h2>
-          <p>Espèces et paiements Wave, par point de retrait et devise.</p>
-        </div>
-        <div className={styles.reportTableWrap}>
-          <table className={styles.reportTable}>
-            <thead>
-              <tr>
-                <th>Point de retrait</th>
-                <th>Agent</th>
-                <th>Devise</th>
-                <th>Mode</th>
-                <th>Opérations</th>
-                <th>Montant payé</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report?.payouts.map((row) => (
-                <tr key={`${row.point_id}-${row.currency}-${row.payout_method}`}>
-                  <td>
-                    {row.point_name} · {row.city}
-                  </td>
-                  <td>{row.agent_name}</td>
-                  <td>{row.currency}</td>
-                  <td>{row.payout_method === "wave" ? "Wave" : "Espèces"}</td>
-                  <td>
-                    <button
-                      className={styles.reportDrilldownButton}
-                      onClick={() => openPayoutOperations(row)}
-                      type="button"
-                    >
-                      {row.operations}
-                    </button>
-                  </td>
-                  <td>
-                    <button
-                      className={styles.reportDrilldownButton}
-                      onClick={() => openPayoutOperations(row)}
-                      type="button"
-                    >
-                      {formatAmount(row.paid_amount, row.currency)}
-                    </button>
-                  </td>
-                </tr>
-              ))}
-              {loading && !report ? (
-                <tr>
-                  <td colSpan={6}>Chargement du rapport…</td>
-                </tr>
-              ) : null}
-              {report && !report.payouts.length ? (
-                <tr>
-                  <td colSpan={6}>Aucun paiement sur cette période.</td>
-                </tr>
-              ) : null}
-              {!loading && !report ? (
-                <tr>
-                  <td colSpan={6}>
-                    Rapport indisponible. Vérifiez votre connexion puis réessayez.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section aria-busy={loading} className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>Sessions de caisse</h2>
-          <p>
-            Relèves par agent, mouvements en espèces et écarts. Ouvrez une fiche
-            pour consulter tous les détails.
-          </p>
-        </div>
-        <div className={styles.cashReportList}>
-          {report?.cash_sessions.map((cashSession) => (
-            <article className={styles.cashReportCard} key={cashSession.id}>
-              <div className={styles.cashReportHeading}>
-                <div>
-                  <h3>{cashSession.point.name}</h3>
-                  <span>
-                    {cashSession.point.city} · {cashSession.currency}
-                  </span>
-                </div>
-                <span
-                  className={
-                    cashSession.closed_at ? styles.statusInactive : styles.statusActive
-                  }
-                >
-                  {cashSession.closed_at ? "Clôturée" : "En cours"}
-                </span>
-              </div>
-              <div className={styles.cashReportSessionInfo}>
-                <div>
-                  <span>Ouverte par</span>
-                  <strong>{cashSession.opened_by.full_name}</strong>
-                  <small>{cashSession.opened_by.phone}</small>
-                </div>
-                <div>
-                  <span>Ouverture</span>
-                  <strong>
-                    {new Date(cashSession.opened_at).toLocaleString("fr-FR")}
-                  </strong>
-                </div>
-              </div>
-              <div className={styles.cashReportSummary}>
-                <div>
-                  <span>Fonds d’ouverture</span>
-                  <strong>
-                    {formatAmount(cashSession.opening_balance, cashSession.currency)}
-                  </strong>
-                </div>
-                <div>
-                  <span>Dépôts espèces</span>
-                  <strong>
-                    {formatAmount(cashSession.cash_deposits, cashSession.currency)}
-                  </strong>
-                </div>
-                <div>
-                  <span>Sorties espèces</span>
-                  <strong>
-                    {formatAmount(cashSession.cash_payouts, cashSession.currency)}
-                  </strong>
-                </div>
-              </div>
-              {cashSession.opening_expected_balance !== null ? (
-                <p className={styles.cashReportHandover}>
-                  Clôture précédente :{" "}
-                  {formatAmount(
-                    cashSession.opening_expected_balance,
-                    cashSession.currency,
-                  )}
-                  <span>
-                    {" "}
-                    · Écart à la relève :{" "}
-                    {formatAmount(cashSession.opening_variance, cashSession.currency)}
-                  </span>
+              {cashAlerts && !cashAlerts.alerts.length ? (
+                <p className={styles.cashAlertsClear}>
+                  Aucune alerte avec les seuils actuels.
                 </p>
               ) : null}
+            </div>
+
+            <details className={styles.softDisclosure}>
+              <summary>Régler les seuils d’alerte</summary>
+              <form
+                className={styles.cashAlertSettings}
+                onSubmit={(event) => void saveCashAlertSettings(event)}
+              >
+                <label>
+                  Écart XOF (0 = tout écart)
+                  <input
+                    min="0"
+                    onChange={(event) => setAlertThresholdXof(event.target.value)}
+                    required
+                    step="0.01"
+                    type="number"
+                    value={alertThresholdXof}
+                  />
+                </label>
+                <label>
+                  Écart XAF (0 = tout écart)
+                  <input
+                    min="0"
+                    onChange={(event) => setAlertThresholdXaf(event.target.value)}
+                    required
+                    step="0.01"
+                    type="number"
+                    value={alertThresholdXaf}
+                  />
+                </label>
+                <label>
+                  Alerter après (heures, 0 = désactivé)
+                  <input
+                    max="8760"
+                    min="0"
+                    onChange={(event) => setAlertOpenHours(event.target.value)}
+                    required
+                    step="1"
+                    type="number"
+                    value={alertOpenHours}
+                  />
+                </label>
+                <label className={styles.cashAlertReason}>
+                  Motif de la modification
+                  <input
+                    maxLength={500}
+                    minLength={3}
+                    onChange={(event) => setAlertChangeReason(event.target.value)}
+                    placeholder="Ex. tolérance adaptée à la procédure"
+                    required
+                    value={alertChangeReason}
+                  />
+                </label>
+                <button
+                  className={styles.primaryButton}
+                  disabled={alertsSaving}
+                  type="submit"
+                >
+                  {alertsSaving ? "Enregistrement…" : "Enregistrer les seuils"}
+                </button>
+              </form>
+              {cashAlerts?.settings.updated_at ? (
+                <p className={styles.cashAlertUpdated}>
+                  Modifié par{" "}
+                  {cashAlerts.settings.updated_by?.full_name ?? "un administrateur"} le{" "}
+                  {fullDateTime(cashAlerts.settings.updated_at)}
+                </p>
+              ) : null}
+            </details>
+          </section>
+
+          <section aria-busy={loading} className={styles.panel}>
+            <div className={styles.panelHeading}>
+              <h2>Sessions de caisse</h2>
+              <p>Ouvrez une session pour voir le rapprochement complet.</p>
+            </div>
+            <div className={styles.cashSessionRows}>
+              {report?.cash_sessions.map((cashSession) => {
+                const closed = Boolean(cashSession.closed_at);
+                const hasVariance =
+                  cashSession.variance !== null && cashSession.variance !== "0.00";
+                return (
+                  <button
+                    className={styles.cashSessionRow}
+                    key={cashSession.id}
+                    onClick={() => setSelectedCashSession(cashSession)}
+                    type="button"
+                  >
+                    <span
+                      aria-hidden="true"
+                      className={styles.rowDot}
+                      data-tone={closed ? "paid" : "pending"}
+                    />
+                    <span className={styles.rowMain}>
+                      <strong>
+                        {cashSession.point.name} · {cashSession.point.city}
+                      </strong>
+                      <small>
+                        {cashSession.opened_by.full_name} ·{" "}
+                        {shortDateTime(cashSession.opened_at)}
+                      </small>
+                    </span>
+                    <span className={styles.rowAside}>
+                      <strong>
+                        {closed && cashSession.variance !== null
+                          ? formatAmount(cashSession.variance, cashSession.currency)
+                          : "En cours"}
+                      </strong>
+                      <small data-tone={closed ? (hasVariance ? "pending" : "paid") : undefined}>
+                        {closed ? (hasVariance ? "Écart constaté" : "Aucun écart") : "Session active"}
+                      </small>
+                    </span>
+                    <ChevronRight aria-hidden="true" className={styles.rowChevron} size={16} />
+                  </button>
+                );
+              })}
+              {loading && !report ? <p className={styles.opsEmpty}>Chargement des sessions…</p> : null}
+              {report && !report.cash_sessions.length ? (
+                <p className={styles.opsEmpty}>Aucune session de caisse sur cette période.</p>
+              ) : null}
+              {unavailable ? (
+                <p className={styles.opsEmpty}>
+                  Rapport indisponible. Vérifiez votre connexion puis réessayez.
+                </p>
+              ) : null}
+            </div>
+
+            <details className={styles.softDisclosure}>
+              <summary>Anciennes clôtures quotidiennes</summary>
+              <p className={styles.muted}>
+                Clôtures enregistrées avant la mise en place des sessions par agent.
+              </p>
+              <div className={styles.reportTableWrap}>
+                <table className={styles.reportTable}>
+                  <thead>
+                    <tr>
+                      <th>Date</th>
+                      <th>Point</th>
+                      <th>Devise</th>
+                      <th>Agent</th>
+                      <th>Solde d’ouverture</th>
+                      <th>Dépôts espèces</th>
+                      <th>Paiements espèces</th>
+                      <th>Ajustements nets</th>
+                      <th>Solde théorique</th>
+                      <th>Compté</th>
+                      <th>Écart</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {report?.cash_closings.map((closing) => (
+                      <tr key={closing.id}>
+                        <td>{closing.business_date}</td>
+                        <td>
+                          {closing.point.name} · {closing.point.city}
+                        </td>
+                        <td>{closing.currency}</td>
+                        <td>{closing.closed_by.full_name}</td>
+                        <td>{formatAmount(closing.opening_balance, closing.currency)}</td>
+                        <td>{formatAmount(closing.cash_deposits, closing.currency)}</td>
+                        <td>{formatAmount(closing.cash_payouts, closing.currency)}</td>
+                        <td>
+                          {formatAmount(closing.adjustment_total, closing.currency)}
+                          {closing.adjustments.map((adjustment) => (
+                            <small key={adjustment.id}>
+                              {adjustment.direction === "in" ? "Entrée" : "Sortie"} ·{" "}
+                              {formatAmount(adjustment.amount, closing.currency)} ·{" "}
+                              {adjustment.reason}
+                            </small>
+                          ))}
+                        </td>
+                        <td>{formatAmount(closing.theoretical_balance, closing.currency)}</td>
+                        <td>{formatAmount(closing.counted_balance, closing.currency)}</td>
+                        <td>{formatAmount(closing.variance, closing.currency)}</td>
+                      </tr>
+                    ))}
+                    {report && !report.cash_closings.length ? (
+                      <tr>
+                        <td colSpan={11}>Aucune clôture sur cette période.</td>
+                      </tr>
+                    ) : null}
+                  </tbody>
+                </table>
+              </div>
+            </details>
+          </section>
+        </>
+      ) : null}
+
+      {/* ---------- Onglet : journal ---------- */}
+      {tab === "audit" ? (
+        <section className={styles.panel} role="tabpanel">
+          <div className={styles.panelHeading}>
+            <h2>Journal des actions sensibles</h2>
+            <p>Qui a fait quoi, quand et pourquoi, sur la période du rapport.</p>
+          </div>
+          <form
+            className={styles.auditFilters}
+            onSubmit={(event) => {
+              event.preventDefault();
+              setAuditOffset(0);
+              setAppliedAuditSearch(auditSearch.trim());
+            }}
+          >
+            <label className={styles.searchField}>
+              <Search aria-hidden="true" size={16} />
+              <input
+                aria-label="Rechercher dans le journal d’audit"
+                onChange={(event) => setAuditSearch(event.target.value)}
+                placeholder="Action, agent, point, référence, motif…"
+                type="search"
+                value={auditSearch}
+              />
+            </label>
+            <button className={styles.secondaryButton} disabled={auditLoading} type="submit">
+              Rechercher
+            </button>
+          </form>
+          <p aria-live="polite" className={styles.adminOperationsRange}>
+            {auditLoading ? "Actualisation…" : `${auditTotal} action(s) sur la période`}
+          </p>
+          {auditError ? (
+            <p className={styles.alert} role="alert">
+              {auditError}
+            </p>
+          ) : null}
+          <div className={styles.list}>
+            {auditEvents.map((event) => (
+              <article className={styles.listRow} key={event.id}>
+                <div>
+                  <strong>{event.action.replace(/_/g, " ")}</strong>
+                  <span>
+                    {event.actor.full_name} · {event.entity_type} · {event.entity_id ?? "—"}
+                  </span>
+                  <details className={styles.auditEventDetails}>
+                    <summary>Détails et motif</summary>
+                    {Object.keys(event.details).length ? (
+                      <dl>
+                        {Object.entries(event.details).map(([key, value]) => (
+                          <div key={key}>
+                            <dt>{key.replace(/_/g, " ")}</dt>
+                            <dd>
+                              {typeof value === "object" && value !== null
+                                ? JSON.stringify(value)
+                                : String(value)}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : (
+                      <p>Aucun détail complémentaire n’a été enregistré.</p>
+                    )}
+                  </details>
+                </div>
+                <time dateTime={event.created_at}>{fullDateTime(event.created_at)}</time>
+              </article>
+            ))}
+            {!auditLoading && !auditError && !auditEvents.length ? (
+              <p className={styles.opsEmpty}>Aucune action sensible sur cette période.</p>
+            ) : null}
+          </div>
+          {auditTotal > OPERATIONS_PAGE_SIZE ? (
+            <nav
+              aria-label="Pagination du journal d’audit"
+              className={styles.adminOperationsPagination}
+            >
               <button
-                className={styles.cashReportDetailsButton}
-                onClick={() => setSelectedCashSession(cashSession)}
+                className={styles.secondaryButton}
+                disabled={auditLoading || auditOffset === 0}
+                onClick={() =>
+                  setAuditOffset((offset) => Math.max(0, offset - OPERATIONS_PAGE_SIZE))
+                }
                 type="button"
               >
-                Voir les détails <ChevronRight aria-hidden="true" size={16} />
+                Précédent
               </button>
-            </article>
-          ))}
-          {loading && !report ? (
-            <p className={styles.muted}>Chargement des sessions de caisse…</p>
+              <span>
+                {Math.floor(auditOffset / OPERATIONS_PAGE_SIZE) + 1} /{" "}
+                {Math.ceil(auditTotal / OPERATIONS_PAGE_SIZE)}
+              </span>
+              <button
+                className={styles.secondaryButton}
+                disabled={auditLoading || auditOffset + OPERATIONS_PAGE_SIZE >= auditTotal}
+                onClick={() => setAuditOffset((offset) => offset + OPERATIONS_PAGE_SIZE)}
+                type="button"
+              >
+                Suivant
+              </button>
+            </nav>
           ) : null}
-          {report && !report.cash_sessions.length ? (
-            <p className={styles.muted}>Aucune session de caisse sur cette période.</p>
-          ) : null}
-          {!loading && !report ? (
-            <p className={styles.muted}>
-              Rapport indisponible. Vérifiez votre connexion puis réessayez.
-            </p>
-          ) : null}
-        </div>
-      </section>
-
-      <section className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>Anciennes clôtures quotidiennes</h2>
-          <p>
-            Historique des clôtures enregistrées avant la mise en place des sessions
-            par agent.
-          </p>
-        </div>
-        <div className={styles.reportTableWrap}>
-          <table className={styles.reportTable}>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Point</th>
-                <th>Devise</th>
-                <th>Agent</th>
-                <th>Solde d’ouverture</th>
-                <th>Dépôts espèces</th>
-                <th>Paiements espèces</th>
-                <th>Ajustements nets</th>
-                <th>Solde théorique</th>
-                <th>Compté</th>
-                <th>Écart</th>
-              </tr>
-            </thead>
-            <tbody>
-              {report?.cash_closings.map((closing) => (
-                <tr key={closing.id}>
-                  <td>{closing.business_date}</td>
-                  <td>
-                    {closing.point.name} · {closing.point.city}
-                  </td>
-                  <td>{closing.currency}</td>
-                  <td>{closing.closed_by.full_name}</td>
-                  <td>{formatAmount(closing.opening_balance, closing.currency)}</td>
-                  <td>{formatAmount(closing.cash_deposits, closing.currency)}</td>
-                  <td>{formatAmount(closing.cash_payouts, closing.currency)}</td>
-                  <td>
-                    {formatAmount(closing.adjustment_total, closing.currency)}
-                    {closing.adjustments.map((adjustment) => (
-                      <small key={adjustment.id}>
-                        {adjustment.direction === "in" ? "Entrée" : "Sortie"} ·{" "}
-                        {formatAmount(adjustment.amount, closing.currency)} ·{" "}
-                        {adjustment.reason}
-                      </small>
-                    ))}
-                  </td>
-                  <td>{formatAmount(closing.theoretical_balance, closing.currency)}</td>
-                  <td>{formatAmount(closing.counted_balance, closing.currency)}</td>
-                  <td>{formatAmount(closing.variance, closing.currency)}</td>
-                </tr>
-              ))}
-              {loading && !report ? (
-                <tr>
-                  <td colSpan={11}>Chargement du rapport…</td>
-                </tr>
-              ) : null}
-              {report && !report.cash_closings.length ? (
-                <tr>
-                  <td colSpan={11}>Aucune clôture sur cette période.</td>
-                </tr>
-              ) : null}
-              {!loading && !report ? (
-                <tr>
-                  <td colSpan={11}>
-                    Rapport indisponible. Vérifiez votre connexion puis réessayez.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
-      </section>
-
-      <section className={styles.panel}>
-        <div className={styles.panelHeading}>
-          <h2>Journal des actions sensibles</h2>
-          <p>
-            Qui a fait quoi, quand et pourquoi. La période suit les dates du rapport
-            financier.
-          </p>
-        </div>
-        <form
-          className={styles.auditFilters}
-          onSubmit={(event) => {
-            event.preventDefault();
-            setAuditOffset(0);
-            setAppliedAuditSearch(auditSearch.trim());
-          }}
-        >
-          <label className={styles.searchField}>
-            <Search aria-hidden="true" size={16} />
-            <input
-              aria-label="Rechercher dans le journal d’audit"
-              onChange={(event) => setAuditSearch(event.target.value)}
-              placeholder="Action, agent, point, référence, motif…"
-              type="search"
-              value={auditSearch}
-            />
-          </label>
-          <button className={styles.secondaryButton} disabled={auditLoading} type="submit">
-            <Search size={16} /> Rechercher
-          </button>
-        </form>
-        <p aria-live="polite" className={styles.adminOperationsRange}>
-          {auditLoading
-            ? "Actualisation du journal…"
-            : `${auditTotal} action(s) sur la période`}
-        </p>
-        {auditError ? (
-          <p className={styles.alert} role="alert">
-            {auditError}
-          </p>
-        ) : null}
-        <div className={styles.list}>
-          {auditEvents.map((event) => (
-            <article className={styles.listRow} key={event.id}>
-              <div>
-                <strong>{event.action.replace(/_/g, " ")}</strong>
-                <span>
-                  {event.actor.full_name} · {event.entity_type} ·{" "}
-                  {event.entity_id ?? "—"}
-                </span>
-                <details className={styles.auditEventDetails}>
-                  <summary>Voir les détails et le motif</summary>
-                  {Object.keys(event.details).length ? (
-                    <dl>
-                      {Object.entries(event.details).map(([key, value]) => (
-                        <div key={key}>
-                          <dt>{key.replace(/_/g, " ")}</dt>
-                          <dd>
-                            {typeof value === "object" && value !== null
-                              ? JSON.stringify(value)
-                              : String(value)}
-                          </dd>
-                        </div>
-                      ))}
-                    </dl>
-                  ) : (
-                    <p>Aucun détail complémentaire n’a été enregistré.</p>
-                  )}
-                </details>
-              </div>
-              <time dateTime={event.created_at}>
-                {new Date(event.created_at).toLocaleString("fr-FR")}
-              </time>
-            </article>
-          ))}
-          {!auditLoading && !auditError && !auditEvents.length ? (
-            <p className={styles.muted}>
-              Aucune action sensible enregistrée sur cette période.
-            </p>
-          ) : null}
-        </div>
-        {auditTotal > OPERATIONS_PAGE_SIZE ? (
-          <nav
-            aria-label="Pagination du journal d’audit"
-            className={styles.adminOperationsPagination}
-          >
-            <button
-              className={styles.secondaryButton}
-              disabled={auditLoading || auditOffset === 0}
-              onClick={() =>
-                setAuditOffset((offset) => Math.max(0, offset - OPERATIONS_PAGE_SIZE))
-              }
-              type="button"
-            >
-              Précédent
-            </button>
-            <span>
-              Page {Math.floor(auditOffset / OPERATIONS_PAGE_SIZE) + 1} sur{" "}
-              {Math.ceil(auditTotal / OPERATIONS_PAGE_SIZE)}
-            </span>
-            <button
-              className={styles.secondaryButton}
-              disabled={
-                auditLoading || auditOffset + OPERATIONS_PAGE_SIZE >= auditTotal
-              }
-              onClick={() =>
-                setAuditOffset((offset) => offset + OPERATIONS_PAGE_SIZE)
-              }
-              type="button"
-            >
-              Suivant
-            </button>
-          </nav>
-        ) : null}
-      </section>
+        </section>
+      ) : null}
 
       <AdminCashSessionDetailsDialog
         cashSession={selectedCashSession}
@@ -1644,25 +1832,16 @@ export function AdminCashSessionDetailsDialog({
   onClose: () => void;
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (!dialog) return;
-    if (cashSession && !dialog.open) dialog.showModal();
-    if (!cashSession && dialog.open) dialog.close();
-  }, [cashSession]);
+  useDialogSync(dialogRef, cashSession !== null);
 
   return (
     <dialog
       aria-labelledby="admin-cash-session-title"
       className={styles.cashSessionDialog}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") {
-          event.preventDefault();
-          onClose();
-        }
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
       }}
-      onCancel={onClose}
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -1672,16 +1851,14 @@ export function AdminCashSessionDetailsDialog({
         <div className={styles.cashSessionDialogContent}>
           <header className={styles.cashSessionDialogHeader}>
             <div>
-              <p>FICHE DE CAISSE · {cashSession.currency}</p>
+              <p>Fiche de caisse · {cashSession.currency}</p>
               <h2 id="admin-cash-session-title">{cashSession.point.name}</h2>
               <span>
                 {cashSession.point.city} · Session {cashSession.id.slice(0, 8)}
               </span>
             </div>
             <span
-              className={
-                cashSession.closed_at ? styles.statusInactive : styles.statusActive
-              }
+              className={cashSession.closed_at ? styles.statusInactive : styles.statusActive}
             >
               {cashSession.closed_at ? "Clôturée" : "En cours"}
             </span>
@@ -1694,92 +1871,28 @@ export function AdminCashSessionDetailsDialog({
               <X aria-hidden="true" size={18} />
             </button>
           </header>
+
           <section className={styles.cashSessionDialogSection}>
-            <h3>Équipe et horaires</h3>
+            <h3>Rapprochement</h3>
             <div className={styles.cashSessionDialogGrid}>
               <div>
-                <span>Ouverte par</span>
-                <strong>{cashSession.opened_by.full_name}</strong>
-                <small>{cashSession.opened_by.phone}</small>
-              </div>
-              <div>
-                <span>Ouverture</span>
-                <strong>
-                  {new Date(cashSession.opened_at).toLocaleString("fr-FR")}
-                </strong>
-              </div>
-              <div>
-                <span>Fermée par</span>
-                <strong>{cashSession.closed_by?.full_name ?? "Session toujours active"}</strong>
-              </div>
-              <div>
-                <span>Clôture</span>
-                <strong>
-                  {cashSession.closed_at
-                    ? new Date(cashSession.closed_at).toLocaleString("fr-FR")
-                    : "—"}
-                </strong>
-              </div>
-            </div>
-          </section>
-          <section className={styles.cashSessionDialogSection}>
-            <h3>Rapprochement de caisse</h3>
-            <div className={styles.cashSessionDialogGrid}>
-              <div>
-                <span>Fonds compté à l’ouverture</span>
-                <strong>
-                  {formatAmount(cashSession.opening_balance, cashSession.currency)}
-                </strong>
-              </div>
-              <div>
-                <span>Clôture précédente</span>
-                <strong>
-                  {cashSession.opening_expected_balance === null
-                    ? "Première session"
-                    : formatAmount(
-                        cashSession.opening_expected_balance,
-                        cashSession.currency,
-                      )}
-                </strong>
-              </div>
-              <div>
-                <span>Écart à la relève</span>
-                <strong>
-                  {formatAmount(cashSession.opening_variance, cashSession.currency)}
-                </strong>
+                <span>Fonds à l’ouverture</span>
+                <strong>{formatAmount(cashSession.opening_balance, cashSession.currency)}</strong>
               </div>
               <div>
                 <span>Dépôts espèces</span>
-                <strong>
-                  {formatAmount(cashSession.cash_deposits, cashSession.currency)}
-                </strong>
+                <strong>{formatAmount(cashSession.cash_deposits, cashSession.currency)}</strong>
               </div>
               <div>
                 <span>Paiements et remboursements</span>
-                <strong>
-                  {formatAmount(cashSession.cash_payouts, cashSession.currency)}
-                </strong>
-              </div>
-              <div>
-                <span>Ajustements nets</span>
-                <strong>
-                  {cashSession.adjustment_total === null
-                    ? "—"
-                    : formatAmount(
-                        cashSession.adjustment_total,
-                        cashSession.currency,
-                      )}
-                </strong>
+                <strong>{formatAmount(cashSession.cash_payouts, cashSession.currency)}</strong>
               </div>
               <div>
                 <span>Solde théorique</span>
                 <strong>
                   {cashSession.theoretical_balance === null
                     ? "Session en cours"
-                    : formatAmount(
-                        cashSession.theoretical_balance,
-                        cashSession.currency,
-                      )}
+                    : formatAmount(cashSession.theoretical_balance, cashSession.currency)}
                 </strong>
               </div>
               <div>
@@ -1800,15 +1913,62 @@ export function AdminCashSessionDetailsDialog({
               </div>
             </div>
           </section>
+
           <section className={styles.cashSessionDialogSection}>
-            <h3>Ajustements motivés</h3>
+            <h3>Équipe et horaires</h3>
+            <div className={styles.cashSessionDialogGrid}>
+              <div>
+                <span>Ouverte par</span>
+                <strong>{cashSession.opened_by.full_name}</strong>
+                <small>{cashSession.opened_by.phone}</small>
+              </div>
+              <div>
+                <span>Ouverture</span>
+                <strong>{fullDateTime(cashSession.opened_at)}</strong>
+              </div>
+              <div>
+                <span>Fermée par</span>
+                <strong>{cashSession.closed_by?.full_name ?? "Session toujours active"}</strong>
+              </div>
+              <div>
+                <span>Clôture</span>
+                <strong>
+                  {cashSession.closed_at ? fullDateTime(cashSession.closed_at) : "—"}
+                </strong>
+              </div>
+            </div>
+          </section>
+
+          <details className={styles.softDisclosure}>
+            <summary>Relève et ajustements</summary>
+            <div className={styles.cashSessionDialogGrid}>
+              <div>
+                <span>Clôture précédente</span>
+                <strong>
+                  {cashSession.opening_expected_balance === null
+                    ? "Première session"
+                    : formatAmount(cashSession.opening_expected_balance, cashSession.currency)}
+                </strong>
+              </div>
+              <div>
+                <span>Écart à la relève</span>
+                <strong>{formatAmount(cashSession.opening_variance, cashSession.currency)}</strong>
+              </div>
+              <div>
+                <span>Ajustements nets</span>
+                <strong>
+                  {cashSession.adjustment_total === null
+                    ? "—"
+                    : formatAmount(cashSession.adjustment_total, cashSession.currency)}
+                </strong>
+              </div>
+            </div>
             {cashSession.adjustments.length ? (
               <ul className={styles.cashReportAdjustments}>
                 {cashSession.adjustments.map((adjustment) => (
                   <li key={adjustment.id}>
                     {adjustment.direction === "in" ? "Entrée" : "Sortie"} ·{" "}
-                    {formatAmount(adjustment.amount, cashSession.currency)} ·{" "}
-                    {adjustment.reason}
+                    {formatAmount(adjustment.amount, cashSession.currency)} · {adjustment.reason}
                   </li>
                 ))}
               </ul>
@@ -1817,9 +1977,10 @@ export function AdminCashSessionDetailsDialog({
                 Aucun ajustement enregistré pour cette session.
               </p>
             )}
-          </section>
+          </details>
+
           <footer className={styles.cashSessionDialogFooter}>
-            <button className={styles.primaryButton} onClick={onClose} type="button">
+            <button className={styles.secondaryButton} onClick={onClose} type="button">
               Fermer
             </button>
           </footer>

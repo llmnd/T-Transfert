@@ -85,7 +85,9 @@
 .sidebarRecentToggle > svg:last-child { color: #8791a0; transition: transform .18s ease; }
 .sidebarRecentExpanded { transform: rotate(90deg); }
 .sidebarRecentList { display: grid; max-height: min(38vh, 360px); gap: 7px; margin-top: 8px; overflow-y: auto; padding: 2px 4px 2px 0; scrollbar-width: thin; }
-.sidebarRecentItem { display: grid; min-width: 0; gap: 5px; padding: 9px; border: 1px solid #eceef2; border-radius: 8px; background: #fff; }
+.sidebarRecentItem { display: grid; width: 100%; min-width: 0; gap: 5px; padding: 9px; border: 1px solid #eceef2; border-radius: 8px; background: #fff; font: inherit; text-align: left; cursor: pointer; transition: background-color .18s ease, border-color .18s ease, transform .18s ease; }
+.sidebarRecentItem:hover { border-color: #cbd4e8; background: #f7f8fb; }
+.sidebarRecentItem:focus-visible { outline: 2px solid #455b96; outline-offset: 2px; }
 .sidebarRecentItemHeading { display: flex; min-width: 0; align-items: center; justify-content: space-between; gap: 6px; }
 .sidebarRecentItemHeading strong { overflow: hidden; color: #34425e; font-size: 9px; text-overflow: ellipsis; white-space: nowrap; }
 .sidebarRecentItemHeading > span { flex: 0 0 auto; padding: 3px 6px; border-radius: 10px; font-size: 8px; font-weight: 650; }

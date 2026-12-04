@@ -140,6 +140,7 @@ function Pagination({
 /* -------------------------------------------------------------------------- */
 
 export function AgentOperationsPanel({
+  focusedOperationId,
   items,
   limit,
   loading,
@@ -154,6 +155,7 @@ export function AgentOperationsPanel({
   total,
   fixedStatus,
 }: {
+  focusedOperationId: string | null;
   items: TransferOperation[];
   limit: number;
   loading: boolean;
@@ -241,7 +243,11 @@ export function AgentOperationsPanel({
 
       <div className={styles.adminOperationsList}>
         {items.map((operation) => (
-          <details className={styles.staffTransferDisclosure} key={operation.id}>
+          <details
+            className={styles.staffTransferDisclosure}
+            key={operation.id}
+            open={operation.id === focusedOperationId}
+          >
             <TransferCompactSummary
               actionLabel="Détails et reçu"
               operation={operation}

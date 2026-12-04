@@ -138,6 +138,7 @@ export function SecureWorkspace({
   const [agentHistorySearch, setAgentHistorySearch] = useState("");
   const [agentHistoryStatus, setAgentHistoryStatus] =
     useState<AgentOperationStatusFilter>("all");
+  const [focusedAgentOperationId, setFocusedAgentOperationId] = useState<string | null>(null);
   const adminOperationsRequestId = useRef(0);
   const agentHistoryRequestId = useRef(0);
   const [teamPhoneCountry, setTeamPhoneCountry] = useState<CountryCode>("SN");
@@ -368,12 +369,24 @@ export function SecureWorkspace({
   }
 
   function navigateAgentHistory(nextPage: "agent-operations" | "agent-paid") {
+    setFocusedAgentOperationId(null);
     setPage(nextPage);
     void loadAgentHistory(
       0,
       agentHistorySearch,
       nextPage === "agent-paid" ? "paid" : agentHistoryStatus,
     );
+  }
+
+  function openRecentAgentOperation(operation: TransferOperation) {
+    setRecentOperationsOpen(false);
+    setFocusedAgentOperationId(operation.id);
+    setAgentHistorySearch(operation.receipt_number);
+    setAgentHistoryStatus("all");
+    setPage("agent-operations");
+    setNotice("");
+    setError("");
+    void loadAgentHistory(0, operation.receipt_number, "all");
   }
 
   async function cancelAdminOperation(operationId: string, reason: string) {
@@ -978,6 +991,7 @@ export function SecureWorkspace({
               className={page === item.id ? styles.navActive : ""}
               key={item.id}
               onClick={() => {
+                setFocusedAgentOperationId(null);
                 setPage(item.id);
                 setNotice("");
                 setError("");
@@ -1023,7 +1037,13 @@ export function SecureWorkspace({
               >
                 {recentOperations.length ? (
                   recentOperations.map((operation) => (
-                    <article className={styles.sidebarRecentItem} key={operation.id}>
+                    <button
+                      aria-label={`Ouvrir l’opération ${operation.receipt_number}`}
+                      className={styles.sidebarRecentItem}
+                      key={operation.id}
+                      onClick={() => openRecentAgentOperation(operation)}
+                      type="button"
+                    >
                       <div className={styles.sidebarRecentItemHeading}>
                         <strong>{operation.receipt_number}</strong>
                         <span
@@ -1052,7 +1072,7 @@ export function SecureWorkspace({
                         {operation.source_point.city} →{" "}
                         {operation.destination_point.city}
                       </small>
-                    </article>
+                    </button>
                   ))
                 ) : (
                   <p className={styles.sidebarRecentEmpty}>
@@ -1803,11 +1823,13 @@ export function SecureWorkspace({
         {(page === "agent-operations" || page === "agent-paid") &&
         user.role === "agent" ? (
           <AgentOperationsPanel
+            focusedOperationId={focusedAgentOperationId}
             items={agentHistoryOperations}
             limit={OPERATIONS_PAGE_SIZE}
             loading={agentHistoryLoading}
             offset={agentHistoryOffset}
             onApplyFilters={(search, statusFilter) => {
+              setFocusedAgentOperationId(null);
               setAgentHistorySearch(search);
               if (page === "agent-operations") setAgentHistoryStatus(statusFilter);
               void loadAgentHistory(
@@ -1823,13 +1845,17 @@ export function SecureWorkspace({
               )
             }
             onPageChange={(offset) => {
+              setFocusedAgentOperationId(null);
               void loadAgentHistory(
                 offset,
                 agentHistorySearch,
                 page === "agent-paid" ? "paid" : agentHistoryStatus,
               );
             }}
-            onSearchChange={setAgentHistorySearch}
+            onSearchChange={(search) => {
+              setFocusedAgentOperationId(null);
+              setAgentHistorySearch(search);
+            }}
             onStatusChange={setAgentHistoryStatus}
             search={agentHistorySearch}
             statusFilter={page === "agent-paid" ? "paid" : agentHistoryStatus}
