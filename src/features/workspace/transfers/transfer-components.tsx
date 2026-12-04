@@ -5,7 +5,7 @@ import { FeedbackNotificationView } from "@/features/workspace/ui";
 import { useFeedbackNotification } from "@/features/workspace/hooks";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { Download, MessageCircle, Printer, QrCode, X } from "lucide-react";
+import { ChevronRight, Download, MessageCircle, Printer, QrCode, X } from "lucide-react";
 import QRCode from "qrcode";
 import { apiFetch } from "@/lib/api";
 import { type Locale } from "@/lib/types";
@@ -93,6 +93,50 @@ export function OperationDetails({ operation, clientView = false }: { operation:
         </ol>
       ) : null}
     </div>
+  );
+}
+
+export function TransferCompactSummary({
+  actionLabel,
+  operation,
+}: {
+  actionLabel: string;
+  operation: TransferOperation;
+}) {
+  const statusClass =
+    operation.status === "paid"
+      ? styles.statusActive
+      : operation.status === "awaiting_payout" ||
+          operation.status === "cancelled_pending_refund"
+        ? styles.statusBadge
+        : styles.statusInactive;
+
+  return (
+    <summary className={styles.staffTransferSummary}>
+      <span className={styles.staffTransferTopline}>
+        <strong>{operation.receipt_number}</strong>
+        <span className={statusClass}>{operationStatus(operation.status)}</span>
+      </span>
+      <span className={styles.staffTransferRoute}>
+        {operation.source_point.city} <span aria-hidden="true">→</span>{" "}
+        {operation.destination_point.city}
+      </span>
+      <span className={styles.staffTransferPeople}>
+        {operation.sender_name} <span aria-hidden="true">→</span>{" "}
+        {operation.recipient_name}
+      </span>
+      <span className={styles.staffTransferBottomline}>
+        <span>
+          <strong>
+            {formatAmount(operation.amount_to_receive, operation.destination_currency)}
+          </strong>
+          <small>{new Date(operation.created_at).toLocaleString("fr-FR")}</small>
+        </span>
+        <span className={styles.staffTransferAction}>
+          {actionLabel} <ChevronRight size={17} aria-hidden="true" />
+        </span>
+      </span>
+    </summary>
   );
 }
 

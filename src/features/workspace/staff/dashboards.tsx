@@ -1,9 +1,45 @@
 "use client";
 
-import { formatDayLabel, type AdminDashboardStats, type AgentDashboardStats, type WorkspacePage } from "@/features/workspace/core";
+import {
+  formatDayLabel,
+  type AdminDashboardStats,
+  type AgentDashboardStats,
+  type WorkspacePage,
+} from "@/features/workspace/core";
 import { type ReactNode } from "react";
-import { BadgePercent, ChevronRight, Clock3, MapPin, Plus, QrCode, ReceiptText, TrendingUp, UserRound, UsersRound } from "lucide-react";
+import {
+  BadgePercent,
+  ChevronRight,
+  Clock3,
+  MapPin,
+  Plus,
+  QrCode,
+  ReceiptText,
+  TrendingUp,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import styles from "@/features/workspace/styles";
+
+const nf = (value: number) => value.toLocaleString("fr-FR");
+
+type StatusCounts = {
+  awaiting_payout: number;
+  paid_operations: number;
+  cancelled_operations: number;
+};
+
+function buildStatusItems(stats: StatusCounts) {
+  return [
+    { label: "En attente de retrait", value: stats.awaiting_payout, tone: "pending" },
+    { label: "Payés", value: stats.paid_operations, tone: "paid" },
+    { label: "Annulés", value: stats.cancelled_operations, tone: "cancelled" },
+  ];
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                   ADMIN                                    */
+/* -------------------------------------------------------------------------- */
 
 export function AdminDashboard({
   stats,
@@ -16,48 +52,99 @@ export function AdminDashboard({
 }) {
   if (!stats && loading) return null;
   if (!stats) {
-    return <p className={styles.muted}>Les statistiques ne sont pas disponibles. Actualisez pour réessayer.</p>;
+    return (
+      <p className={styles.muted}>
+        Les statistiques ne sont pas disponibles. Actualisez pour réessayer.
+      </p>
+    );
   }
 
-  const statusItems = [
-    { label: "En attente de retrait", value: stats.awaiting_payout, tone: "pending" },
-    { label: "Payés", value: stats.paid_operations, tone: "paid" },
-    { label: "Annulés", value: stats.cancelled_operations, tone: "cancelled" },
-  ];
+  const pending = stats.awaiting_payout;
 
   return (
     <div className={styles.dashboardStack}>
-      <section className={styles.dashboardWelcome}>
-        <div>
-          <p>TABLEAU DE BORD ADMINISTRATEUR</p>
-          <h2>Vue claire sur votre réseau</h2>
-          <span>Indicateurs calculés à partir des données enregistrées dans T‑Transfert.</span>
-        </div>
-        <div className={styles.dashboardWelcomeMeta}>
-          <span>{stats.active_assignments} affectation(s) active(s)</span>
-          <span>{stats.active_points} point(s) actif(s)</span>
-        </div>
-      </section>
+
+      {pending > 0 ? (
+        <AttentionCard
+          actionLabel="Voir les transferts"
+          onClick={() => onNavigate("admin-operations")}
+          text="Ces transferts n’ont pas encore été retirés par le bénéficiaire."
+          title={`${nf(pending)} transfert${pending > 1 ? "s" : ""} en attente de retrait`}
+        />
+      ) : null}
+
       <div className={styles.dashboardMetrics}>
-        <DashboardMetric label="Clients" value={stats.clients} icon={<UsersRound size={18} />} onClick={() => onNavigate("clients")} />
-        <DashboardMetric label="Agents actifs" value={stats.agents} icon={<UserRound size={18} />} onClick={() => onNavigate("agents")} />
-        <DashboardMetric label="Points actifs" value={stats.active_points} icon={<MapPin size={18} />} onClick={() => onNavigate("points")} />
-        <DashboardMetric label="Transferts enregistrés" value={stats.total_operations} icon={<ReceiptText size={18} />} onClick={() => onNavigate("admin-operations")} />
+        <DashboardMetric
+          icon={<UsersRound size={18} />}
+          label="Clients"
+          onClick={() => onNavigate("clients")}
+          value={stats.clients}
+        />
+        <DashboardMetric
+          icon={<UserRound size={18} />}
+          label="Agents actifs"
+          onClick={() => onNavigate("agents")}
+          value={stats.agents}
+        />
+        <DashboardMetric
+          icon={<MapPin size={18} />}
+          label="Points actifs"
+          onClick={() => onNavigate("points")}
+          value={stats.active_points}
+        />
+        <DashboardMetric
+          icon={<ReceiptText size={18} />}
+          label="Transferts"
+          onClick={() => onNavigate("admin-operations")}
+          value={stats.total_operations}
+        />
       </div>
+
       <div className={styles.dashboardCharts}>
         <DailyOperationsChart data={stats.last_seven_days} />
-        <OperationStatusChart total={stats.total_operations} items={statusItems} />
+        <OperationStatusChart
+          items={buildStatusItems(stats)}
+          total={stats.total_operations}
+        />
       </div>
-      <section className={styles.dashboardShortcuts}>
-        <div><strong>Accès rapide</strong><span>Gérez les éléments essentiels de votre réseau.</span></div>
-        <button className={styles.secondaryButton} onClick={() => onNavigate("clients")} type="button"><UsersRound size={16} /> Clients</button>
-        <button className={styles.secondaryButton} onClick={() => onNavigate("admin-operations")} type="button"><ReceiptText size={16} /> Transferts</button>
-        <button className={styles.secondaryButton} onClick={() => onNavigate("agents")} type="button"><MapPin size={16} /> Affectations</button>
-        <button className={styles.secondaryButton} onClick={() => onNavigate("pricing")} type="button"><BadgePercent size={16} /> Tarifs</button>
-      </section>
+
+      <nav aria-label="Accès rapide" className={styles.quickActions}>
+        <button
+          className={styles.quickAction}
+          onClick={() => onNavigate("clients")}
+          type="button"
+        >
+          <UsersRound size={16} /> Clients
+        </button>
+        <button
+          className={styles.quickAction}
+          onClick={() => onNavigate("admin-operations")}
+          type="button"
+        >
+          <ReceiptText size={16} /> Transferts
+        </button>
+        <button
+          className={styles.quickAction}
+          onClick={() => onNavigate("agents")}
+          type="button"
+        >
+          <MapPin size={16} /> Affectations
+        </button>
+        <button
+          className={styles.quickAction}
+          onClick={() => onNavigate("pricing")}
+          type="button"
+        >
+          <BadgePercent size={16} /> Tarifs
+        </button>
+      </nav>
     </div>
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/*                                   AGENT                                    */
+/* -------------------------------------------------------------------------- */
 
 export function AgentDashboard({
   stats,
@@ -70,41 +157,128 @@ export function AgentDashboard({
 }) {
   if (!stats && loading) return null;
   if (!stats) {
-    return <p className={styles.muted}>Les statistiques de votre espace ne sont pas disponibles. Actualisez pour réessayer.</p>;
+    return (
+      <p className={styles.muted}>
+        Les statistiques de votre espace ne sont pas disponibles. Actualisez pour
+        réessayer.
+      </p>
+    );
   }
-  const statusItems = [
-    { label: "En attente de retrait", value: stats.awaiting_payout, tone: "pending" },
-    { label: "Payés", value: stats.paid_operations, tone: "paid" },
-    { label: "Annulés", value: stats.cancelled_operations, tone: "cancelled" },
-  ];
+
+  const pending = stats.awaiting_payout;
 
   return (
     <div className={styles.dashboardStack}>
-      <section className={`${styles.dashboardWelcome} ${styles.agentWelcome}`}>
-        <div>
-          <p>ESPACE AGENT</p>
-          <h2>Votre activité, en un coup d’œil</h2>
-          <span>Statistiques complètes des opérations liées à vos points de vente actifs.</span>
-        </div>
-        <div className={styles.agentDashboardActions}>
-          <button className={styles.dashboardPrimaryAction} onClick={() => onNavigate("operations")} type="button"><Plus size={17} /> Nouveau dépôt</button>
-          <button className={styles.dashboardLightAction} onClick={() => onNavigate("payouts")} type="button"><QrCode size={17} /> Scanner un retrait</button>
-        </div>
-      </section>
-      <div className={styles.dashboardMetrics}>
-        <DashboardMetric label="Opérations totales" value={stats.total_operations} icon={<ReceiptText size={18} />} onClick={() => onNavigate("agent-operations")} />
-        <DashboardMetric label="À traiter" value={stats.awaiting_payout} icon={<Clock3 size={18} />} onClick={() => onNavigate("payouts")} />
-        <DashboardMetric label="Paiements confirmés" value={stats.paid_operations} icon={<TrendingUp size={18} />} onClick={() => onNavigate("agent-paid")} />
-        <DashboardMetric label="Points affectés" value={stats.assigned_points} icon={<MapPin size={18} />} onClick={() => onNavigate("agent-points")} />
+      <header className={styles.dashboardIntro}>
+        <h2>Que souhaitez-vous faire ?</h2>
+        <p>Vos deux actions principales, à portée de pouce.</p>
+      </header>
+
+      <div className={styles.actionTiles}>
+        <button
+          className={`${styles.actionTile} ${styles.actionTilePrimary}`}
+          onClick={() => onNavigate("operations")}
+          type="button"
+        >
+          <span className={styles.actionTileIcon}>
+            <Plus size={22} />
+          </span>
+          <strong>Nouveau dépôt</strong>
+          <span>Enregistrer un transfert</span>
+        </button>
+        <button
+          className={styles.actionTile}
+          onClick={() => onNavigate("payouts")}
+          type="button"
+        >
+          <span className={styles.actionTileIcon}>
+            <QrCode size={22} />
+          </span>
+          <strong>Scanner un retrait</strong>
+          <span>Valider un paiement</span>
+        </button>
       </div>
+
+      {pending > 0 ? (
+        <AttentionCard
+          actionLabel="Traiter"
+          onClick={() => onNavigate("payouts")}
+          text="Des bénéficiaires attendent leur argent sur vos points."
+          title={`${nf(pending)} retrait${pending > 1 ? "s" : ""} à traiter`}
+        />
+      ) : null}
+
+      <div className={styles.dashboardMetrics}>
+        <DashboardMetric
+          icon={<ReceiptText size={18} />}
+          label="Opérations"
+          onClick={() => onNavigate("agent-operations")}
+          value={stats.total_operations}
+        />
+        <DashboardMetric
+          icon={<Clock3 size={18} />}
+          label="À traiter"
+          onClick={() => onNavigate("payouts")}
+          value={stats.awaiting_payout}
+        />
+        <DashboardMetric
+          icon={<TrendingUp size={18} />}
+          label="Payées"
+          onClick={() => onNavigate("agent-paid")}
+          value={stats.paid_operations}
+        />
+        <DashboardMetric
+          icon={<MapPin size={18} />}
+          label="Points affectés"
+          onClick={() => onNavigate("agent-points")}
+          value={stats.assigned_points}
+        />
+      </div>
+
       <div className={styles.dashboardCharts}>
         <DailyOperationsChart data={stats.last_seven_days} />
-        <OperationStatusChart total={stats.total_operations} items={statusItems} />
+        <OperationStatusChart
+          items={buildStatusItems(stats)}
+          total={stats.total_operations}
+        />
       </div>
+
       <p className={styles.dashboardNote}>
-        Les paiements Wave s’effectuent dans l’application Wave. Après l’envoi, enregistrez la référence ici pour garder une trace vérifiable.
+        Les paiements Wave s’effectuent dans l’application Wave. Après l’envoi,
+        enregistrez la référence ici pour garder une trace vérifiable.
       </p>
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               SHARED PIECES                                */
+/* -------------------------------------------------------------------------- */
+
+function AttentionCard({
+  title,
+  text,
+  actionLabel,
+  onClick,
+}: {
+  title: string;
+  text: string;
+  actionLabel: string;
+  onClick: () => void;
+}) {
+  return (
+    <section className={styles.attentionCard}>
+      <span aria-hidden="true" className={styles.attentionIcon}>
+        <Clock3 size={20} />
+      </span>
+      <div className={styles.attentionText}>
+        <strong>{title}</strong>
+        <span>{text}</span>
+      </div>
+      <button className={styles.attentionAction} onClick={onClick} type="button">
+        {actionLabel} <ChevronRight size={16} />
+      </button>
+    </section>
   );
 }
 
@@ -122,13 +296,22 @@ export function DashboardMetric({
   const content = (
     <>
       <span className={styles.dashboardMetricIcon}>{icon}</span>
+      <strong>{nf(value)}</strong>
       <span className={styles.dashboardMetricLabel}>{label}</span>
-      <strong>{value.toLocaleString("fr-FR")}</strong>
-      {onClick ? <span className={styles.dashboardMetricLink}>Voir le détail <ChevronRight size={14} /></span> : null}
+      {onClick ? (
+        <ChevronRight
+          aria-hidden="true"
+          className={styles.dashboardMetricChevron}
+          size={16}
+        />
+      ) : null}
     </>
   );
+
   return onClick ? (
-    <button className={styles.dashboardMetric} onClick={onClick} type="button">{content}</button>
+    <button className={styles.dashboardMetric} onClick={onClick} type="button">
+      {content}
+    </button>
   ) : (
     <article className={styles.dashboardMetric}>{content}</article>
   );
@@ -140,39 +323,51 @@ export function DailyOperationsChart({
   data: AdminDashboardStats["last_seven_days"];
 }) {
   const maximum = Math.max(1, ...data.map((point) => point.total));
-  const plotHeight = 136;
-  const baseline = 174;
+  const weekTotal = data.reduce((sum, point) => sum + point.total, 0);
+  const weekPaid = data.reduce((sum, point) => sum + point.paid, 0);
+
   return (
     <section className={styles.dashboardChartCard}>
       <div className={styles.dashboardChartHeading}>
-        <div><h3>Activité récente</h3><p>Nombre de transferts sur les 7 derniers jours</p></div>
-        <span className={styles.chartPeriod}>7 jours</span>
+        <h3>Cette semaine</h3>
+        <p>
+          {nf(weekTotal)} transfert{weekTotal > 1 ? "s" : ""}, dont {nf(weekPaid)}{" "}
+          payé{weekPaid > 1 ? "s" : ""}
+        </p>
+      </div>
+      <div
+        aria-label="Transferts des sept derniers jours"
+        className={styles.barChart}
+        role="img"
+      >
+        {data.map((point) => (
+          <div className={styles.barCol} key={point.day}>
+            <span className={styles.barValue}>{point.total || ""}</span>
+            <div className={styles.barTrack}>
+              {point.total > 0 ? (
+                <div
+                  className={styles.barTotal}
+                  style={{ height: `${(point.total / maximum) * 100}%` }}
+                >
+                  <div
+                    className={styles.barPaid}
+                    style={{ height: `${(point.paid / point.total) * 100}%` }}
+                  />
+                </div>
+              ) : null}
+            </div>
+            <span className={styles.barDay}>{formatDayLabel(point.day)}</span>
+          </div>
+        ))}
       </div>
       <div className={styles.chartLegend}>
-        <span><i className={styles.legendPaid} /> Payés</span>
-        <span><i className={styles.legendPending} /> Autres statuts</span>
+        <span>
+          <i className={styles.legendPaid} /> Payés
+        </span>
+        <span>
+          <i className={styles.legendPending} /> Autres
+        </span>
       </div>
-      <svg aria-label="Graphique des transferts des sept derniers jours" className={styles.dailyChart} role="img" viewBox="0 0 680 220">
-        <title>Transferts créés et payés par jour</title>
-        {[0, 1, 2, 3].map((line) => {
-          const y = baseline - (plotHeight / 3) * line;
-          return <line key={line} x1="30" x2="660" y1={y} y2={y} className={styles.chartGridLine} />;
-        })}
-        {data.map((point, index) => {
-          const x = 49 + index * 89;
-          const totalHeight = (point.total / maximum) * plotHeight;
-          const paidHeight = (point.paid / maximum) * plotHeight;
-          const otherHeight = totalHeight - paidHeight;
-          return (
-            <g key={point.day}>
-              {otherHeight > 0 ? <rect className={styles.chartOtherBar} height={otherHeight} rx="5" width="38" x={x} y={baseline - totalHeight} /> : null}
-              {paidHeight > 0 ? <rect className={styles.chartPaidBar} height={paidHeight} rx="5" width="38" x={x} y={baseline - paidHeight} /> : null}
-              <text className={styles.chartValue} textAnchor="middle" x={x + 19} y={Math.max(20, baseline - totalHeight - 8)}>{point.total || ""}</text>
-              <text className={styles.chartDay} textAnchor="middle" x={x + 19} y="202">{formatDayLabel(point.day)}</text>
-            </g>
-          );
-        })}
-      </svg>
     </section>
   );
 }
@@ -187,22 +382,41 @@ export function OperationStatusChart({
   return (
     <section className={styles.dashboardChartCard}>
       <div className={styles.dashboardChartHeading}>
-        <div><h3>État des opérations</h3><p>Répartition selon le statut courant</p></div>
+        <h3>Répartition</h3>
+        <p>{nf(total)} opération(s) au total</p>
       </div>
-      <div className={styles.statusChartTotal}><strong>{total.toLocaleString("fr-FR")}</strong><span>opérations au total</span></div>
-      <div className={styles.statusChartRows}>
+      <div
+        aria-label="Répartition des opérations par statut"
+        className={styles.statusBar}
+        role="img"
+      >
+        {total === 0 ? (
+          <span className={styles.statusBarEmpty} />
+        ) : (
+          items
+            .filter((item) => item.value > 0)
+            .map((item) => (
+              <span
+                data-tone={item.tone}
+                key={item.label}
+                style={{ flexGrow: item.value }}
+              />
+            ))
+        )}
+      </div>
+      <ul className={styles.statusLegend}>
         {items.map((item) => {
-          const percentage = total ? (item.value / total) * 100 : 0;
+          const percentage = total ? Math.round((item.value / total) * 100) : 0;
           return (
-            <div className={styles.statusChartRow} key={item.label}>
-              <div><span>{item.label}</span><strong>{item.value.toLocaleString("fr-FR")}</strong></div>
-              <div aria-label={`${Math.round(percentage)} %`} className={styles.statusTrack}>
-                <span className={styles[`statusFill_${item.tone}`]} style={{ width: `${percentage}%` }} />
-              </div>
-            </div>
+            <li key={item.label}>
+              <i data-tone={item.tone} />
+              <span>{item.label}</span>
+              <small>{percentage} %</small>
+              <strong>{nf(item.value)}</strong>
+            </li>
           );
         })}
-      </div>
+      </ul>
     </section>
   );
 }

@@ -229,6 +229,64 @@
 @media (max-width: 380px) {
   .appShell[data-theme="dark"] .phoneCountryPicker select { font-size: 9px; }
 }
+
+.appShell[data-theme] .authPage {
+  min-height: 100svh;
+  padding: clamp(18px, 3.2vw, 48px);
+  gap: clamp(24px, 4vw, 68px);
+  background: transparent;
+  color: var(--tt-text);
+}
+.appShell[data-theme] .authStory {
+  min-height: calc(100svh - clamp(36px, 6.4vw, 96px));
+  border-radius: 30px;
+  background:
+    radial-gradient(560px 340px at 100% 0%, rgb(99 132 218 / 18%), transparent 72%),
+    linear-gradient(145deg, #17234a, #1d2c5b 66%, #24366e);
+  box-shadow: var(--tt-card-shadow);
+}
+.appShell[data-theme] .authStoryMark { border: 0; border-radius: 15px; background: rgb(255 255 255 / 10%); }
+.appShell[data-theme] .authStoryMark::after { background: #ffce00; }
+.appShell[data-theme] .authStory h2 { max-width: 620px; font-size: clamp(48px, 5.2vw, 76px); }
+.appShell[data-theme] .authRouteCard {
+  border: 0;
+  border-radius: 20px;
+  background: rgb(255 255 255 / 7%);
+  box-shadow: 0 20px 60px rgb(7 11 22 / 12%);
+}
+.appShell[data-theme] .authStoryFeatures > div { border: 0; background: rgb(255 255 255 / 6%); }
+.appShell[data-theme] .authCard {
+  border: 0;
+  border-radius: 28px;
+  background: var(--tt-surface-2);
+  box-shadow: var(--tt-card-shadow);
+}
+.appShell[data-theme] .authCardBadge { background: var(--tt-accent-soft); color: var(--tt-accent); }
+.appShell[data-theme] .authCardBadge svg { color: var(--tt-accent); }
+.appShell[data-theme] .authCard .intro { color: var(--tt-secondary); line-height: 1.65; }
+.appShell[data-theme] .phoneCountryPicker { border: 0; background: var(--tt-surface-1); }
+.appShell[data-theme] .passwordToggle:hover { background: var(--tt-surface-3); color: var(--tt-text); }
+.appShell[data-theme] .signupNotice { border: 0; border-radius: 16px; background: var(--tt-surface-1); color: var(--tt-secondary); }
+.appShell[data-theme] .securityNote { color: var(--tt-muted); line-height: 1.6; }
+.appShell[data-theme] .authMobileBrand { border-bottom-color: var(--tt-border); }
+.appShell[data-theme] .authMobileBrand .authStoryMark { background: var(--tt-accent); color: #fff; }
+.appShell[data-theme] .authMobileBrand .authStoryRegion { border: 0; background: var(--tt-surface-2); color: var(--tt-secondary); }
+.appShell[data-theme] .authPage .primaryButton { min-height: 52px; border-radius: 15px; }
+
+@media (max-width: 880px) {
+  .appShell[data-theme] .authPage {
+    align-content: center;
+    padding: max(72px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  }
+  .appShell[data-theme] .authLoginColumn { align-items: center; }
+  .appShell[data-theme] .authCard { width: min(520px, 100%); }
+}
+
+@media (max-width: 480px) {
+  .appShell[data-theme] .authPage { padding-right: 12px; padding-left: 12px; }
+  .appShell[data-theme] .authCard { padding: 23px 20px; border-radius: 23px; }
+  .appShell[data-theme] .authCard h1 { font-size: clamp(32px, 9vw, 40px); }
+}
 .appShell[data-theme="dark"] :is(.fullScreenMessage, .authPage, .workspace, .clientWorkspace, .clientMain, .clientWorkspace .clientMain) {
   background: transparent;
 }

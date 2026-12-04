@@ -1,16 +1,89 @@
 "use client";
 
-import { EMPTY_POINTS, OPERATIONS_PAGE_SIZE, calculatePreview, countryName, currencyForCountry, ensureSuccess, fetchJson, formatAmount, formatCents, getWhatsAppInviteUrl, internationalPhoneNumber, parseScaledDecimal, phoneCountryDetails, responseMessage, type AdminDashboardStats, type AdminOperationReportContext, type AdminOperationStatusFilter, type AdminOperationsResponse, type AdminPointSummary, type AdminTransferOperation, type AgentAssignment, type AgentDashboardStats, type AgentOperationStatusFilter, type AgentOperationsResponse, type AgentPoints, type AgentSummary, type ClientSummary, type CountryCode, type CurrencyCode, type FeeRule, type PayoutMethod, type PendingDepositRequest, type Theme, type TransferOperation, type WorkspacePage, type WorkspaceUser } from "@/features/workspace/core";
+import {
+  EMPTY_POINTS,
+  OPERATIONS_PAGE_SIZE,
+  calculatePreview,
+  countryName,
+  currencyForCountry,
+  ensureSuccess,
+  fetchJson,
+  formatAmount,
+  formatCents,
+  getWhatsAppInviteUrl,
+  internationalPhoneNumber,
+  parseScaledDecimal,
+  phoneCountryDetails,
+  responseMessage,
+  type AdminDashboardStats,
+  type AdminOperationReportContext,
+  type AdminOperationStatusFilter,
+  type AdminOperationsResponse,
+  type AdminPointSummary,
+  type AdminTransferOperation,
+  type AgentAssignment,
+  type AgentDashboardStats,
+  type AgentOperationStatusFilter,
+  type AgentOperationsResponse,
+  type AgentPoints,
+  type AgentSummary,
+  type ClientSummary,
+  type CountryCode,
+  type CurrencyCode,
+  type FeeRule,
+  type PayoutMethod,
+  type PendingDepositRequest,
+  type Theme,
+  type TransferOperation,
+  type WorkspacePage,
+  type WorkspaceUser,
+} from "@/features/workspace/core";
 import { FeedbackNotificationView, ThemeToggle } from "@/features/workspace/ui";
-import { AdminFinancialReportsPanel, AgentCashSessionPanel } from "@/features/workspace/staff/cash-panels";
-import { AdminOperationsPanel, AgentAssignedPointsPanel, AgentOperationsPanel } from "@/features/workspace/staff/operations-panels";
+import {
+  AdminFinancialReportsPanel,
+  AgentCashSessionPanel,
+} from "@/features/workspace/staff/cash-panels";
+import {
+  AdminOperationsPanel,
+  AgentAssignedPointsPanel,
+  AgentOperationsPanel,
+} from "@/features/workspace/staff/operations-panels";
 import { AdminDashboard, AgentDashboard } from "@/features/workspace/staff/dashboards";
-import { AgentQrScanner, PayoutConfirmationForm } from "@/features/workspace/staff/payout-components";
+import {
+  AgentQrScanner,
+  PayoutConfirmationForm,
+} from "@/features/workspace/staff/payout-components";
 import { ClientWorkspace } from "@/features/workspace/client/client-workspace";
-import { OperationDetails, ReceiptDownloadButton, RecipientWhatsAppButton } from "@/features/workspace/transfers/transfer-components";
+import {
+  OperationDetails,
+  ReceiptDownloadButton,
+  RecipientWhatsAppButton,
+  TransferCompactSummary,
+} from "@/features/workspace/transfers/transfer-components";
 import { useFeedbackNotification, useOnlineStatus } from "@/features/workspace/hooks";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ArrowRight, BadgePercent, Building2, Camera, ChevronRight, Clock3, Home, LayoutDashboard, LogOut, MapPin, MessageCircle, Plus, ReceiptText, RefreshCw, Search, ShieldCheck, Trash2, TrendingUp, UserRound, UsersRound } from "lucide-react";
+import {
+  ArrowRight,
+  BadgePercent,
+  Building2,
+  Camera,
+  ChevronRight,
+  Clock3,
+  Home,
+  LayoutDashboard,
+  LogOut,
+  MapPin,
+  MessageCircle,
+  Plus,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Trash2,
+  TrendingUp,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { type Locale } from "@/lib/types";
 import styles from "@/features/workspace/styles";
@@ -54,14 +127,17 @@ export function SecureWorkspace({
   const [adminOperationsOffset, setAdminOperationsOffset] = useState(0);
   const [adminOperationsLoading, setAdminOperationsLoading] = useState(false);
   const [adminOperationSearch, setAdminOperationSearch] = useState("");
-  const [adminOperationStatus, setAdminOperationStatus] = useState<AdminOperationStatusFilter>("all");
-  const [adminOperationReportContext, setAdminOperationReportContext] = useState<AdminOperationReportContext | null>(null);
+  const [adminOperationStatus, setAdminOperationStatus] =
+    useState<AdminOperationStatusFilter>("all");
+  const [adminOperationReportContext, setAdminOperationReportContext] =
+    useState<AdminOperationReportContext | null>(null);
   const [agentHistoryOperations, setAgentHistoryOperations] = useState<TransferOperation[]>([]);
   const [agentHistoryTotal, setAgentHistoryTotal] = useState(0);
   const [agentHistoryOffset, setAgentHistoryOffset] = useState(0);
   const [agentHistoryLoading, setAgentHistoryLoading] = useState(false);
   const [agentHistorySearch, setAgentHistorySearch] = useState("");
-  const [agentHistoryStatus, setAgentHistoryStatus] = useState<AgentOperationStatusFilter>("all");
+  const [agentHistoryStatus, setAgentHistoryStatus] =
+    useState<AgentOperationStatusFilter>("all");
   const adminOperationsRequestId = useRef(0);
   const agentHistoryRequestId = useRef(0);
   const [teamPhoneCountry, setTeamPhoneCountry] = useState<CountryCode>("SN");
@@ -86,30 +162,31 @@ export function SecureWorkspace({
   const [recentOperationsOpen, setRecentOperationsOpen] = useState(false);
   const { notification, dismiss } = useFeedbackNotification(qrLookupError || error, notice);
 
-  const navigation: { id: WorkspacePage; label: string; icon: typeof Home }[] = user.role === "admin"
-    ? [
-        { id: "dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
-        { id: "admin-operations", label: "Transferts", icon: ReceiptText },
-        { id: "clients", label: "Clients", icon: UsersRound },
-        { id: "accounts", label: "Comptes équipe", icon: UserRound },
-        { id: "points", label: "Points de vente", icon: MapPin },
-        { id: "agents", label: "Affectations", icon: UsersRound },
-        { id: "pricing", label: "Frais et taux", icon: BadgePercent },
-        { id: "financial-reports", label: "Rapports et caisse", icon: TrendingUp },
-      ]
-    : user.role === "agent"
+  const navigation: { id: WorkspacePage; label: string; icon: typeof Home }[] =
+    user.role === "admin"
       ? [
           { id: "dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
-          { id: "operations", label: "Nouveau dépôt", icon: Plus },
-          { id: "payouts", label: "Retraits", icon: ReceiptText },
-          { id: "cash-session", label: "Session de caisse", icon: Building2 },
+          { id: "admin-operations", label: "Transferts", icon: ReceiptText },
+          { id: "clients", label: "Clients", icon: UsersRound },
+          { id: "accounts", label: "Comptes équipe", icon: UserRound },
+          { id: "points", label: "Points de vente", icon: MapPin },
+          { id: "agents", label: "Affectations", icon: UsersRound },
+          { id: "pricing", label: "Frais et taux", icon: BadgePercent },
+          { id: "financial-reports", label: "Rapports et caisse", icon: TrendingUp },
         ]
-      : [
-          { id: "overview", label: "Mon espace", icon: Home },
-          { id: "transfers", label: "Mes transferts", icon: ReceiptText },
-          { id: "pricing", label: "Tarifs", icon: BadgePercent },
-          { id: "security", label: "Sécurité", icon: ShieldCheck },
-        ];
+      : user.role === "agent"
+        ? [
+            { id: "dashboard", label: "Vue d’ensemble", icon: LayoutDashboard },
+            { id: "operations", label: "Nouveau dépôt", icon: Plus },
+            { id: "payouts", label: "Retraits", icon: ReceiptText },
+            { id: "cash-session", label: "Session de caisse", icon: Building2 },
+          ]
+        : [
+            { id: "overview", label: "Mon espace", icon: Home },
+            { id: "transfers", label: "Mes transferts", icon: ReceiptText },
+            { id: "pricing", label: "Tarifs", icon: BadgePercent },
+            { id: "security", label: "Sécurité", icon: ShieldCheck },
+          ];
 
   useEffect(() => {
     let active = true;
@@ -117,13 +194,26 @@ export function SecureWorkspace({
     async function loadWorkspace() {
       try {
         if (user.role === "admin") {
-          const [loadedPoints, loadedAgents, loadedClients, loadedAssignments, loadedFeeRules, loadedStats] = await Promise.all([
+          const [
+            loadedPoints,
+            loadedAgents,
+            loadedClients,
+            loadedAssignments,
+            loadedFeeRules,
+            loadedStats,
+          ] = await Promise.all([
             fetchJson<AdminPointSummary[]>("/api/admin/points", "Chargement des points impossible."),
             fetchJson<AgentSummary[]>("/api/admin/agents", "Chargement des agents impossible."),
             fetchJson<ClientSummary[]>("/api/admin/clients", "Chargement des clients impossible."),
-            fetchJson<AgentAssignment[]>("/api/admin/point-agents", "Chargement des affectations impossible."),
+            fetchJson<AgentAssignment[]>(
+              "/api/admin/point-agents",
+              "Chargement des affectations impossible.",
+            ),
             fetchJson<FeeRule[]>("/api/admin/fee-rules", "Chargement des tarifs impossible."),
-            fetchJson<AdminDashboardStats>("/api/admin/dashboard", "Chargement des statistiques impossible."),
+            fetchJson<AdminDashboardStats>(
+              "/api/admin/dashboard",
+              "Chargement des statistiques impossible.",
+            ),
           ]);
           if (active) {
             setPoints(loadedPoints);
@@ -136,9 +226,15 @@ export function SecureWorkspace({
         } else if (user.role === "agent") {
           const [loadedPoints, loadedOperations, loadedFees, loadedStats] = await Promise.all([
             fetchJson<AgentPoints>("/api/agent/points", "Chargement des points de vente impossible."),
-            fetchJson<{ items: TransferOperation[] }>("/api/agent/operations", "Chargement des opérations impossible."),
+            fetchJson<{ items: TransferOperation[] }>(
+              "/api/agent/operations",
+              "Chargement des opérations impossible.",
+            ),
             fetchJson<FeeRule[]>("/api/fees", "Chargement des tarifs impossible."),
-            fetchJson<AgentDashboardStats>("/api/agent/dashboard", "Chargement des statistiques impossible."),
+            fetchJson<AgentDashboardStats>(
+              "/api/agent/dashboard",
+              "Chargement des statistiques impossible.",
+            ),
           ]);
           if (active) {
             setAgentPoints(loadedPoints);
@@ -160,7 +256,12 @@ export function SecureWorkspace({
           }
         }
       } catch (loadError: unknown) {
-        if (active) setError(loadError instanceof Error ? loadError.message : "Chargement des données impossible.");
+        if (active)
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "Chargement des données impossible.",
+          );
       } finally {
         if (active) setLoading(false);
       }
@@ -202,9 +303,11 @@ export function SecureWorkspace({
       setAdminOperationsOffset(result.offset);
     } catch (operationsError: unknown) {
       if (requestId === adminOperationsRequestId.current) {
-        setError(operationsError instanceof Error
-          ? operationsError.message
-          : "Chargement des transferts impossible.");
+        setError(
+          operationsError instanceof Error
+            ? operationsError.message
+            : "Chargement des transferts impossible.",
+        );
       }
     } finally {
       if (requestId === adminOperationsRequestId.current) setAdminOperationsLoading(false);
@@ -242,7 +345,9 @@ export function SecureWorkspace({
       });
       if (search.trim()) parameters.set("search", search.trim());
       if (statusFilter !== "all") parameters.set("status", statusFilter);
-      const response = await apiFetch(`/api/agent/operations/history?${parameters.toString()}`);
+      const response = await apiFetch(
+        `/api/agent/operations/history?${parameters.toString()}`,
+      );
       await ensureSuccess(response, "Chargement des opérations impossible.");
       const result: AgentOperationsResponse = await response.json();
       if (requestId !== agentHistoryRequestId.current) return;
@@ -251,9 +356,11 @@ export function SecureWorkspace({
       setAgentHistoryOffset(result.offset);
     } catch (historyError: unknown) {
       if (requestId === agentHistoryRequestId.current) {
-        setError(historyError instanceof Error
-          ? historyError.message
-          : "Chargement des opérations impossible.");
+        setError(
+          historyError instanceof Error
+            ? historyError.message
+            : "Chargement des opérations impossible.",
+        );
       }
     } finally {
       if (requestId === agentHistoryRequestId.current) setAgentHistoryLoading(false);
@@ -272,33 +379,53 @@ export function SecureWorkspace({
   async function cancelAdminOperation(operationId: string, reason: string) {
     setError("");
     try {
-      const response = await apiFetch(`/api/admin/operations/${encodeURIComponent(operationId)}/cancel`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ reason }),
-      });
+      const response = await apiFetch(
+        `/api/admin/operations/${encodeURIComponent(operationId)}/cancel`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({ reason }),
+        },
+      );
       await ensureSuccess(response, "L’annulation du transfert a échoué.");
-      setNotice("Transfert annulé. Le montant reste dans la caisse jusqu’au remboursement physique.");
-      await loadAdminOperations(adminOperationsOffset, adminOperationSearch, adminOperationStatus);
+      setNotice(
+        "Transfert annulé. Le montant reste dans la caisse jusqu’au remboursement physique.",
+      );
+      await loadAdminOperations(
+        adminOperationsOffset,
+        adminOperationSearch,
+        adminOperationStatus,
+      );
     } catch (cancelError: unknown) {
-      setError(cancelError instanceof Error ? cancelError.message : "L’annulation du transfert a échoué.");
+      setError(
+        cancelError instanceof Error
+          ? cancelError.message
+          : "L’annulation du transfert a échoué.",
+      );
     }
   }
 
   async function confirmAgentRefund(operationId: string, amount: string) {
     setError("");
     try {
-      const response = await apiFetch(`/api/agent/operations/${encodeURIComponent(operationId)}/refund`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ amount, refund_confirmed: true }),
-      });
+      const response = await apiFetch(
+        `/api/agent/operations/${encodeURIComponent(operationId)}/refund`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({ amount, refund_confirmed: true }),
+        },
+      );
       await ensureSuccess(response, "La confirmation du remboursement a échoué.");
       setNotice("Remboursement physique confirmé et enregistré dans la caisse.");
       await loadAgentHistory(agentHistoryOffset, agentHistorySearch, agentHistoryStatus);
       setReloadVersion((version) => version + 1);
     } catch (refundError: unknown) {
-      setError(refundError instanceof Error ? refundError.message : "La confirmation du remboursement a échoué.");
+      setError(
+        refundError instanceof Error
+          ? refundError.message
+          : "La confirmation du remboursement a échoué.",
+      );
     }
   }
 
@@ -315,11 +442,18 @@ export function SecureWorkspace({
       }
       onSignedOut();
     } catch (signOutError: unknown) {
-      setError(signOutError instanceof Error ? signOutError.message : "La déconnexion a échoué.");
+      setError(
+        signOutError instanceof Error
+          ? signOutError.message
+          : "La déconnexion a échoué.",
+      );
     }
   }
 
-  async function createAccount(event: FormEvent<HTMLFormElement>, fixedRole?: "admin" | "agent" | "client") {
+  async function createAccount(
+    event: FormEvent<HTMLFormElement>,
+    fixedRole?: "admin" | "agent" | "client",
+  ) {
     event.preventDefault();
     setSubmitting(true);
     setError("");
@@ -344,12 +478,19 @@ export function SecureWorkspace({
         body: JSON.stringify(body),
       });
       const payload: unknown = await response.json();
-      if (!response.ok) throw new Error(responseMessage(payload, "Création du compte impossible."));
-      setNotice("Le compte a été créé. Communiquez ses identifiants à la personne de manière sécurisée.");
+      if (!response.ok)
+        throw new Error(responseMessage(payload, "Création du compte impossible."));
+      setNotice(
+        "Le compte a été créé. Communiquez ses identifiants à la personne de manière sécurisée.",
+      );
       form.reset();
       setReloadVersion((version) => version + 1);
     } catch (createError: unknown) {
-      setError(createError instanceof Error ? createError.message : "Création du compte impossible.");
+      setError(
+        createError instanceof Error
+          ? createError.message
+          : "Création du compte impossible.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -377,7 +518,9 @@ export function SecureWorkspace({
       form.reset();
       setReloadVersion((version) => version + 1);
     } catch (createError: unknown) {
-      setError(createError instanceof Error ? createError.message : "Création du point impossible.");
+      setError(
+        createError instanceof Error ? createError.message : "Création du point impossible.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -402,7 +545,11 @@ export function SecureWorkspace({
       setNotice("L’agent a été affecté au point de vente.");
       setReloadVersion((version) => version + 1);
     } catch (assignError: unknown) {
-      setError(assignError instanceof Error ? assignError.message : "Affectation de l’agent impossible.");
+      setError(
+        assignError instanceof Error
+          ? assignError.message
+          : "Affectation de l’agent impossible.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -416,13 +563,20 @@ export function SecureWorkspace({
       const response = await apiFetch("/api/admin/point-agents/end", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ point_id: assignment.point_id, agent_id: assignment.agent_id }),
+        body: JSON.stringify({
+          point_id: assignment.point_id,
+          agent_id: assignment.agent_id,
+        }),
       });
       await ensureSuccess(response, "Retrait de l’affectation impossible.");
       setNotice("L’affectation a été terminée.");
       setReloadVersion((version) => version + 1);
     } catch (endError: unknown) {
-      setError(endError instanceof Error ? endError.message : "Retrait de l’affectation impossible.");
+      setError(
+        endError instanceof Error
+          ? endError.message
+          : "Retrait de l’affectation impossible.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -451,16 +605,25 @@ export function SecureWorkspace({
         }),
       });
       await ensureSuccess(response, "Enregistrement du tarif impossible.");
-      setNotice(`Tarif ${countryName(sourceCountry)} → ${countryName(destinationCountry)} enregistré.`);
+      setNotice(
+        `Tarif ${countryName(sourceCountry)} → ${countryName(destinationCountry)} enregistré.`,
+      );
       setReloadVersion((version) => version + 1);
     } catch (saveError: unknown) {
-      setError(saveError instanceof Error ? saveError.message : "Enregistrement du tarif impossible.");
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Enregistrement du tarif impossible.",
+      );
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function sendDepositRequest(request: PendingDepositRequest, form?: HTMLFormElement | null) {
+  async function sendDepositRequest(
+    request: PendingDepositRequest,
+    form?: HTMLFormElement | null,
+  ) {
     setSubmitting(true);
     setError("");
     setNotice("");
@@ -480,7 +643,9 @@ export function SecureWorkspace({
       if (!response.ok) {
         retryable = response.status >= 500 || response.status === 408;
         const payload: unknown = await response.json();
-        throw new Error(responseMessage(payload, "Enregistrement du transfert impossible."));
+        throw new Error(
+          responseMessage(payload, "Enregistrement du transfert impossible."),
+        );
       }
       const created: Pick<
         TransferOperation,
@@ -510,11 +675,18 @@ export function SecureWorkspace({
       if (principalCents === null || feeCents === null) {
         throw new Error("Le serveur a renvoyé un montant de reçu invalide.");
       }
-      const amountToCollect = principalCents + (created.sender_pays_fee ? feeCents : BigInt(0));
+      const amountToCollect =
+        principalCents + (created.sender_pays_fee ? feeCents : BigInt(0));
       setNotice(
-        `Transfert ${created.receipt_number} enregistré. Frais : ${formatAmount(created.fee_amount, created.source_currency)}. ` +
-        `À encaisser : ${formatCents(amountToCollect, created.source_currency)}. ` +
-        `Montant bénéficiaire estimé en espèces : ${formatAmount(created.amount_to_receive, created.destination_currency)}.`,
+        `Transfert ${created.receipt_number} enregistré. Frais : ${formatAmount(
+          created.fee_amount,
+          created.source_currency,
+        )}. ` +
+          `À encaisser : ${formatCents(amountToCollect, created.source_currency)}. ` +
+          `Montant bénéficiaire estimé en espèces : ${formatAmount(
+            created.amount_to_receive,
+            created.destination_currency,
+          )}.`,
       );
       setDepositKey("");
       setPendingDeposit(null);
@@ -525,13 +697,16 @@ export function SecureWorkspace({
       form?.reset();
       setReloadVersion((version) => version + 1);
     } catch (depositError: unknown) {
-      const message = depositError instanceof Error
-        ? depositError.message
-        : "Enregistrement du transfert impossible.";
+      const message =
+        depositError instanceof Error
+          ? depositError.message
+          : "Enregistrement du transfert impossible.";
       if (retryable) {
         setPendingDeposit(request);
         setDepositKey(request.key);
-        setError(`${message} Le transfert peut déjà être enregistré : utilisez « Réessayer sans doublon ».`);
+        setError(
+          `${message} Le transfert peut déjà être enregistré : utilisez « Réessayer sans doublon ».`,
+        );
       } else {
         setPendingDeposit(null);
         setDepositKey("");
@@ -553,7 +728,9 @@ export function SecureWorkspace({
       key: depositKey || crypto.randomUUID(),
       payload: {
         sender_name: String(values.get("sender_name") ?? ""),
-        sender_phone: senderPhone ? internationalPhoneNumber(senderPhone, senderPhoneCountry) : null,
+        sender_phone: senderPhone
+          ? internationalPhoneNumber(senderPhone, senderPhoneCountry)
+          : null,
         recipient_name: String(values.get("recipient_name") ?? ""),
         recipient_phone: internationalPhoneNumber(recipientPhone, recipientPhoneCountry),
         amount_sent: String(values.get("amount_sent") ?? ""),
@@ -583,23 +760,32 @@ export function SecureWorkspace({
     setError("");
     setNotice("");
     try {
-      const response = await apiFetch(`/api/agent/operations/${encodeURIComponent(operationId)}/payout`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({
-          identity_and_payout_confirmed: true,
-          payout_method: payoutMethod,
-          payout_reference: payoutMethod === "wave" ? payoutReference : null,
-        }),
-      });
+      const response = await apiFetch(
+        `/api/agent/operations/${encodeURIComponent(operationId)}/payout`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({
+            identity_and_payout_confirmed: true,
+            payout_method: payoutMethod,
+            payout_reference: payoutMethod === "wave" ? payoutReference : null,
+          }),
+        },
+      );
       await ensureSuccess(response, "Confirmation du paiement impossible.");
-      setNotice(payoutMethod === "wave"
-        ? "Le paiement Wave a été enregistré avec sa référence."
-        : "Le retrait en espèces a été confirmé.");
-      setScannedOperation((current) => current?.id === operationId ? null : current);
+      setNotice(
+        payoutMethod === "wave"
+          ? "Le paiement Wave a été enregistré avec sa référence."
+          : "Le retrait en espèces a été confirmé.",
+      );
+      setScannedOperation((current) => (current?.id === operationId ? null : current));
       setReloadVersion((version) => version + 1);
     } catch (payoutError: unknown) {
-      setError(payoutError instanceof Error ? payoutError.message : "Confirmation du paiement impossible.");
+      setError(
+        payoutError instanceof Error
+          ? payoutError.message
+          : "Confirmation du paiement impossible.",
+      );
     } finally {
       setSubmitting(false);
     }
@@ -620,18 +806,25 @@ export function SecureWorkspace({
         },
         body: JSON.stringify({ reference }),
       });
-      await ensureSuccess(response, "Reçu introuvable pour un point auquel vous êtes affecté.");
+      await ensureSuccess(
+        response,
+        "Reçu introuvable pour un point auquel vous êtes affecté.",
+      );
       const operation: TransferOperation = await response.json();
       setScannedOperation(operation);
-      setNotice(operation.status === "awaiting_payout"
-        ? "Reçu trouvé. Vérifiez la pièce d’identité avant toute remise d’espèces."
-        : operation.status === "paid"
-          ? "Ce transfert a déjà été payé."
-          : "Ce transfert a été annulé.");
+      setNotice(
+        operation.status === "awaiting_payout"
+          ? "Reçu trouvé. Vérifiez la pièce d’identité avant toute remise d’espèces."
+          : operation.status === "paid"
+            ? "Ce transfert a déjà été payé."
+            : "Ce transfert a été annulé.",
+      );
     } catch (lookupError: unknown) {
-      setQrLookupError(lookupError instanceof Error
-        ? lookupError.message
-        : "La recherche du reçu a échoué.");
+      setQrLookupError(
+        lookupError instanceof Error
+          ? lookupError.message
+          : "La recherche du reçu a échoué.",
+      );
     } finally {
       setQrLookupLoading(false);
     }
@@ -642,22 +835,28 @@ export function SecureWorkspace({
     "agent-paid": "Paiements confirmés",
     "agent-points": "Points affectés",
   };
-  const pageTitle = navigation.find((item) => item.id === page)?.label
-    ?? additionalPageTitles[page]
-    ?? "Mon espace";
+  const pageTitle =
+    navigation.find((item) => item.id === page)?.label ??
+    additionalPageTitles[page] ??
+    "Mon espace";
   const activePoints = points.filter((point) => point.active);
   const activeAgents = agents.filter((agent) => agent.role === "agent");
   const filteredClients = clients.filter((client) => {
     const query = clientSearch.trim().toLocaleLowerCase("fr");
-    return !query
-      || client.full_name.toLocaleLowerCase("fr").includes(query)
-      || client.phone.includes(query);
+    return (
+      !query ||
+      client.full_name.toLocaleLowerCase("fr").includes(query) ||
+      client.phone.includes(query)
+    );
   });
-  const assignedPointIds = new Set(agentPoints?.assigned_points.map((point) => point.id) ?? []);
-  const otherPendingPayouts = operations.filter((operation) =>
-    operation.status === "awaiting_payout"
-    && assignedPointIds.has(operation.destination_point.id)
-    && operation.id !== scannedOperation?.id,
+  const assignedPointIds = new Set(
+    agentPoints?.assigned_points.map((point) => point.id) ?? [],
+  );
+  const otherPendingPayouts = operations.filter(
+    (operation) =>
+      operation.status === "awaiting_payout" &&
+      assignedPointIds.has(operation.destination_point.id) &&
+      operation.id !== scannedOperation?.id,
   );
   const normalizedPayoutSearch = payoutSearch.trim().toLocaleLowerCase("fr");
   const filteredPendingPayouts = otherPendingPayouts.filter((operation) => {
@@ -678,18 +877,23 @@ export function SecureWorkspace({
   const recentOperations = [...operations]
     .sort((left, right) => Date.parse(right.created_at) - Date.parse(left.created_at))
     .slice(0, 8);
-  const selectedSourcePoint = agentPoints?.assigned_points.find((point) => point.id === selectedSourcePointId);
+  const selectedSourcePoint = agentPoints?.assigned_points.find(
+    (point) => point.id === selectedSourcePointId,
+  );
   const selectedDestinationPoint = agentPoints?.available_destinations.find(
     (point) => point.id === selectedDestinationPointId,
   );
   const selectedFeeRule = feeRules.find(
-    (rule) => rule.source_country === selectedSourcePoint?.country_code
-      && rule.destination_country === selectedDestinationPoint?.country_code,
+    (rule) =>
+      rule.source_country === selectedSourcePoint?.country_code &&
+      rule.destination_country === selectedDestinationPoint?.country_code,
   );
   const transferPreview = calculatePreview(amountInput, selectedFeeRule, senderPaysFee);
-  const eligibleDestinations = agentPoints?.available_destinations.filter(
-    (point) => !selectedSourcePoint || point.country_code !== selectedSourcePoint.country_code,
-  ) ?? [];
+  const eligibleDestinations =
+    agentPoints?.available_destinations.filter(
+      (point) =>
+        !selectedSourcePoint || point.country_code !== selectedSourcePoint.country_code,
+    ) ?? [];
   const depositBlockReason = !agentPoints
     ? error
       ? "Impossible de charger les points et les tarifs. Vérifiez la connexion au backend."
@@ -712,13 +916,19 @@ export function SecureWorkspace({
                     ? "Le montant saisi est invalide ou trop faible après déduction des frais."
                     : null;
   const pendingByCurrency = operations
-    .filter((operation) => operation.status === "awaiting_payout" && operation.direction !== "sent")
-    .reduce<Record<CurrencyCode, bigint>>((totals, operation) => {
-      const cents = parseScaledDecimal(operation.amount_to_receive, 2);
-      if (cents === null) throw new Error("Montant reçu invalide.");
-      totals[operation.destination_currency] += cents;
-      return totals;
-    }, { XOF: BigInt(0), XAF: BigInt(0) });
+    .filter(
+      (operation) =>
+        operation.status === "awaiting_payout" && operation.direction !== "sent",
+    )
+    .reduce<Record<CurrencyCode, bigint>>(
+      (totals, operation) => {
+        const cents = parseScaledDecimal(operation.amount_to_receive, 2);
+        if (cents === null) throw new Error("Montant reçu invalide.");
+        totals[operation.destination_currency] += cents;
+        return totals;
+      },
+      { XOF: BigInt(0), XAF: BigInt(0) },
+    );
 
   if (user.role === "client") {
     return (
@@ -754,8 +964,12 @@ export function SecureWorkspace({
           Connexion interrompue. Vérifiez votre réseau avant de réessayer une opération.
         </div>
       ) : null}
+
       <aside className={styles.sidebar}>
-        <div className={styles.brand}><Building2 size={21} /><strong>T TRANSFERT</strong></div>
+        <div className={styles.brand}>
+          <Building2 size={21} aria-hidden="true" />
+          <strong>T TRANSFERT</strong>
+        </div>
         <p className={styles.sectionLabel}>ESPACE {user.role.toUpperCase()}</p>
         <nav aria-label="Navigation de l’espace">
           {navigation.map((item) => (
@@ -768,7 +982,11 @@ export function SecureWorkspace({
                 setNotice("");
                 setError("");
                 if (item.id === "admin-operations") {
-                  void loadAdminOperations(0, adminOperationSearch, adminOperationStatus);
+                  void loadAdminOperations(
+                    0,
+                    adminOperationSearch,
+                    adminOperationStatus,
+                  );
                 }
               }}
               type="button"
@@ -778,6 +996,7 @@ export function SecureWorkspace({
             </button>
           ))}
         </nav>
+
         {user.role === "agent" ? (
           <section className={styles.sidebarRecent}>
             <button
@@ -787,37 +1006,55 @@ export function SecureWorkspace({
               onClick={() => setRecentOperationsOpen((open) => !open)}
               type="button"
             >
-              <Clock3 size={15} />
+              <Clock3 size={15} aria-hidden="true" />
               <span>Opérations récentes</span>
               <span className={styles.sidebarRecentCount}>{operations.length}</span>
               <ChevronRight
                 className={recentOperationsOpen ? styles.sidebarRecentExpanded : ""}
                 size={15}
+                aria-hidden="true"
               />
             </button>
             {recentOperationsOpen ? (
-              <div aria-label="Les huit opérations les plus récentes" className={styles.sidebarRecentList} id="agent-recent-operations">
-                {recentOperations.length ? recentOperations.map((operation) => (
-                  <article className={styles.sidebarRecentItem} key={operation.id}>
-                    <div className={styles.sidebarRecentItemHeading}>
-                      <strong>{operation.receipt_number}</strong>
-                      <span className={operation.status === "awaiting_payout"
-                        ? styles.sidebarRecentPending
-                        : operation.status === "paid"
-                          ? styles.sidebarRecentPaid
-                          : styles.sidebarRecentCancelled}
+              <div
+                aria-label="Les huit opérations les plus récentes"
+                className={styles.sidebarRecentList}
+                id="agent-recent-operations"
+              >
+                {recentOperations.length ? (
+                  recentOperations.map((operation) => (
+                    <article className={styles.sidebarRecentItem} key={operation.id}>
+                      <div className={styles.sidebarRecentItemHeading}>
+                        <strong>{operation.receipt_number}</strong>
+                        <span
+                          className={
+                            operation.status === "awaiting_payout"
+                              ? styles.sidebarRecentPending
+                              : operation.status === "paid"
+                                ? styles.sidebarRecentPaid
+                                : styles.sidebarRecentCancelled
+                          }
+                        >
+                          {operation.status === "awaiting_payout"
+                            ? "À retirer"
+                            : operation.status === "paid"
+                              ? "Payé"
+                              : "Annulé"}
+                        </span>
+                      </div>
+                      <span
+                        className={styles.sidebarRecentPeople}
+                        title={`${operation.sender_name} → ${operation.recipient_name}`}
                       >
-                        {operation.status === "awaiting_payout"
-                          ? "À retirer"
-                          : operation.status === "paid" ? "Payé" : "Annulé"}
+                        {operation.sender_name} → {operation.recipient_name}
                       </span>
-                    </div>
-                    <span className={styles.sidebarRecentPeople} title={`${operation.sender_name} → ${operation.recipient_name}`}>
-                      {operation.sender_name} → {operation.recipient_name}
-                    </span>
-                    <small>{operation.source_point.city} → {operation.destination_point.city}</small>
-                  </article>
-                )) : (
+                      <small>
+                        {operation.source_point.city} →{" "}
+                        {operation.destination_point.city}
+                      </small>
+                    </article>
+                  ))
+                ) : (
                   <p className={styles.sidebarRecentEmpty}>
                     {loading ? "Chargement des opérations…" : "Aucune opération enregistrée."}
                   </p>
@@ -826,17 +1063,32 @@ export function SecureWorkspace({
             ) : null}
           </section>
         ) : null}
+
         <div className={styles.userCard}>
-          <span className={styles.avatar}><UserRound size={17} /></span>
-          <span><strong>{user.full_name}</strong><small>{user.phone}</small></span>
+          <span className={styles.avatar}>
+            <UserRound size={17} aria-hidden="true" />
+          </span>
+          <span>
+            <strong>{user.full_name}</strong>
+            <small>{user.phone}</small>
+          </span>
         </div>
-        <button aria-label="Se déconnecter" className={styles.signOutButton} onClick={() => void signOut()} type="button">
-          <LogOut size={16} /> <span>Déconnexion</span>
+        <button
+          aria-label="Se déconnecter"
+          className={styles.signOutButton}
+          onClick={() => void signOut()}
+          type="button"
+        >
+          <LogOut size={16} aria-hidden="true" /> <span>Déconnexion</span>
         </button>
       </aside>
+
       <section className={styles.main}>
         <header className={styles.header}>
-          <div><p className={styles.eyebrow}>VOTRE ESPACE</p><h1>{pageTitle}</h1></div>
+          <div>
+            <p className={styles.eyebrow}>VOTRE ESPACE</p>
+            <h1>{pageTitle}</h1>
+          </div>
           <div className={styles.headerActions}>
             <span className={styles.roleBadge}>{user.role}</span>
             <ThemeToggle locale={initialLocale} onToggle={onToggleTheme} theme={theme} />
@@ -849,7 +1101,11 @@ export function SecureWorkspace({
                 setLoading(true);
                 setReloadVersion((version) => version + 1);
                 if (page === "admin-operations" && isAdmin) {
-                  void loadAdminOperations(0, adminOperationSearch, adminOperationStatus);
+                  void loadAdminOperations(
+                    0,
+                    adminOperationSearch,
+                    adminOperationStatus,
+                  );
                 }
                 if (page === "agent-operations" && user.role === "agent") {
                   void loadAgentHistory(0, agentHistorySearch, agentHistoryStatus);
@@ -860,24 +1116,33 @@ export function SecureWorkspace({
               }}
               type="button"
             >
-              <RefreshCw size={16} />
+              <RefreshCw size={16} aria-hidden="true" />
               <span>Actualiser</span>
             </button>
           </div>
         </header>
-        {loading ? <p className={styles.loading}>Chargement des données sécurisées…</p> : null}
+
+        {loading ? (
+          <p className={styles.loading}>Chargement des données sécurisées…</p>
+        ) : null}
+
         {page === "dashboard" && isAdmin ? (
           <AdminDashboard
             loading={loading}
             onNavigate={(nextPage) => {
               setPage(nextPage);
               if (nextPage === "admin-operations") {
-                void loadAdminOperations(0, adminOperationSearch, adminOperationStatus);
+                void loadAdminOperations(
+                  0,
+                  adminOperationSearch,
+                  adminOperationStatus,
+                );
               }
             }}
             stats={adminStats}
           />
         ) : null}
+
         {page === "dashboard" && user.role === "agent" ? (
           <AgentDashboard
             loading={loading}
@@ -891,120 +1156,240 @@ export function SecureWorkspace({
             stats={agentStats}
           />
         ) : null}
+
         {page === "accounts" && isAdmin ? (
           <div className={styles.contentGrid}>
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Créer un compte d’équipe</h2>
-                <p>Créez un accès pour un agent ou un autre administrateur. Les clients se gèrent dans l’onglet dédié.</p>
+                <p>
+                  Créez un accès pour un agent ou un autre administrateur. Les clients se
+                  gèrent dans l’onglet dédié.
+                </p>
               </div>
-              <form className={styles.form} onSubmit={(event) => void createAccount(event)}>
-                <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
-                <label>
-                  Téléphone
-                  <span className={styles.phoneEntry}>
-                    <span className={styles.phoneCountryPicker}>
-                      <span
-                        aria-hidden="true"
-                        className={`${styles.phoneFlag} ${teamPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+              <details className={styles.staffFormDisclosure}>
+                <summary>
+                  <span><Plus size={16} aria-hidden="true" /> Nouveau compte d’équipe</span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </summary>
+                <div className={styles.staffFormDisclosureBody}>
+                  <form className={styles.form} onSubmit={(event) => void createAccount(event)}>
+                    <label>
+                      Nom complet
+                      <input
+                        autoComplete="name"
+                        maxLength={200}
+                        minLength={2}
+                        name="full_name"
+                        required
                       />
-                      <select
-                        aria-label="Pays et indicatif du compte équipe"
-                        onChange={(event) => setTeamPhoneCountry(event.target.value === "TD" ? "TD" : "SN")}
-                        value={teamPhoneCountry}
-                      >
-                        <option value="TD">+235 Tchad</option>
-                        <option value="SN">+221 Sénégal</option>
+                    </label>
+                    <label>
+                      Téléphone
+                      <span className={styles.phoneEntry}>
+                        <span className={styles.phoneCountryPicker}>
+                          <span
+                            aria-hidden="true"
+                            className={`${styles.phoneFlag} ${
+                              teamPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag
+                            }`}
+                          />
+                          <select
+                            aria-label="Pays et indicatif du compte équipe"
+                            onChange={(event) =>
+                              setTeamPhoneCountry(event.target.value === "TD" ? "TD" : "SN")
+                            }
+                            value={teamPhoneCountry}
+                          >
+                            <option value="TD">+235 Tchad</option>
+                            <option value="SN">+221 Sénégal</option>
+                          </select>
+                        </span>
+                        <input
+                          autoComplete="tel-national"
+                          inputMode="tel"
+                          maxLength={32}
+                          name="phone"
+                          placeholder={phoneCountryDetails[teamPhoneCountry].placeholder}
+                          required
+                        />
+                      </span>
+                      <small className={styles.phoneHint}>
+                        L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un
+                        numéro international.
+                      </small>
+                    </label>
+                    <label>
+                      Rôle
+                      <select defaultValue="agent" name="role">
+                        <option value="agent">Agent</option>
+                        <option value="admin">Administrateur</option>
                       </select>
-                    </span>
-                    <input
-                      autoComplete="tel-national"
-                      inputMode="tel"
-                      maxLength={32}
-                      name="phone"
-                      placeholder={phoneCountryDetails[teamPhoneCountry].placeholder}
-                      required
-                    />
-                  </span>
-                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
-                </label>
-                <label>Rôle
-                  <select defaultValue="agent" name="role">
-                    <option value="agent">Agent</option>
-                    <option value="admin">Administrateur</option>
-                  </select>
-                </label>
-                <label>Mot de passe temporaire (12 caractères minimum)
-                  <input autoComplete="new-password" maxLength={128} minLength={12} name="password" required type="password" />
-                </label>
-                <button className={styles.primaryButton} disabled={submitting} type="submit">
-                  {submitting ? "Création…" : "Créer le compte équipe"} <ArrowRight size={17} />
-                </button>
-              </form>
+                    </label>
+                    <label>
+                      Mot de passe temporaire (12 caractères minimum)
+                      <input
+                        autoComplete="new-password"
+                        maxLength={128}
+                        minLength={12}
+                        name="password"
+                        required
+                        type="password"
+                      />
+                    </label>
+                    <button className={styles.primaryButton} disabled={submitting} type="submit">
+                      {submitting ? "Création…" : "Créer le compte équipe"}{" "}
+                      <ArrowRight size={17} aria-hidden="true" />
+                    </button>
+                  </form>
+                </div>
+              </details>
             </section>
+
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>À configurer</h2>
                 <p>Suivez ces étapes pour que l’équipe puisse traiter les transferts.</p>
               </div>
               <ol className={styles.setupChecklist}>
-                <li className={points.length ? styles.setupComplete : ""}><span>{points.length ? "✓" : "1"}</span><div><strong>Créer les points de vente</strong><small>{points.length} point(s) configuré(s)</small></div></li>
-                <li className={assignments.length ? styles.setupComplete : ""}><span>{assignments.length ? "✓" : "2"}</span><div><strong>Affecter les agents</strong><small>{assignments.length} affectation(s) active(s)</small></div></li>
-                <li className={feeRules.filter((rule) => rule.active && rule.exchange_rate).length >= 2 ? styles.setupComplete : ""}><span>{feeRules.filter((rule) => rule.active && rule.exchange_rate).length >= 2 ? "✓" : "3"}</span><div><strong>Configurer les frais et taux</strong><small>{feeRules.filter((rule) => rule.active && rule.exchange_rate).length}/2 trajets prêts</small></div></li>
+                <li className={points.length ? styles.setupComplete : ""}>
+                  <span>{points.length ? "✓" : "1"}</span>
+                  <div>
+                    <strong>Créer les points de vente</strong>
+                    <small>{points.length} point(s) configuré(s)</small>
+                  </div>
+                </li>
+                <li className={assignments.length ? styles.setupComplete : ""}>
+                  <span>{assignments.length ? "✓" : "2"}</span>
+                  <div>
+                    <strong>Affecter les agents</strong>
+                    <small>{assignments.length} affectation(s) active(s)</small>
+                  </div>
+                </li>
+                <li
+                  className={
+                    feeRules.filter((rule) => rule.active && rule.exchange_rate).length >= 2
+                      ? styles.setupComplete
+                      : ""
+                  }
+                >
+                  <span>
+                    {feeRules.filter((rule) => rule.active && rule.exchange_rate).length >= 2
+                      ? "✓"
+                      : "3"}
+                  </span>
+                  <div>
+                    <strong>Configurer les frais et taux</strong>
+                    <small>
+                      {feeRules.filter((rule) => rule.active && rule.exchange_rate).length}/2
+                      trajets prêts
+                    </small>
+                  </div>
+                </li>
               </ol>
-              <button className={styles.secondaryButton} onClick={() => setPage("points")} type="button">Configurer les points <ArrowRight size={15} /></button>
+              <button
+                className={styles.secondaryButton}
+                onClick={() => setPage("points")}
+                type="button"
+              >
+                Configurer les points <ArrowRight size={15} aria-hidden="true" />
+              </button>
             </section>
           </div>
         ) : null}
+
         {page === "clients" && isAdmin ? (
           <div className={styles.contentGrid}>
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Ajouter un client</h2>
-                <p>Création manuelle sans OTP SMS. Le numéro ne sera pas vérifié tant que la vérification SMS n’est pas intégrée.</p>
+                <p>
+                  Création manuelle sans OTP SMS. Le numéro ne sera pas vérifié tant que la
+                  vérification SMS n’est pas intégrée.
+                </p>
               </div>
-              <form className={styles.form} onSubmit={(event) => void createAccount(event, "client")}>
-                <label>Nom complet<input autoComplete="name" maxLength={200} minLength={2} name="full_name" required /></label>
-                <label>
-                  Téléphone
-                  <span className={styles.phoneEntry}>
-                    <span className={styles.phoneCountryPicker}>
-                      <span
-                        aria-hidden="true"
-                        className={`${styles.phoneFlag} ${clientPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+              <details className={styles.staffFormDisclosure}>
+                <summary>
+                  <span><Plus size={16} aria-hidden="true" /> Nouveau client</span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </summary>
+                <div className={styles.staffFormDisclosureBody}>
+                  <form
+                    className={styles.form}
+                    onSubmit={(event) => void createAccount(event, "client")}
+                  >
+                    <label>
+                      Nom complet
+                      <input
+                        autoComplete="name"
+                        maxLength={200}
+                        minLength={2}
+                        name="full_name"
+                        required
                       />
-                      <select
-                        aria-label="Pays et indicatif du client"
-                        onChange={(event) => setClientPhoneCountry(event.target.value === "TD" ? "TD" : "SN")}
-                        value={clientPhoneCountry}
-                      >
-                        <option value="TD">+235 Tchad</option>
-                        <option value="SN">+221 Sénégal</option>
-                      </select>
-                    </span>
-                    <input
-                      autoComplete="tel-national"
-                      inputMode="tel"
-                      maxLength={32}
-                      name="phone"
-                      placeholder={phoneCountryDetails[clientPhoneCountry].placeholder}
-                      required
-                    />
-                  </span>
-                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
-                </label>
-                <label>Mot de passe initial (12 caractères minimum)
-                  <input autoComplete="new-password" maxLength={128} minLength={12} name="password" required type="password" />
-                </label>
-                <button className={styles.primaryButton} disabled={submitting} type="submit">
-                  {submitting ? "Création…" : "Créer le client"} <ArrowRight size={17} />
-                </button>
-              </form>
+                    </label>
+                    <label>
+                      Téléphone
+                      <span className={styles.phoneEntry}>
+                        <span className={styles.phoneCountryPicker}>
+                          <span
+                            aria-hidden="true"
+                            className={`${styles.phoneFlag} ${
+                              clientPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag
+                            }`}
+                          />
+                          <select
+                            aria-label="Pays et indicatif du client"
+                            onChange={(event) =>
+                              setClientPhoneCountry(event.target.value === "TD" ? "TD" : "SN")
+                            }
+                            value={clientPhoneCountry}
+                          >
+                            <option value="TD">+235 Tchad</option>
+                            <option value="SN">+221 Sénégal</option>
+                          </select>
+                        </span>
+                        <input
+                          autoComplete="tel-national"
+                          inputMode="tel"
+                          maxLength={32}
+                          name="phone"
+                          placeholder={phoneCountryDetails[clientPhoneCountry].placeholder}
+                          required
+                        />
+                      </span>
+                      <small className={styles.phoneHint}>
+                        L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un
+                        numéro international.
+                      </small>
+                    </label>
+                    <label>
+                      Mot de passe initial (12 caractères minimum)
+                      <input
+                        autoComplete="new-password"
+                        maxLength={128}
+                        minLength={12}
+                        name="password"
+                        required
+                        type="password"
+                      />
+                    </label>
+                    <button className={styles.primaryButton} disabled={submitting} type="submit">
+                      {submitting ? "Création…" : "Créer le client"}{" "}
+                      <ArrowRight size={17} aria-hidden="true" />
+                    </button>
+                  </form>
+                </div>
+              </details>
             </section>
+
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Clients enregistrés</h2>
-                <p>{filteredClients.length} sur {clients.length} client(s) · coordonnées visibles uniquement par l’administration</p>
+                <p>
+                  {filteredClients.length} sur {clients.length} client(s) · coordonnées
+                  visibles uniquement par l’administration
+                </p>
               </div>
               <label className={styles.searchField}>
                 <Search size={16} aria-hidden="true" />
@@ -1019,104 +1404,190 @@ export function SecureWorkspace({
               <div className={styles.list}>
                 {filteredClients.map((client) => (
                   <article className={styles.listRow} key={client.id}>
-                    <div><strong>{client.full_name}</strong><span>{client.phone}</span></div>
+                    <div>
+                      <strong>{client.full_name}</strong>
+                      <span>{client.phone}</span>
+                    </div>
                     <span className={styles.statusBadge}>Client</span>
                   </article>
                 ))}
-                {!clients.length ? <p className={styles.muted}>Aucun client enregistré. Utilisez le formulaire pour en ajouter un.</p> : null}
-                {clients.length > 0 && !filteredClients.length ? <p className={styles.muted}>Aucun client ne correspond à cette recherche.</p> : null}
+                {!clients.length ? (
+                  <p className={styles.muted}>
+                    Aucun client enregistré. Utilisez le formulaire pour en ajouter un.
+                  </p>
+                ) : null}
+                {clients.length > 0 && !filteredClients.length ? (
+                  <p className={styles.muted}>
+                    Aucun client ne correspond à cette recherche.
+                  </p>
+                ) : null}
               </div>
             </section>
           </div>
         ) : null}
+
         {page === "points" && isAdmin ? (
           <div className={styles.contentGrid}>
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Ajouter un point de vente</h2>
-                <p>Les points doivent correspondre à un lieu de départ ou de retrait réel.</p>
+                <p>
+                  Les points doivent correspondre à un lieu de départ ou de retrait réel.
+                </p>
               </div>
-              <form className={styles.form} onSubmit={(event) => void createPoint(event)}>
-                <label>Nom du point<input autoComplete="organization" maxLength={150} minLength={2} name="name" required /></label>
-                <label>Ville<input maxLength={100} minLength={2} name="city" required /></label>
-                <label>Pays
-                  <select defaultValue="SN" name="country_code">
-                    <option value="SN">Sénégal (XOF)</option>
-                    <option value="TD">Tchad (XAF)</option>
-                  </select>
-                </label>
-                <button className={styles.primaryButton} disabled={submitting} type="submit">
-                  <Plus size={16} /> Ajouter le point
-                </button>
-              </form>
+              <details className={styles.staffFormDisclosure}>
+                <summary>
+                  <span><Plus size={16} aria-hidden="true" /> Nouveau point de vente</span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </summary>
+                <div className={styles.staffFormDisclosureBody}>
+                  <form className={styles.form} onSubmit={(event) => void createPoint(event)}>
+                    <label>
+                      Nom du point
+                      <input
+                        autoComplete="organization"
+                        maxLength={150}
+                        minLength={2}
+                        name="name"
+                        required
+                      />
+                    </label>
+                    <label>
+                      Ville
+                      <input maxLength={100} minLength={2} name="city" required />
+                    </label>
+                    <label>
+                      Pays
+                      <select defaultValue="SN" name="country_code">
+                        <option value="SN">Sénégal (XOF)</option>
+                        <option value="TD">Tchad (XAF)</option>
+                      </select>
+                    </label>
+                    <button className={styles.primaryButton} disabled={submitting} type="submit">
+                      <Plus size={16} aria-hidden="true" /> Ajouter le point
+                    </button>
+                  </form>
+                </div>
+              </details>
             </section>
+
             <section className={styles.panel}>
-              <div className={styles.panelHeading}><h2>Points enregistrés</h2><p>{points.length} point(s)</p></div>
+              <div className={styles.panelHeading}>
+                <h2>Points enregistrés</h2>
+                <p>{points.length} point(s)</p>
+              </div>
               <div className={styles.list}>
                 {points.map((point) => {
                   const cashSession = point.active_cash_session;
                   return (
-                    <article className={styles.adminPointEntry} key={point.id}>
-                      <div className={styles.adminPointIdentity}>
-                        <strong>{point.name}</strong>
-                        <span>{point.city} · {countryName(point.country_code)}</span>
+                    <details className={styles.adminPointEntry} key={point.id}>
+                      <summary className={styles.adminPointSummary}>
+                        <span className={styles.adminPointIdentity}>
+                          <strong>{point.name}</strong>
+                          <span>
+                            {point.city} · {countryName(point.country_code)}
+                          </span>
+                        </span>
+                        <span className={styles.adminPointSummaryMeta}>
+                          <span
+                            className={point.active ? styles.statusActive : styles.statusInactive}
+                          >
+                            {point.active ? "Actif" : "Inactif"}
+                          </span>
+                          <small>{cashSession ? "Caisse ouverte" : "Aucune session"}</small>
+                        </span>
+                        <ChevronRight className={styles.adminPointChevron} size={18} aria-hidden="true" />
+                      </summary>
+                      <div className={styles.adminPointDetails}>
+                        {cashSession ? (
+                          <section className={styles.adminPointSession}>
+                            <div className={styles.adminPointSessionHeading}>
+                              <div>
+                                <strong>Session de caisse ouverte</strong>
+                                <span>
+                                  {cashSession.opened_by.full_name} ·{" "}
+                                  {cashSession.opened_by.phone}
+                                </span>
+                              </div>
+                              <span className={styles.statusActive}>En cours</span>
+                            </div>
+                            <div className={styles.adminPointSessionMeta}>
+                              <div>
+                                <span>Ouverte le</span>
+                                <strong>
+                                  {new Date(cashSession.opened_at).toLocaleString("fr-FR")}
+                                </strong>
+                              </div>
+                              <div>
+                                <span>Fonds compté à l’ouverture</span>
+                                <strong>
+                                  {formatAmount(
+                                    cashSession.opening_balance,
+                                    cashSession.currency,
+                                  )}
+                                </strong>
+                              </div>
+                              <div>
+                                <span>Dépôts espèces</span>
+                                <strong>
+                                  {formatAmount(
+                                    cashSession.cash_deposits,
+                                    cashSession.currency,
+                                  )}
+                                </strong>
+                              </div>
+                              <div>
+                                <span>Paiements et remboursements</span>
+                                <strong>
+                                  {formatAmount(
+                                    cashSession.cash_payouts,
+                                    cashSession.currency,
+                                  )}
+                                </strong>
+                              </div>
+                              {cashSession.opening_expected_balance !== null ? (
+                                <>
+                                  <div>
+                                    <span>Clôture précédente</span>
+                                    <strong>
+                                      {formatAmount(
+                                        cashSession.opening_expected_balance,
+                                        cashSession.currency,
+                                      )}
+                                    </strong>
+                                  </div>
+                                  <div>
+                                    <span>Écart à la relève</span>
+                                    <strong>
+                                      {formatAmount(
+                                        cashSession.opening_variance,
+                                        cashSession.currency,
+                                      )}
+                                    </strong>
+                                  </div>
+                                </>
+                              ) : null}
+                            </div>
+                          </section>
+                        ) : (
+                          <p className={styles.adminPointNoSession}>
+                            Aucune session de caisse ouverte
+                          </p>
+                        )}
                       </div>
-                      <span className={point.active ? styles.statusActive : styles.statusInactive}>
-                        {point.active ? "Actif" : "Inactif"}
-                      </span>
-                      {cashSession ? (
-                        <section className={styles.adminPointSession}>
-                          <div className={styles.adminPointSessionHeading}>
-                            <div>
-                              <strong>Session de caisse ouverte</strong>
-                              <span>
-                                {cashSession.opened_by.full_name} · {cashSession.opened_by.phone}
-                              </span>
-                            </div>
-                            <span className={styles.statusActive}>En cours</span>
-                          </div>
-                          <div className={styles.adminPointSessionMeta}>
-                            <div>
-                              <span>Ouverte le</span>
-                              <strong>{new Date(cashSession.opened_at).toLocaleString("fr-FR")}</strong>
-                            </div>
-                            <div>
-                              <span>Fonds compté à l’ouverture</span>
-                              <strong>{formatAmount(cashSession.opening_balance, cashSession.currency)}</strong>
-                            </div>
-                            <div>
-                              <span>Dépôts espèces</span>
-                              <strong>{formatAmount(cashSession.cash_deposits, cashSession.currency)}</strong>
-                            </div>
-                            <div>
-                              <span>Paiements et remboursements</span>
-                              <strong>{formatAmount(cashSession.cash_payouts, cashSession.currency)}</strong>
-                            </div>
-                            {cashSession.opening_expected_balance !== null ? (
-                              <>
-                                <div>
-                                  <span>Clôture précédente</span>
-                                  <strong>{formatAmount(cashSession.opening_expected_balance, cashSession.currency)}</strong>
-                                </div>
-                                <div>
-                                  <span>Écart à la relève</span>
-                                  <strong>{formatAmount(cashSession.opening_variance, cashSession.currency)}</strong>
-                                </div>
-                              </>
-                            ) : null}
-                          </div>
-                        </section>
-                      ) : (
-                        <p className={styles.adminPointNoSession}>Aucune session de caisse ouverte</p>
-                      )}
-                    </article>
+                    </details>
                   );
                 })}
-                {!points.length ? <p className={styles.muted}>Aucun point de vente n’est configuré.</p> : null}
+                {!points.length ? (
+                  <p className={styles.muted}>
+                    Aucun point de vente n’est configuré.
+                  </p>
+                ) : null}
               </div>
             </section>
           </div>
         ) : null}
+
         {page === "agents" && isAdmin ? (
           <div className={styles.contentGrid}>
             <section className={styles.panel}>
@@ -1124,32 +1595,68 @@ export function SecureWorkspace({
                 <h2>Affecter un agent</h2>
                 <p>Un agent peut être affecté à plusieurs points de vente.</p>
               </div>
-              <form className={styles.form} onSubmit={(event) => void assignAgent(event)}>
-                <label>Agent
-                  <select defaultValue="" name="agent_id" required>
-                    <option disabled value="">Choisir un agent</option>
-                    {activeAgents.map((agent) => <option key={agent.id} value={agent.id}>{agent.full_name} · {agent.phone}</option>)}
-                  </select>
-                </label>
-                <label>Point de vente
-                  <select defaultValue="" name="point_id" required>
-                    <option disabled value="">Choisir un point</option>
-                    {activePoints.map((point) => <option key={point.id} value={point.id}>{point.name} · {point.city} ({point.country_code})</option>)}
-                  </select>
-                </label>
-                <button className={styles.primaryButton} disabled={submitting || !activeAgents.length || !activePoints.length} type="submit">
-                  Affecter l’agent <ArrowRight size={17} />
-                </button>
-              </form>
+              <details className={styles.staffFormDisclosure}>
+                <summary>
+                  <span><Plus size={16} aria-hidden="true" /> Nouvelle affectation</span>
+                  <ChevronRight size={17} aria-hidden="true" />
+                </summary>
+                <div className={styles.staffFormDisclosureBody}>
+                  <form className={styles.form} onSubmit={(event) => void assignAgent(event)}>
+                    <label>
+                      Agent
+                      <select defaultValue="" name="agent_id" required>
+                        <option disabled value="">
+                          Choisir un agent
+                        </option>
+                        {activeAgents.map((agent) => (
+                          <option key={agent.id} value={agent.id}>
+                            {agent.full_name} · {agent.phone}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>
+                      Point de vente
+                      <select defaultValue="" name="point_id" required>
+                        <option disabled value="">
+                          Choisir un point
+                        </option>
+                        {activePoints.map((point) => (
+                          <option key={point.id} value={point.id}>
+                            {point.name} · {point.city} ({point.country_code})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button
+                      className={styles.primaryButton}
+                      disabled={submitting || !activeAgents.length || !activePoints.length}
+                      type="submit"
+                    >
+                      Affecter l’agent <ArrowRight size={17} aria-hidden="true" />
+                    </button>
+                  </form>
+                </div>
+              </details>
             </section>
+
             <section className={styles.panel}>
-              <div className={styles.panelHeading}><h2>Affectations actives</h2><p>Retirez une affectation lorsqu’elle n’est plus valable.</p></div>
+              <div className={styles.panelHeading}>
+                <h2>Affectations actives</h2>
+                <p>Retirez une affectation lorsqu’elle n’est plus valable.</p>
+              </div>
               <div className={styles.list}>
                 {assignments.map((assignment) => (
-                  <article className={styles.listRow} key={`${assignment.point_id}-${assignment.agent_id}`}>
+                  <article
+                    className={styles.listRow}
+                    key={`${assignment.point_id}-${assignment.agent_id}`}
+                  >
                     <div>
                       <strong>{assignment.agent_name}</strong>
-                      <span>{assignment.agent_phone} · {assignment.point.name}, {assignment.point.city}</span>
+                      <span>
+                        {assignment.agent_phone} · {assignment.point.name},{" "}
+                        {assignment.point.city}
+                      </span>
                     </div>
                     <button
                       aria-label={`Terminer l’affectation de ${assignment.agent_name} à ${assignment.point.name}`}
@@ -1158,42 +1665,88 @@ export function SecureWorkspace({
                       onClick={() => void endAssignment(assignment)}
                       type="button"
                     >
-                      <Trash2 size={16} />
+                      <Trash2 size={16} aria-hidden="true" />
                     </button>
                   </article>
                 ))}
-                {!assignments.length ? <p className={styles.muted}>Aucune affectation active.</p> : null}
+                {!assignments.length ? (
+                  <p className={styles.muted}>Aucune affectation active.</p>
+                ) : null}
               </div>
             </section>
           </div>
         ) : null}
+
         {page === "pricing" && isAdmin ? (
           <div className={styles.pricingGrid}>
-            {([
-              { source: "SN", destination: "TD", defaultFee: "2.00" },
-              { source: "TD", destination: "SN", defaultFee: "7.00" },
-            ] as const).map((corridor) => {
+            {(
+              [
+                { source: "SN", destination: "TD", defaultFee: "2.00" },
+                { source: "TD", destination: "SN", defaultFee: "7.00" },
+              ] as const
+            ).map((corridor) => {
               const rule = feeRules.find(
-                (item) => item.source_country === corridor.source && item.destination_country === corridor.destination,
+                (item) =>
+                  item.source_country === corridor.source &&
+                  item.destination_country === corridor.destination,
               );
               return (
                 <section className={styles.panel} key={`${corridor.source}-${corridor.destination}`}>
                   <div className={styles.panelHeading}>
-                    <h2>{countryName(corridor.source)} → {countryName(corridor.destination)}</h2>
-                    <p>Les frais sont configurables. La parité XOF/XAF est fixe : 1 XOF = 1 XAF.</p>
+                    <h2>
+                      {countryName(corridor.source)} → {countryName(corridor.destination)}
+                    </h2>
+                    <p>
+                      Les frais sont configurables. La parité XOF/XAF est fixe : 1 XOF = 1
+                      XAF.
+                    </p>
                   </div>
-                  <form className={styles.form} onSubmit={(event) => void saveFeeRule(event, corridor.source, corridor.destination)}>
-                    <label>Frais (%)<input defaultValue={rule?.fee_percent ?? corridor.defaultFee} max="99.99" min="0" name="fee_percent" required step="0.01" type="number" /></label>
-                    <label>Taux de change fixe
-                      <input name="exchange_rate" readOnly required step="0.00000001" type="number" value="1" />
+                  <form
+                    className={styles.form}
+                    onSubmit={(event) =>
+                      void saveFeeRule(event, corridor.source, corridor.destination)
+                    }
+                  >
+                    <label>
+                      Frais (%)
+                      <input
+                        defaultValue={rule?.fee_percent ?? corridor.defaultFee}
+                        max="99.99"
+                        min="0"
+                        name="fee_percent"
+                        required
+                        step="0.01"
+                        type="number"
+                      />
+                    </label>
+                    <label>
+                      Taux de change fixe
+                      <input
+                        name="exchange_rate"
+                        readOnly
+                        required
+                        step="0.00000001"
+                        type="number"
+                        value="1"
+                      />
                     </label>
                     <label className={styles.checkboxLabel}>
                       <input defaultChecked={rule?.active ?? true} name="active" type="checkbox" />
                       Tarif actif
                     </label>
-                    {rule ? <p className={styles.rateSummary}>Actuellement : {rule.fee_percent}% · taux {rule.exchange_rate ?? "non renseigné"} · {rule.active ? "actif" : "inactif"}</p> : null}
-                    <button className={styles.primaryButton} disabled={submitting} type="submit">
-                      Enregistrer le tarif <ArrowRight size={17} />
+                    {rule ? (
+                      <p className={styles.rateSummary}>
+                        Actuellement : {rule.fee_percent}% · taux{" "}
+                        {rule.exchange_rate ?? "non renseigné"} ·{" "}
+                        {rule.active ? "actif" : "inactif"}
+                      </p>
+                    ) : null}
+                    <button
+                      className={styles.primaryButton}
+                      disabled={submitting}
+                      type="submit"
+                    >
+                      Enregistrer le tarif <ArrowRight size={17} aria-hidden="true" />
                     </button>
                   </form>
                 </section>
@@ -1201,6 +1754,7 @@ export function SecureWorkspace({
             })}
           </div>
         ) : null}
+
         {page === "admin-operations" && isAdmin ? (
           <AdminOperationsPanel
             reportContext={adminOperationReportContext}
@@ -1223,6 +1777,7 @@ export function SecureWorkspace({
             total={adminOperationsTotal}
           />
         ) : null}
+
         {page === "financial-reports" && isAdmin ? (
           <AdminFinancialReportsPanel
             agents={agents}
@@ -1234,6 +1789,7 @@ export function SecureWorkspace({
             reloadVersion={reloadVersion}
           />
         ) : null}
+
         {page === "cash-session" && user.role === "agent" ? (
           <AgentCashSessionPanel
             csrfToken={csrfToken}
@@ -1243,7 +1799,9 @@ export function SecureWorkspace({
             userId={user.id}
           />
         ) : null}
-        {(page === "agent-operations" || page === "agent-paid") && user.role === "agent" ? (
+
+        {(page === "agent-operations" || page === "agent-paid") &&
+        user.role === "agent" ? (
           <AgentOperationsPanel
             items={agentHistoryOperations}
             limit={OPERATIONS_PAGE_SIZE}
@@ -1252,12 +1810,18 @@ export function SecureWorkspace({
             onApplyFilters={(search, statusFilter) => {
               setAgentHistorySearch(search);
               if (page === "agent-operations") setAgentHistoryStatus(statusFilter);
-              void loadAgentHistory(0, search, page === "agent-paid" ? "paid" : statusFilter);
+              void loadAgentHistory(
+                0,
+                search,
+                page === "agent-paid" ? "paid" : statusFilter,
+              );
             }}
-            onConfirmRefund={(operation) => void confirmAgentRefund(
-              operation.id,
-              operation.refund_amount ?? operation.amount_sent,
-            )}
+            onConfirmRefund={(operation) =>
+              void confirmAgentRefund(
+                operation.id,
+                operation.refund_amount ?? operation.amount_sent,
+              )
+            }
             onPageChange={(offset) => {
               void loadAgentHistory(
                 offset,
@@ -1273,27 +1837,43 @@ export function SecureWorkspace({
             fixedStatus={page === "agent-paid" ? "paid" : null}
           />
         ) : null}
+
         {page === "agent-points" && user.role === "agent" ? (
           <AgentAssignedPointsPanel
             loading={loading}
             points={agentPoints?.assigned_points ?? []}
           />
         ) : null}
+
         {page === "operations" && user.role === "agent" ? (
           <section className={`${styles.panel} ${styles.depositPanel}`}>
-              <div className={styles.panelHeading}>
-                <h2>Enregistrer un dépôt</h2>
-                <p>Saisissez le montant du transfert et indiquez si l’expéditeur règle les frais ou s’ils seront déduits à destination.</p>
-              </div>
-              <form className={styles.form} onSubmit={(event) => void recordDeposit(event)} ref={depositFormRef}>
-                <fieldset className={styles.depositFormFieldset} disabled={Boolean(pendingDeposit)}>
-                <label>Point de départ
+            <div className={styles.panelHeading}>
+              <h2>Enregistrer un dépôt</h2>
+              <p>
+                Saisissez le montant du transfert et indiquez si l’expéditeur règle les
+                frais ou s’ils seront déduits à destination.
+              </p>
+            </div>
+
+            <form
+              className={styles.form}
+              onSubmit={(event) => void recordDeposit(event)}
+              ref={depositFormRef}
+            >
+              <fieldset
+                className={styles.depositFormFieldset}
+                disabled={Boolean(pendingDeposit)}
+              >
+                <label>
+                  Point de départ
                   <select
                     value={selectedSourcePointId}
                     name="source_point_id"
                     onChange={(event) => {
                       const sourcePointId = event.target.value;
-                      const sourcePoint = agentPoints?.assigned_points.find((point) => point.id === sourcePointId);
+                      const sourcePoint = agentPoints?.assigned_points.find(
+                        (point) => point.id === sourcePointId,
+                      );
                       setSelectedSourcePointId(sourcePointId);
                       if (sourcePoint) {
                         setSenderPhoneCountry(sourcePoint.country_code);
@@ -1308,35 +1888,59 @@ export function SecureWorkspace({
                     required
                   >
                     <option value="">Choisir le point de départ</option>
-                    {agentPoints?.assigned_points.map((point) => <option key={point.id} value={point.id}>{point.name} · {point.city} ({point.country_code})</option>)}
+                    {agentPoints?.assigned_points.map((point) => (
+                      <option key={point.id} value={point.id}>
+                        {point.name} · {point.city} ({point.country_code})
+                      </option>
+                    ))}
                   </select>
                 </label>
-                <label>Point de retrait
+                <label>
+                  Point de retrait
                   <select
                     disabled={!selectedSourcePoint}
                     name="destination_point_id"
                     onChange={(event) => {
                       const destinationPointId = event.target.value;
-                      const destinationPoint = eligibleDestinations.find((point) => point.id === destinationPointId);
+                      const destinationPoint = eligibleDestinations.find(
+                        (point) => point.id === destinationPointId,
+                      );
                       setSelectedDestinationPointId(destinationPointId);
-                      if (destinationPoint) setRecipientPhoneCountry(destinationPoint.country_code);
+                      if (destinationPoint)
+                        setRecipientPhoneCountry(destinationPoint.country_code);
                       setDepositKey("");
                     }}
                     required
                     value={selectedDestinationPointId}
                   >
                     <option value="">Choisir le point de retrait</option>
-                    {eligibleDestinations.map((point) => <option key={point.id} value={point.id}>{point.name} · {point.city} ({point.country_code})</option>)}
+                    {eligibleDestinations.map((point) => (
+                      <option key={point.id} value={point.id}>
+                        {point.name} · {point.city} ({point.country_code})
+                      </option>
+                    ))}
                   </select>
                 </label>
-                <label>Nom de l’expéditeur<input autoComplete="name" maxLength={200} minLength={2} name="sender_name" onChange={() => setDepositKey("")} required /></label>
+                <label>
+                  Nom de l’expéditeur
+                  <input
+                    autoComplete="name"
+                    maxLength={200}
+                    minLength={2}
+                    name="sender_name"
+                    onChange={() => setDepositKey("")}
+                    required
+                  />
+                </label>
                 <label>
                   Téléphone de l’expéditeur (facultatif)
                   <span className={styles.phoneEntry}>
                     <span className={styles.phoneCountryPicker}>
                       <span
                         aria-hidden="true"
-                        className={`${styles.phoneFlag} ${senderPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                        className={`${styles.phoneFlag} ${
+                          senderPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag
+                        }`}
                       />
                       <select
                         aria-label="Pays et indicatif de l’expéditeur"
@@ -1359,21 +1963,39 @@ export function SecureWorkspace({
                       placeholder={phoneCountryDetails[senderPhoneCountry].placeholder}
                     />
                   </span>
-                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
+                  <small className={styles.phoneHint}>
+                    L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un
+                    numéro international.
+                  </small>
                 </label>
-                <label>Nom du bénéficiaire<input maxLength={200} minLength={2} name="recipient_name" onChange={() => setDepositKey("")} required /></label>
+                <label>
+                  Nom du bénéficiaire
+                  <input
+                    maxLength={200}
+                    minLength={2}
+                    name="recipient_name"
+                    onChange={() => setDepositKey("")}
+                    required
+                  />
+                </label>
                 <label>
                   Téléphone du bénéficiaire
                   <span className={styles.phoneEntry}>
                     <span className={styles.phoneCountryPicker}>
                       <span
                         aria-hidden="true"
-                        className={`${styles.phoneFlag} ${recipientPhoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                        className={`${styles.phoneFlag} ${
+                          recipientPhoneCountry === "TD"
+                            ? styles.chadFlag
+                            : styles.senegalFlag
+                        }`}
                       />
                       <select
                         aria-label="Pays et indicatif du bénéficiaire"
                         onChange={(event) => {
-                          setRecipientPhoneCountry(event.target.value === "TD" ? "TD" : "SN");
+                          setRecipientPhoneCountry(
+                            event.target.value === "TD" ? "TD" : "SN",
+                          );
                           setDepositKey("");
                         }}
                         value={recipientPhoneCountry}
@@ -1392,9 +2014,13 @@ export function SecureWorkspace({
                       required
                     />
                   </span>
-                  <small className={styles.phoneHint}>L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un numéro international.</small>
+                  <small className={styles.phoneHint}>
+                    L’indicatif est ajouté automatiquement. Vous pouvez aussi coller un
+                    numéro international.
+                  </small>
                 </label>
-                <label>Montant du transfert (hors frais)
+                <label>
+                  Montant du transfert (hors frais)
                   <input
                     min="0.01"
                     name="amount_sent"
@@ -1435,69 +2061,125 @@ export function SecureWorkspace({
                     Les frais sont déduits à destination
                   </label>
                 </fieldset>
-                {transferPreview && selectedFeeRule?.exchange_rate && selectedSourcePoint && selectedDestinationPoint ? (
+                {transferPreview &&
+                selectedFeeRule?.exchange_rate &&
+                selectedSourcePoint &&
+                selectedDestinationPoint ? (
                   <div className={styles.quotePanel} aria-live="polite">
                     <strong>Estimation avant enregistrement</strong>
-                    <span>Frais transfert ({selectedFeeRule.fee_percent} %) : {formatCents(transferPreview.feeCents, currencyForCountry(selectedSourcePoint.country_code))}</span>
-                    <span>À encaisser au dépôt : {formatCents(transferPreview.collectionCents, currencyForCountry(selectedSourcePoint.country_code))}</span>
-                    <span>Remis en espèces : {formatCents(transferPreview.cashReceiveCents, currencyForCountry(selectedDestinationPoint.country_code))}</span>
+                    <span>
+                      Frais transfert ({selectedFeeRule.fee_percent} %) :{" "}
+                      {formatCents(
+                        transferPreview.feeCents,
+                        currencyForCountry(selectedSourcePoint.country_code),
+                      )}
+                    </span>
+                    <span>
+                      À encaisser au dépôt :{" "}
+                      {formatCents(
+                        transferPreview.collectionCents,
+                        currencyForCountry(selectedSourcePoint.country_code),
+                      )}
+                    </span>
+                    <span>
+                      Remis en espèces :{" "}
+                      {formatCents(
+                        transferPreview.cashReceiveCents,
+                        currencyForCountry(selectedDestinationPoint.country_code),
+                      )}
+                    </span>
                     {transferPreview.waveReceiveCents !== null ? (
                       <>
-                        <span>Remis par Wave : {formatCents(transferPreview.waveReceiveCents, currencyForCountry(selectedDestinationPoint.country_code))} (supplément Wave 1 % déduit au retrait)</span>
+                        <span>
+                          Remis par Wave :{" "}
+                          {formatCents(
+                            transferPreview.waveReceiveCents,
+                            currencyForCountry(selectedDestinationPoint.country_code),
+                          )}{" "}
+                          (supplément Wave 1 % déduit au retrait)
+                        </span>
                       </>
                     ) : null}
-                    <small>Le bénéficiaire choisira espèces ou Wave au retrait. L’agent effectuera lui-même l’envoi Wave hors de l’application et enregistrera sa référence.</small>
+                    <small>
+                      Le bénéficiaire choisira espèces ou Wave au retrait. L’agent
+                      effectuera lui-même l’envoi Wave hors de l’application et
+                      enregistrera sa référence.
+                    </small>
                   </div>
                 ) : null}
-                {depositBlockReason ? <p className={styles.alert} role="status">{depositBlockReason}</p> : null}
-                <button className={styles.primaryButton} disabled={submitting || depositBlockReason !== null} type="submit">
-                  {submitting ? "Enregistrement…" : "Enregistrer le transfert"} <ArrowRight size={17} />
+                {depositBlockReason ? (
+                  <p className={styles.alert} role="status">
+                    {depositBlockReason}
+                  </p>
+                ) : null}
+                <button
+                  className={styles.primaryButton}
+                  disabled={submitting || depositBlockReason !== null}
+                  type="submit"
+                >
+                  {submitting ? "Enregistrement…" : "Enregistrer le transfert"}{" "}
+                  <ArrowRight size={17} aria-hidden="true" />
                 </button>
-                </fieldset>
-              </form>
-              {pendingDeposit ? (
-                <div className={styles.depositRetryNotice} role="status">
-                  <span>
-                    L’envoi n’a pas été confirmé. La reprise renverra exactement les mêmes données avec la clé anti-doublon.
-                  </span>
-                  <button
+              </fieldset>
+            </form>
+
+            {pendingDeposit ? (
+              <div className={styles.depositRetryNotice} role="status">
+                <span>
+                  L’envoi n’a pas été confirmé. La reprise renverra exactement les mêmes
+                  données avec la clé anti-doublon.
+                </span>
+                <button
+                  className={styles.secondaryButton}
+                  disabled={!online || submitting}
+                  onClick={() => void retryDeposit()}
+                  type="button"
+                >
+                  {submitting ? "Vérification en cours…" : "Réessayer sans doublon"}
+                </button>
+              </div>
+            ) : null}
+
+            {depositReceiptId ? (
+              <>
+                <ReceiptDownloadButton
+                  endpoint={`/api/agent/operations/${encodeURIComponent(
+                    depositReceiptId,
+                  )}/receipt`}
+                  label="Télécharger le ticket de dépôt"
+                />
+                {depositWhatsAppUrl ? (
+                  <a
                     className={styles.secondaryButton}
-                    disabled={!online || submitting}
-                    onClick={() => void retryDeposit()}
-                    type="button"
+                    href={depositWhatsAppUrl}
+                    rel="noopener noreferrer"
+                    target="_blank"
                   >
-                    {submitting ? "Vérification en cours…" : "Réessayer sans doublon"}
-                  </button>
-                </div>
-              ) : null}
-              {depositReceiptId ? (
-                <>
-                  <ReceiptDownloadButton
-                    endpoint={`/api/agent/operations/${encodeURIComponent(depositReceiptId)}/receipt`}
-                    label="Télécharger le ticket de dépôt"
-                  />
-                  {depositWhatsAppUrl ? (
-                    <a
-                      className={styles.secondaryButton}
-                      href={depositWhatsAppUrl}
-                      rel="noopener noreferrer"
-                      target="_blank"
-                    >
-                      <MessageCircle size={17} /> Préparer l’invitation WhatsApp
-                    </a>
-                  ) : null}
-                </>
-              ) : null}
+                    <MessageCircle size={17} aria-hidden="true" /> Préparer l’invitation
+                    WhatsApp
+                  </a>
+                ) : null}
+              </>
+            ) : null}
           </section>
         ) : null}
+
         {page === "payouts" && user.role === "agent" ? (
           <section className={styles.panel}>
-            <div className={styles.panelHeading}>
-              <h2>Confirmer un retrait</h2>
-              <p>Scannez le reçu, vérifiez l’identité et remettez les espèces ou effectuez l’envoi Wave avant d’enregistrer le paiement.</p>
+            <div className={styles.adminOperationsHeading}>
+              <div className={styles.panelHeading}>
+                <h2>Confirmer un retrait</h2>
+                <p>
+                  Vérifiez le reçu et l’identité avant de remettre les espèces ou d’effectuer
+                  l’envoi Wave.
+                </p>
+              </div>
+              <span className={styles.adminOperationsTotal}>
+                {otherPendingPayouts.length} en attente
+              </span>
             </div>
             <button
-              className={styles.secondaryButton}
+              className={`${styles.primaryButton} ${styles.payoutScanAction}`}
               disabled={qrLookupLoading}
               onClick={() => {
                 setQrLookupError("");
@@ -1505,7 +2187,7 @@ export function SecureWorkspace({
               }}
               type="button"
             >
-              <Camera size={17} /> Scanner un reçu QR
+              <Camera size={17} aria-hidden="true" /> Scanner un reçu QR
             </button>
             <label className={styles.searchField}>
               <Search aria-hidden="true" size={16} />
@@ -1518,39 +2200,75 @@ export function SecureWorkspace({
                 value={payoutSearch}
               />
             </label>
-            {qrLookupLoading ? <p className={styles.loading}>Recherche du reçu…</p> : null}
+            {qrLookupLoading ? (
+              <p className={styles.loading}>Recherche du reçu…</p>
+            ) : null}
             <div className={styles.operationList}>
               {scannedOperation ? (
-                <article className={styles.operationCard} key={scannedOperation.id}>
-                  <OperationDetails operation={scannedOperation} />
-                  {scannedOperation.status === "awaiting_payout" ? (
-                    <RecipientWhatsAppButton operation={scannedOperation} locale={initialLocale} />
-                  ) : null}
-                  <ReceiptDownloadButton
-                    endpoint={`/api/agent/operations/${encodeURIComponent(scannedOperation.id)}/receipt`}
-                    label="Générer le reçu"
+                <details
+                  className={styles.staffTransferDisclosure}
+                  key={scannedOperation.id}
+                  open
+                >
+                  <TransferCompactSummary
+                    actionLabel="Reçu scanné"
+                    operation={scannedOperation}
                   />
-                  {scannedOperation.status === "awaiting_payout" ? (
-                    <PayoutConfirmationForm operation={scannedOperation} submitting={submitting} onConfirm={confirmPayout} />
-                  ) : (
-                    <p className={styles.muted}>
-                      {scannedOperation.status === "paid"
-                        ? "Ce transfert a déjà été payé; aucun nouveau paiement ne peut être confirmé."
-                        : "Ce transfert est annulé; aucun paiement ne peut être confirmé."}
-                    </p>
-                  )}
-                </article>
+                  <div className={styles.staffTransferDisclosureBody}>
+                    <OperationDetails operation={scannedOperation} />
+                    {scannedOperation.status === "awaiting_payout" ? (
+                      <RecipientWhatsAppButton
+                        operation={scannedOperation}
+                        locale={initialLocale}
+                      />
+                    ) : null}
+                    <ReceiptDownloadButton
+                      endpoint={`/api/agent/operations/${encodeURIComponent(
+                        scannedOperation.id,
+                      )}/receipt`}
+                      label="Générer le reçu"
+                    />
+                    {scannedOperation.status === "awaiting_payout" ? (
+                      <PayoutConfirmationForm
+                        operation={scannedOperation}
+                        submitting={submitting}
+                        onConfirm={confirmPayout}
+                      />
+                    ) : (
+                      <p className={styles.muted}>
+                        {scannedOperation.status === "paid"
+                          ? "Ce transfert a déjà été payé; aucun nouveau paiement ne peut être confirmé."
+                          : "Ce transfert est annulé; aucun paiement ne peut être confirmé."}
+                      </p>
+                    )}
+                  </div>
+                </details>
               ) : null}
               {filteredPendingPayouts.map((operation) => (
-                <article className={styles.operationCard} key={operation.id}>
-                  <OperationDetails operation={operation} />
-                  <ReceiptDownloadButton
-                    endpoint={`/api/agent/operations/${encodeURIComponent(operation.id)}/receipt`}
-                    label="Générer le reçu de dépôt"
+                <details className={styles.staffTransferDisclosure} key={operation.id}>
+                  <TransferCompactSummary
+                    actionLabel="Vérifier et confirmer"
+                    operation={operation}
                   />
-                  <RecipientWhatsAppButton operation={operation} locale={initialLocale} />
-                  <PayoutConfirmationForm operation={operation} submitting={submitting} onConfirm={confirmPayout} />
-                </article>
+                  <div className={styles.staffTransferDisclosureBody}>
+                    <OperationDetails operation={operation} />
+                    <ReceiptDownloadButton
+                      endpoint={`/api/agent/operations/${encodeURIComponent(
+                        operation.id,
+                      )}/receipt`}
+                      label="Générer le reçu de dépôt"
+                    />
+                    <RecipientWhatsAppButton
+                      operation={operation}
+                      locale={initialLocale}
+                    />
+                    <PayoutConfirmationForm
+                      operation={operation}
+                      submitting={submitting}
+                      onConfirm={confirmPayout}
+                    />
+                  </div>
+                </details>
               ))}
               {!filteredPendingPayouts.length ? (
                 <p className={styles.muted}>
@@ -1565,6 +2283,7 @@ export function SecureWorkspace({
           </section>
         ) : null}
       </section>
+
       {user.role === "agent" ? (
         <AgentQrScanner
           isOpen={qrScannerOpen}
