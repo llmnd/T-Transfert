@@ -22,6 +22,7 @@ class DashboardSession:
         self.added = []
         self.committed = False
         self.admin_user = None
+        self.dashboard_rows = None
 
     async def scalar(self, statement):
         if self.operation_for_update is not None:
@@ -33,6 +34,8 @@ class DashboardSession:
         return next(self.counts)
 
     async def execute(self, statement):
+        if self.dashboard_rows is not None:
+            return SimpleNamespace(all=lambda: self.dashboard_rows)
         today = datetime.now(timezone.utc).date()
         return SimpleNamespace(
             all=lambda: [
@@ -115,6 +118,115 @@ def test_admin_dashboard_returns_real_counts_and_seven_day_chart_data(
     assert len(data["last_seven_days"]) == 7
     assert sum(day["total"] for day in data["last_seven_days"]) == 4
     assert sum(day["paid"] for day in data["last_seven_days"]) == 3
+    assert data["liquidity_forecasts"] == []
+
+
+def test_admin_dashboard_includes_period_comparisons_for_seven_thirty_and_ninety_days(
+    dashboard_client: tuple[TestClient, DashboardSession],
+) -> None:
+    client, session = dashboard_client
+    today = datetime.now(timezone.utc).date()
+    session.dashboard_rows = [
+        SimpleNamespace(day=today - timedelta(days=days_ago), total=total, paid=paid)
+        for days_ago, total, paid in [
+            (0, 2, 1),
+            (6, 1, 1),
+            (7, 4, 3),
+            (29, 5, 3),
+            (30, 7, 4),
+            (89, 11, 5),
+            (90, 13, 6),
+        ]
+    ]
+
+    response = client.get("/api/admin/dashboard")
+
+    assert response.status_code == 200
+    data = response.json()
+    comparisons = {item["days"]: item for item in data["period_comparisons"]}
+    assert comparisons == {
+        7: {
+            "days": 7,
+            "total": 3,
+            "paid": 2,
+            "previous_total": 4,
+            "previous_paid": 3,
+        },
+        30: {
+            "days": 30,
+            "total": 12,
+            "paid": 8,
+            "previous_total": 7,
+            "previous_paid": 4,
+        },
+        90: {
+            "days": 90,
+            "total": 30,
+            "paid": 17,
+            "previous_total": 13,
+            "previous_paid": 6,
+        },
+    }
+    assert len(data["daily_operations"]) == 90
+    assert sum(day["total"] for day in data["daily_operations"]) == 30
+
+
+def test_admin_liquidity_forecast_uses_net_cash_flow_and_compiles_postgres_queries() -> None:
+    from sqlalchemy.dialects import postgresql
+
+    from app.models import CashSession, PointOfSale
+    from app.routers.admin import build_admin_liquidity_forecasts
+
+    point = PointOfSale(
+        id=uuid4(),
+        name="Pikine",
+        city="Pikine",
+        country_code="SN",
+        active=True,
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=uuid4(),
+        opened_at=datetime.now(timezone.utc),
+        opening_balance=Decimal("75.00"),
+        opening_variance=Decimal("0.00"),
+        point=point,
+        adjustments=[],
+    )
+
+    class ForecastSession:
+        def __init__(self) -> None:
+            self.query_count = 0
+
+        async def execute(self, statement):
+            statement.compile(dialect=postgresql.dialect())
+            self.query_count += 1
+            if self.query_count < 4:
+                return SimpleNamespace(all=lambda: [])
+            return SimpleNamespace(
+                all=lambda: [
+                    SimpleNamespace(
+                        point_id=point.id,
+                        currency="XOF",
+                        cash_in=Decimal("700.00"),
+                        cash_out=Decimal("1400.00"),
+                        observed_days=8,
+                    )
+                ]
+            )
+
+    forecasts = asyncio.run(
+        build_admin_liquidity_forecasts(ForecastSession(), [cash_session])
+    )
+
+    assert len(forecasts) == 1
+    assert forecasts[0].point.name == "Pikine"
+    assert forecasts[0].average_daily_net_outflow == Decimal("50.00")
+    assert forecasts[0].estimated_days_remaining == Decimal("1.5")
+    assert forecasts[0].recommended_replenishment == Decimal("25.00")
+    assert forecasts[0].severity == "watch"
 
 
 def test_admin_points_include_active_cash_session_details() -> None:

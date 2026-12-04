@@ -46,3 +46,49 @@ def test_daily_cash_ledger_includes_cash_refunds_and_uses_local_day_bounds() -> 
     assert preview.cash_payouts == Decimal("50.00")
     assert preview.previous_closing_balance == Decimal("50.00")
     assert preview.currency == "XAF"
+
+
+def test_liquidity_estimate_requires_recent_activity_and_flags_low_runway() -> None:
+    from app.cash_controls import estimate_cash_liquidity
+
+    assert estimate_cash_liquidity(
+        Decimal("1000"),
+        Decimal("0"),
+        Decimal("1400"),
+        observed_days=4,
+    ) is None
+
+    estimate = estimate_cash_liquidity(
+        Decimal("75"),
+        Decimal("700"),
+        Decimal("1400"),
+        observed_days=8,
+    )
+
+    assert estimate is not None
+    assert estimate.average_daily_net_outflow == Decimal("50")
+    assert estimate.estimated_days_remaining == Decimal("1.5")
+    assert estimate.recommended_replenishment == Decimal("25.00")
+    assert estimate.severity == "watch"
+
+
+def test_liquidity_estimate_handles_empty_cash_and_non_depleting_flow() -> None:
+    from app.cash_controls import estimate_cash_liquidity
+
+    empty_cash = estimate_cash_liquidity(
+        Decimal("0"),
+        Decimal("0"),
+        Decimal("0"),
+        observed_days=0,
+    )
+    assert empty_cash is not None
+    assert empty_cash.estimated_days_remaining == Decimal("0")
+    assert empty_cash.recommended_replenishment == Decimal("0.00")
+    assert empty_cash.severity == "critical"
+
+    assert estimate_cash_liquidity(
+        Decimal("500"),
+        Decimal("700"),
+        Decimal("100"),
+        observed_days=8,
+    ) is None

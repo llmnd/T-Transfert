@@ -41,6 +41,18 @@ export type AdminPointSummary = PointSummary & {
   active_cash_session: CashSession | null;
 };
 
+export type AdminLiquidityForecast = {
+  point: PointSummary;
+  currency: CurrencyCode;
+  balance: string;
+  average_daily_net_outflow: string;
+  estimated_days_remaining: string;
+  recommended_replenishment: string;
+  observed_days: number;
+  history_days: number;
+  severity: "critical" | "watch";
+};
+
 export type AgentSummary = {
   id: string;
   full_name: string;
@@ -89,6 +101,15 @@ export type AdminDashboardStats = {
   paid_operations: number;
   cancelled_operations: number;
   last_seven_days: { day: string; total: number; paid: number }[];
+  daily_operations: { day: string; total: number; paid: number }[];
+  period_comparisons: {
+    days: 7 | 30 | 90;
+    total: number;
+    paid: number;
+    previous_total: number;
+    previous_paid: number;
+  }[];
+  liquidity_forecasts: AdminLiquidityForecast[];
 };
 
 export type AgentDashboardStats = {

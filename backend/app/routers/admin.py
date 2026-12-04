@@ -6,7 +6,7 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import Date, String, case, cast, func, or_, select
+from sqlalchemy import Date, Numeric, String, case, cast, func, literal, or_, select, union_all
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -17,6 +17,7 @@ from ..models import (
     CashClosing,
     CashAlertConfig,
     CashSession,
+    CashSessionAdjustment,
     FeeRule,
     Operation,
     OperationEvent,
@@ -32,6 +33,8 @@ from ..operations_schemas import (
     CashAlertSummary,
     CashAlertsResponse,
     AdminDashboardDay,
+    AdminLiquidityForecast,
+    AdminDashboardPeriodComparison,
     AdminDashboardSummary,
     AdminOperationActorSummary,
     AdminOperationEventSummary,
@@ -57,8 +60,11 @@ from ..operations_schemas import (
 )
 from ..security import CurrentUser, require_csrf, require_roles
 from ..cash_controls import (
+    LIQUIDITY_HISTORY_DAYS,
+    cash_session_adjustment_total,
     cash_session_options,
     cash_sessions_totals,
+    estimate_cash_liquidity,
     serialize_cash_session,
 )
 
@@ -229,6 +235,141 @@ async def cancel_admin_operation(
     return serialize_admin_operation(operation)
 
 
+async def build_admin_liquidity_forecasts(
+    session: DatabaseSession,
+    active_sessions: list[CashSession],
+) -> list[AdminLiquidityForecast]:
+    if not active_sessions:
+        return []
+
+    point_ids = list({cash_session.point_id for cash_session in active_sessions})
+    session_totals = await cash_sessions_totals(session, active_sessions)
+    now = datetime.now(timezone.utc)
+    history_start = now - timedelta(days=LIQUIDITY_HISTORY_DAYS)
+    zero = literal(Decimal("0"), type_=Numeric(18, 2))
+    collected_expression = Operation.amount_sent + case(
+        (Operation.sender_pays_fee.is_(True), Operation.fee_amount),
+        else_=Decimal("0"),
+    )
+
+    movements = union_all(
+        select(
+            CashSession.point_id.label("point_id"),
+            CashSession.currency.label("currency"),
+            cast(Operation.created_at, Date).label("movement_day"),
+            collected_expression.label("cash_in"),
+            zero.label("cash_out"),
+        )
+        .join(CashSession, Operation.deposit_cash_session_id == CashSession.id)
+        .where(
+            CashSession.point_id.in_(point_ids),
+            Operation.created_at >= history_start,
+            Operation.created_at < now,
+        ),
+        select(
+            CashSession.point_id.label("point_id"),
+            CashSession.currency.label("currency"),
+            cast(Operation.paid_at, Date).label("movement_day"),
+            zero.label("cash_in"),
+            Operation.amount_to_receive.label("cash_out"),
+        )
+        .join(CashSession, Operation.payout_cash_session_id == CashSession.id)
+        .where(
+            CashSession.point_id.in_(point_ids),
+            Operation.status == "paid",
+            Operation.payout_method == "cash",
+            Operation.paid_at >= history_start,
+            Operation.paid_at < now,
+        ),
+        select(
+            CashSession.point_id.label("point_id"),
+            CashSession.currency.label("currency"),
+            cast(Operation.refunded_at, Date).label("movement_day"),
+            zero.label("cash_in"),
+            Operation.refund_amount.label("cash_out"),
+        )
+        .join(CashSession, Operation.refund_cash_session_id == CashSession.id)
+        .where(
+            CashSession.point_id.in_(point_ids),
+            Operation.status == "cancelled_refunded",
+            Operation.refunded_at >= history_start,
+            Operation.refunded_at < now,
+        ),
+        select(
+            CashSession.point_id.label("point_id"),
+            CashSession.currency.label("currency"),
+            cast(CashSessionAdjustment.created_at, Date).label("movement_day"),
+            case(
+                (CashSessionAdjustment.direction == "in", CashSessionAdjustment.amount),
+                else_=zero,
+            ).label("cash_in"),
+            case(
+                (CashSessionAdjustment.direction == "out", CashSessionAdjustment.amount),
+                else_=zero,
+            ).label("cash_out"),
+        )
+        .join(CashSession, CashSessionAdjustment.cash_session_id == CashSession.id)
+        .where(
+            CashSession.point_id.in_(point_ids),
+            CashSessionAdjustment.created_at >= history_start,
+            CashSessionAdjustment.created_at < now,
+        ),
+    ).subquery()
+    activity_rows = await session.execute(
+        select(
+            movements.c.point_id,
+            movements.c.currency,
+            func.sum(movements.c.cash_in).label("cash_in"),
+            func.sum(movements.c.cash_out).label("cash_out"),
+            func.count(func.distinct(movements.c.movement_day)).label("observed_days"),
+        ).group_by(movements.c.point_id, movements.c.currency)
+    )
+    activity_by_point = {
+        (row.point_id, row.currency): (
+            row.cash_in or Decimal("0"),
+            row.cash_out or Decimal("0"),
+            row.observed_days or 0,
+        )
+        for row in activity_rows.all()
+    }
+
+    forecasts = []
+    for cash_session in active_sessions:
+        deposits, payouts = session_totals[cash_session.id]
+        balance = (
+            cash_session.opening_balance
+            + deposits
+            - payouts
+            + cash_session_adjustment_total(cash_session)
+        )
+        cash_in, cash_out, observed_days = activity_by_point.get(
+            (cash_session.point_id, cash_session.currency),
+            (Decimal("0"), Decimal("0"), 0),
+        )
+        estimate = estimate_cash_liquidity(
+            balance,
+            cash_in,
+            cash_out,
+            observed_days,
+        )
+        if estimate is None:
+            continue
+        forecasts.append(
+            AdminLiquidityForecast(
+                point=PointSummary.model_validate(cash_session.point),
+                currency=cash_session.currency,
+                balance=balance,
+                average_daily_net_outflow=estimate.average_daily_net_outflow,
+                estimated_days_remaining=estimate.estimated_days_remaining,
+                recommended_replenishment=estimate.recommended_replenishment,
+                observed_days=observed_days,
+                history_days=LIQUIDITY_HISTORY_DAYS,
+                severity=estimate.severity,
+            )
+        )
+    return sorted(forecasts, key=lambda forecast: forecast.estimated_days_remaining)
+
+
 @router.get(
     "/dashboard",
     response_model=AdminDashboardSummary,
@@ -236,8 +377,9 @@ async def cancel_admin_operation(
 )
 async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSummary:
     today = datetime.now(timezone.utc).date()
-    first_day = today - timedelta(days=6)
-    window_start = datetime.combine(first_day, time.min, tzinfo=timezone.utc)
+    history_start_day = today - timedelta(days=179)
+    window_start = datetime.combine(history_start_day, time.min, tzinfo=timezone.utc)
+    window_end = datetime.combine(today + timedelta(days=1), time.min, tzinfo=timezone.utc)
 
     clients, agents, active_points, active_assignments, total_operations, awaiting, paid, cancelled = (
         await session.scalar(select(func.count(User.id)).join(User.role).where(Role.name == "client")),
@@ -266,7 +408,7 @@ async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSumma
             func.count(Operation.id).label("total"),
             func.count(case((Operation.status == "paid", Operation.id))).label("paid"),
         )
-        .where(Operation.created_at >= window_start)
+        .where(Operation.created_at >= window_start, Operation.created_at < window_end)
         .group_by(day_column)
         .order_by(day_column)
     )
@@ -275,10 +417,44 @@ async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSumma
         for row in daily_rows.all()
     }
 
-    last_seven_days = [
+    daily_operations = [
         daily_by_date.get(day, AdminDashboardDay(day=day, total=0, paid=0))
-        for day in (first_day + timedelta(days=offset) for offset in range(7))
+        for day in (today - timedelta(days=offset) for offset in range(89, -1, -1))
     ]
+    period_comparisons = []
+    for days in (7, 30, 90):
+        current_start = today - timedelta(days=days - 1)
+        previous_start = current_start - timedelta(days=days)
+        current_period = [
+            daily_by_date.get(current_start + timedelta(days=offset))
+            for offset in range(days)
+        ]
+        previous_period = [
+            daily_by_date.get(previous_start + timedelta(days=offset))
+            for offset in range(days)
+        ]
+        period_comparisons.append(
+            AdminDashboardPeriodComparison(
+                days=days,
+                total=sum(point.total for point in current_period if point),
+                paid=sum(point.paid for point in current_period if point),
+                previous_total=sum(point.total for point in previous_period if point),
+                previous_paid=sum(point.paid for point in previous_period if point),
+            )
+        )
+
+    active_cash_sessions = list(
+        await session.scalars(
+            select(CashSession)
+            .options(*cash_session_options())
+            .where(CashSession.closed_at.is_(None))
+        )
+    )
+    liquidity_forecasts = await build_admin_liquidity_forecasts(
+        session,
+        active_cash_sessions,
+    )
+
     return AdminDashboardSummary(
         clients=clients or 0,
         agents=agents or 0,
@@ -288,7 +464,10 @@ async def get_dashboard_summary(session: DatabaseSession) -> AdminDashboardSumma
         awaiting_payout=awaiting or 0,
         paid_operations=paid or 0,
         cancelled_operations=cancelled or 0,
-        last_seven_days=last_seven_days,
+        last_seven_days=daily_operations[-7:],
+        daily_operations=daily_operations,
+        period_comparisons=period_comparisons,
+        liquidity_forecasts=liquidity_forecasts,
     )
 
 

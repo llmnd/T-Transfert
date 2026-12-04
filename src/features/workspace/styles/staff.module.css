@@ -381,6 +381,8 @@
 
 /* ---------- Tableau de bord ---------- */
 .appShell[data-theme] .dashboardStack { display: grid; gap: 22px; }
+.appShell[data-theme] .adminDashboardStack { gap: 18px; }
+.appShell[data-theme] .dashboardInsights { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); align-items: start; gap: 16px; }
 .appShell[data-theme] .dashboardIntro { display: grid; gap: 8px; padding: 4px 0 6px; }
 .appShell[data-theme] .dashboardIntro h2 { margin: 0; color: var(--tt-text); font-family: var(--font-editorial); font-size: clamp(26px, 3.2vw, 36px); font-weight: 400; letter-spacing: -.02em; line-height: 1.15; }
 .appShell[data-theme] .dashboardIntro p { margin: 0; color: var(--tt-secondary); font-size: 14px; }
@@ -430,13 +432,20 @@
 .appShell[data-theme] .dashboardChartHeading h3 { margin: 0; color: var(--tt-text); font-size: 16px; font-weight: 600; }
 .appShell[data-theme] .dashboardChartHeading p { margin: 0; color: var(--tt-secondary); font-size: 13px; }
 .appShell[data-theme] .dashboardChartTopline { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.appShell[data-theme] .dashboardChartControls { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .appShell[data-theme] .chartModeSwitch { display: inline-flex; flex: 0 0 auto; gap: 3px; padding: 3px; border-radius: var(--pill); background: var(--tt-surface-1); }
-.appShell[data-theme] .chartModeSwitch button { min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--pill); background: transparent; color: var(--tt-secondary); font: inherit; font-size: 12px; cursor: pointer; transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease); }
-.appShell[data-theme] .chartModeSwitch button[aria-pressed="true"] { background: var(--tt-surface-3); color: var(--tt-text); box-shadow: var(--tt-card-shadow); }
-.appShell[data-theme] .chartModeSwitch button:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
+.appShell[data-theme] .chartPeriodSwitch { display: inline-flex; flex: 0 0 auto; gap: 3px; padding: 3px; border-radius: var(--pill); background: var(--tt-surface-1); }
+.appShell[data-theme] .chartModeSwitch button,
+.appShell[data-theme] .chartPeriodSwitch button { min-height: 36px; padding: 0 13px; border: 0; border-radius: var(--pill); background: transparent; color: var(--tt-secondary); font: inherit; font-size: 12px; cursor: pointer; transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease); }
+.appShell[data-theme] .chartModeSwitch button[aria-pressed="true"],
+.appShell[data-theme] .chartPeriodSwitch button[aria-pressed="true"] { background: var(--tt-surface-3); color: var(--tt-text); box-shadow: var(--tt-card-shadow); }
+.appShell[data-theme] .chartModeSwitch button:focus-visible,
+.appShell[data-theme] .chartPeriodSwitch button:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
+.appShell[data-theme] .chartComparisonNote { margin: -10px 0 0; color: var(--tt-muted); font-size: 12px; }
 .appShell[data-theme] .dashboardTrendChart { min-width: 0; }
 .appShell[data-theme] .dashboardTrendChart svg { display: block; width: 100%; height: auto; overflow: visible; }
 .appShell[data-theme] .chartGridLine { stroke: var(--tt-border); stroke-dasharray: 3 6; stroke-width: 1; }
+.appShell[data-theme] .chartAxisText { fill: var(--tt-muted); font-family: inherit; font-size: 11px; }
 .appShell[data-theme] .chartTotalLine,
 .appShell[data-theme] .chartPaidLine { fill: none; stroke-linecap: round; stroke-linejoin: round; stroke-width: 3; }
 .appShell[data-theme] .chartTotalLine { stroke: var(--tt-secondary); }
@@ -445,8 +454,43 @@
 .appShell[data-theme] .chartPaidPoint { fill: var(--tt-accent); stroke: var(--tt-surface-2); stroke-width: 2; }
 .appShell[data-theme] .chartTotalBar { fill: var(--tt-secondary); opacity: .48; }
 .appShell[data-theme] .chartPaidBar { fill: var(--tt-accent); }
-.appShell[data-theme] .chartDayLabels { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin: -20px 0 0; padding: 0 2px; color: var(--tt-muted); font-size: 11px; text-align: center; text-transform: capitalize; }
 .appShell[data-theme] .chartLegend .legendTotal { background: var(--tt-secondary); }
+.appShell[data-theme] .dashboardBrief { display: grid; grid-template-columns: 42px minmax(0, 1fr); gap: 16px; padding: 22px 24px; border-radius: var(--r-lg); background: linear-gradient(115deg, var(--tt-accent-soft), var(--tt-surface-2) 72%); box-shadow: var(--tt-card-shadow); }
+.appShell[data-theme] .dashboardBriefIcon { display: grid; width: 42px; height: 42px; place-items: center; border-radius: 14px; background: var(--tt-surface-2); color: var(--tt-accent); }
+.appShell[data-theme] .dashboardBriefContent { display: grid; min-width: 0; gap: 9px; }
+.appShell[data-theme] .dashboardBriefHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.appShell[data-theme] .dashboardBriefEyebrow { margin: 0 0 4px; color: var(--tt-muted); font-size: 9px; font-weight: 600; letter-spacing: .13em; }
+.appShell[data-theme] .dashboardBriefHeading h2 { margin: 0; color: var(--tt-text); font-size: 17px; font-weight: 500; }
+.appShell[data-theme] .dashboardBriefPositive { color: var(--tt-success); }
+.appShell[data-theme] .dashboardBriefNegative { color: var(--tt-warning); }
+.appShell[data-theme] .dashboardBriefSummary { margin: 0; color: var(--tt-secondary); font-size: 13px; line-height: 1.55; }
+.appShell[data-theme] .dashboardBriefMetrics { display: flex; flex-wrap: wrap; gap: 8px 22px; color: var(--tt-muted); font-size: 12px; }
+.appShell[data-theme] .dashboardBriefMetrics strong { color: var(--tt-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .dashboardBriefMetrics [data-attention="true"] strong { color: var(--tt-warning); }
+.appShell[data-theme] .dashboardBriefAction { display: inline-flex; min-height: 40px; align-items: center; justify-self: start; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--tt-accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.appShell[data-theme] .dashboardBriefAction:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 3px; border-radius: 6px; }
+.appShell[data-theme] .liquidityPanel { display: grid; gap: 12px; padding: 22px 24px; border-radius: var(--r-lg); background: linear-gradient(145deg, var(--tt-surface-2), var(--tt-surface-1)); box-shadow: var(--tt-card-shadow); }
+.appShell[data-theme] .liquidityPanelHeading { display: flex; align-items: center; gap: 12px; }
+.appShell[data-theme] .liquidityPanelIcon { display: grid; width: 40px; height: 40px; flex: 0 0 auto; place-items: center; border-radius: 13px; background: var(--tt-warning-soft); color: var(--tt-warning); }
+.appShell[data-theme] .liquidityPanelHeading p { margin: 0 0 4px; color: var(--tt-muted); font-size: 9px; font-weight: 600; letter-spacing: .13em; }
+.appShell[data-theme] .liquidityPanelHeading h2 { margin: 0; color: var(--tt-text); font-size: 16px; font-weight: 500; }
+.appShell[data-theme] .liquidityPanelNote { margin: 0; color: var(--tt-secondary); font-size: 12px; line-height: 1.5; }
+.appShell[data-theme] .liquidityForecastList { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 10px; }
+.appShell[data-theme] .liquidityForecast { display: grid; gap: 9px; padding: 16px; border-radius: 16px; background: var(--tt-warning-soft); }
+.appShell[data-theme] .liquidityForecast[data-severity="critical"] { background: var(--tt-danger-soft); }
+.appShell[data-theme] .liquidityForecastMain { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.appShell[data-theme] .liquidityForecastMain > div { display: grid; min-width: 0; gap: 3px; }
+.appShell[data-theme] .liquidityForecastMain strong { color: var(--tt-text); font-size: 13px; font-weight: 600; }
+.appShell[data-theme] .liquidityForecastMain span:not(.liquidityForecastBadge) { color: var(--tt-secondary); font-size: 11px; }
+.appShell[data-theme] .liquidityForecastBadge { flex: 0 0 auto; padding: 5px 8px; border-radius: var(--pill); background: var(--tt-surface-2); color: var(--tt-warning); font-size: 10px; font-weight: 600; }
+.appShell[data-theme] .liquidityForecast[data-severity="critical"] .liquidityForecastBadge { color: var(--tt-danger); }
+.appShell[data-theme] .liquidityForecast > p { margin: 0; color: var(--tt-text); font-size: 12px; font-weight: 500; }
+.appShell[data-theme] .liquidityForecastMetrics { display: grid; gap: 5px; color: var(--tt-secondary); font-size: 11px; }
+.appShell[data-theme] .liquidityForecastMetrics strong { margin-left: 4px; color: var(--tt-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .liquidityForecast > small { color: var(--tt-muted); font-size: 10px; line-height: 1.45; }
+.appShell[data-theme] .liquidityForecastEmpty { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--tt-surface-1); color: var(--tt-secondary); font-size: 12px; line-height: 1.5; }
+.appShell[data-theme] .liquidityPanelAction { display: inline-flex; min-height: 40px; align-items: center; justify-self: start; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--tt-accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.appShell[data-theme] .liquidityPanelAction:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 3px; border-radius: 6px; }
 
 .appShell[data-theme] .barChart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: clamp(6px, 1.6vw, 16px); align-items: end; }
 .appShell[data-theme] .barCol { display: grid; justify-items: center; gap: 8px; min-width: 0; }
@@ -1052,7 +1096,14 @@
   .appShell[data-theme] .dashboardMetric > strong { font-size: 28px; }
   .appShell[data-theme] .dashboardChartCard { padding: 20px 16px; border-radius: 24px; }
   .appShell[data-theme] .dashboardChartTopline { align-items: stretch; flex-direction: column; gap: 14px; }
+  .appShell[data-theme] .dashboardChartControls { align-items: stretch; flex-direction: column; }
+  .appShell[data-theme] .chartPeriodSwitch,
   .appShell[data-theme] .chartModeSwitch { align-self: flex-start; }
+  .appShell[data-theme] .dashboardBrief { grid-template-columns: 36px minmax(0, 1fr); gap: 12px; padding: 18px 16px; border-radius: 22px; }
+  .appShell[data-theme] .dashboardBriefIcon { width: 36px; height: 36px; border-radius: 12px; }
+  .appShell[data-theme] .dashboardBriefMetrics { gap: 8px 14px; }
+  .appShell[data-theme] .liquidityPanel { padding: 18px 16px; border-radius: 22px; }
+  .appShell[data-theme] .liquidityForecast { padding: 14px; }
   .appShell[data-theme] .attentionCard { flex-wrap: wrap; padding: 18px; }
   .appShell[data-theme] .attentionText { flex-basis: calc(100% - 70px); }
   .appShell[data-theme] .attentionAction { width: 100%; justify-content: center; }
@@ -1226,4 +1277,328 @@
 
 @keyframes cashSpin {
   to { transform: rotate(360deg); }
+}
+/* ==========================================================================
+   T-Transfert — dashboard v2
+   À AJOUTER TOUT À LA FIN de la feuille de style (après auth-theme.css).
+   Il surcharge les anciennes règles dashboard* / liquidity* / dashboardBrief*.
+   Échelle d'espacement : 8 / 12 / 16 / 20 / 24 / 32. Rayons : 20 / 28.
+   Un seul accent, des hairlines (box-shadow) à la place des bordures.
+   ========================================================================== */
+
+/* ---------- Structure ---------- */
+.appShell[data-theme] .dashboardStack { display: grid; gap: 24px; }
+.appShell[data-theme] .adminDashboardStack { gap: 28px; }
+
+.appShell[data-theme] .dashboardIntro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 24px;
+  padding: 0;
+}
+.appShell[data-theme] .dashboardIntroText { display: grid; gap: 6px; }
+.appShell[data-theme] .dashboardDate {
+  color: var(--tt-muted);
+  font-size: 13px;
+}
+.appShell[data-theme] .dashboardDate::first-letter { text-transform: uppercase; }
+.appShell[data-theme] .dashboardIntro h2 {
+  margin: 0;
+  color: var(--tt-text);
+  font-family: var(--font-editorial);
+  font-size: clamp(30px, 3.6vw, 42px);
+  font-weight: 400;
+  letter-spacing: -.03em;
+  line-height: 1.08;
+}
+
+.appShell[data-theme] .dashGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: stretch;
+}
+.appShell[data-theme] .dashSide { display: grid; min-width: 0; align-content: start; gap: 20px; }
+.appShell[data-theme] .dashSide > .dashboardChartCard { flex: 1; }
+.appShell[data-theme] .dashGrid > .metricStrip,
+.appShell[data-theme] .dashGrid > .liquidityCard { grid-column: 1 / -1; }
+
+/* Entrée en douceur, légèrement décalée */
+.appShell[data-theme] :is(.dashboardStack, .dashGrid) > * { animation: dashReveal 460ms var(--tt-ease) both; }
+.appShell[data-theme] :is(.dashboardStack, .dashGrid) > *:nth-child(2) { animation-delay: 60ms; }
+.appShell[data-theme] :is(.dashboardStack, .dashGrid) > *:nth-child(3) { animation-delay: 120ms; }
+.appShell[data-theme] :is(.dashboardStack, .dashGrid) > *:nth-child(4) { animation-delay: 180ms; }
+.appShell[data-theme] :is(.dashboardStack, .dashGrid) > *:nth-child(5) { animation-delay: 240ms; }
+@keyframes dashReveal {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* ---------- Cartes ---------- */
+.appShell[data-theme] .dashboardChartCard {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 24px;
+  padding: clamp(22px, 2.6vw, 32px);
+  border: 0;
+  border-radius: 28px;
+  background: var(--tt-surface-2);
+  box-shadow: var(--tt-card-shadow);
+}
+.appShell[data-theme] .dashboardChartHeading { display: grid; gap: 6px; }
+.appShell[data-theme] .dashboardChartHeading h3 { margin: 0; color: var(--tt-text); font-size: 15px; font-weight: 600; letter-spacing: -.005em; }
+.appShell[data-theme] .dashboardChartHeading p { margin: 0; color: var(--tt-muted); font-size: 13px; }
+
+/* ---------- Hero : activité ---------- */
+.appShell[data-theme] .dashHero { gap: 28px; }
+.appShell[data-theme] .dashHeroTop { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 20px; }
+.appShell[data-theme] .dashHeroSummary { display: grid; min-width: 0; gap: 10px; }
+.appShell[data-theme] .dashHeroLabel { color: var(--tt-muted); font-size: 13px; }
+.appShell[data-theme] .dashHeroFigure { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.appShell[data-theme] .dashHeroFigure > strong {
+  color: var(--tt-text);
+  font-family: var(--font-editorial);
+  font-size: clamp(46px, 6.4vw, 72px);
+  font-weight: 400;
+  letter-spacing: -.045em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+.appShell[data-theme] .deltaChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: var(--tt-surface-1);
+  color: var(--tt-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.appShell[data-theme] .deltaChip[data-tone="up"] { background: var(--tt-success-soft); color: var(--tt-success); }
+.appShell[data-theme] .deltaChip[data-tone="down"] { background: var(--tt-warning-soft); color: var(--tt-warning); }
+.appShell[data-theme] .dashHeroInsight { margin: 0; color: var(--tt-secondary); font-size: 14px; line-height: 1.55; }
+.appShell[data-theme] .dashHeroControls { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10px; }
+
+/* Commutateurs segmentés (période, type de graphique) */
+.appShell[data-theme] .chartPeriodSwitch,
+.appShell[data-theme] .chartModeSwitch { display: inline-flex; flex: 0 0 auto; gap: 2px; padding: 3px; border-radius: 999px; background: var(--tt-surface-1); }
+.appShell[data-theme] .chartPeriodSwitch button,
+.appShell[data-theme] .chartModeSwitch button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tt-secondary);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 160ms var(--tt-ease), color 160ms var(--tt-ease);
+}
+.appShell[data-theme] .chartPeriodSwitch button:hover,
+.appShell[data-theme] .chartModeSwitch button:hover { color: var(--tt-text); }
+.appShell[data-theme] .chartPeriodSwitch button[aria-pressed="true"],
+.appShell[data-theme] .chartModeSwitch button[aria-pressed="true"] { background: var(--tt-surface-2); color: var(--tt-text); box-shadow: 0 1px 4px rgb(0 0 0 / 14%); }
+.appShell[data-theme] .chartPeriodSwitch button:focus-visible,
+.appShell[data-theme] .chartModeSwitch button:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
+
+/* Graphique */
+.appShell[data-theme] .trendChart { position: relative; min-width: 0; touch-action: pan-y; }
+.appShell[data-theme] .trendChart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.appShell[data-theme] .chartGridLine { stroke: var(--tt-border); stroke-dasharray: 2 7; stroke-width: 1; }
+.appShell[data-theme] .chartAxisText { fill: var(--tt-muted); font-family: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .trendArea { stroke: none; }
+.appShell[data-theme] .trendTotal,
+.appShell[data-theme] .trendPaid { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.appShell[data-theme] .trendTotal { stroke: var(--tt-muted); stroke-width: 2; opacity: .75; }
+.appShell[data-theme] .trendPaid { stroke: var(--tt-accent); stroke-width: 3; }
+.appShell[data-theme] .trendGuide { stroke: var(--tt-muted); stroke-dasharray: 3 4; stroke-width: 1; opacity: .6; }
+.appShell[data-theme] .trendDotTotal { fill: var(--tt-surface-2); stroke: var(--tt-muted); stroke-width: 2.5; }
+.appShell[data-theme] .trendDotPaid { fill: var(--tt-accent); stroke: var(--tt-surface-2); stroke-width: 2.5; }
+.appShell[data-theme] .trendBars { transition: opacity 140ms var(--tt-ease); }
+.appShell[data-theme] .trendBars[data-dim="true"] { opacity: .35; }
+.appShell[data-theme] .chartTotalBar { fill: var(--tt-muted); opacity: .45; }
+.appShell[data-theme] .chartPaidBar { fill: var(--tt-accent); }
+.appShell[data-theme] .trendTooltip {
+  position: absolute;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  gap: 3px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--tt-text);
+  color: var(--tt-surface-2);
+  font-size: 11.5px;
+  line-height: 1.35;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, -4px);
+  box-shadow: var(--tt-pop-shadow);
+}
+.appShell[data-theme] .trendTooltip span { opacity: .65; text-transform: capitalize; }
+.appShell[data-theme] .trendTooltip strong { font-size: 12.5px; font-weight: 600; }
+
+.appShell[data-theme] .chartLegend { display: flex; flex-wrap: wrap; gap: 8px 20px; color: var(--tt-secondary); font-size: 12.5px; }
+.appShell[data-theme] .chartLegend span { display: inline-flex; align-items: center; gap: 8px; }
+.appShell[data-theme] .chartLegend i { width: 9px; height: 9px; border-radius: 50%; }
+.appShell[data-theme] .legendPaid { background: var(--tt-accent); }
+.appShell[data-theme] .legendTotal { background: var(--tt-muted); }
+.appShell[data-theme] .legendPending { background: var(--tt-surface-3); }
+
+.appShell[data-theme] .dashHeroStats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; margin: 0; padding-top: 22px; box-shadow: 0 -1px 0 var(--tt-border); }
+.appShell[data-theme] .dashHeroStats > div { display: grid; gap: 6px; padding: 0 20px; }
+.appShell[data-theme] .dashHeroStats > div:first-child { padding-left: 0; }
+.appShell[data-theme] .dashHeroStats > div + div { box-shadow: inset 1px 0 0 var(--tt-border); }
+.appShell[data-theme] .dashHeroStats dt { color: var(--tt-muted); font-size: 12px; }
+.appShell[data-theme] .dashHeroStats dd { margin: 0; color: var(--tt-text); font-size: 20px; font-weight: 500; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .dashHeroStats dd small { margin-left: 4px; color: var(--tt-muted); font-size: 12px; font-weight: 400; letter-spacing: 0; }
+
+/* ---------- Alerte « à traiter » ---------- */
+.appShell[data-theme] .attentionCard { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 16px; padding: 20px 22px; border-radius: 24px; background: var(--tt-warning-soft); }
+.appShell[data-theme] .attentionIcon { display: grid; width: 44px; height: 44px; grid-row: span 2; place-items: center; border-radius: 50%; background: var(--tt-surface-2); color: var(--tt-warning); }
+.appShell[data-theme] .attentionText { display: grid; min-width: 0; gap: 3px; }
+.appShell[data-theme] .attentionText strong { color: var(--tt-text); font-size: 15px; font-weight: 600; letter-spacing: -.01em; }
+.appShell[data-theme] .attentionText span { color: var(--tt-secondary); font-size: 12.5px; line-height: 1.5; }
+.appShell[data-theme] .attentionAction { display: inline-flex; min-height: 40px; align-items: center; justify-self: start; gap: 2px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--tt-surface-2); color: var(--tt-text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; transition: background-color 160ms var(--tt-ease); }
+.appShell[data-theme] .attentionAction:hover { background: var(--tt-surface-1); }
+.appShell[data-theme] .attentionAction:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
+
+/* ---------- Répartition ---------- */
+.appShell[data-theme] .statusBar { display: flex; height: 10px; gap: 3px; overflow: hidden; border-radius: 999px; background: var(--tt-surface-1); }
+.appShell[data-theme] .statusBar > span { flex-basis: 0; min-width: 6px; border-radius: 999px; }
+.appShell[data-theme] .statusBarEmpty { flex: 1 !important; }
+.appShell[data-theme] .statusBar [data-tone="paid"],
+.appShell[data-theme] .statusLegend [data-tone="paid"] { background: var(--tt-accent); }
+.appShell[data-theme] .statusBar [data-tone="pending"],
+.appShell[data-theme] .statusLegend [data-tone="pending"] { background: var(--tt-warning); }
+.appShell[data-theme] .statusBar [data-tone="cancelled"],
+.appShell[data-theme] .statusLegend [data-tone="cancelled"] { background: var(--tt-muted); }
+.appShell[data-theme] .statusLegend { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.appShell[data-theme] .statusLegend li { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto 44px; align-items: center; gap: 12px; min-height: 48px; color: var(--tt-secondary); font-size: 13.5px; }
+.appShell[data-theme] .statusLegend li + li { box-shadow: 0 -1px 0 var(--tt-border); }
+.appShell[data-theme] .statusLegend i { width: 8px; height: 8px; border-radius: 50%; }
+.appShell[data-theme] .statusLegend small { color: var(--tt-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .statusLegend strong { color: var(--tt-text); font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+
+/* ---------- Bandeau réseau (4 chiffres) ---------- */
+.appShell[data-theme] .metricStrip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; padding: 8px; border-radius: 28px; background: var(--tt-surface-2); box-shadow: var(--tt-card-shadow); }
+.appShell[data-theme] .metricStrip .dashboardMetric {
+  position: relative;
+  display: grid;
+  min-height: 0;
+  align-content: start;
+  justify-items: start;
+  gap: 8px;
+  padding: 22px 24px 24px;
+  border: 0;
+  border-radius: 20px;
+  background: transparent;
+  box-shadow: none;
+  color: var(--tt-text);
+  font: inherit;
+  text-align: left;
+}
+.appShell[data-theme] .metricStrip .dashboardMetric + .dashboardMetric { box-shadow: inset 1px 0 0 var(--tt-border); }
+.appShell[data-theme] .metricStrip button.dashboardMetric { width: 100%; cursor: pointer; transition: background-color 180ms var(--tt-ease); }
+.appShell[data-theme] .metricStrip button.dashboardMetric:hover { background: var(--tt-surface-1); }
+.appShell[data-theme] .metricStrip button.dashboardMetric:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: -2px; }
+.appShell[data-theme] .metricStrip .dashboardMetricIcon { display: grid; width: 34px; height: 34px; place-items: center; margin-bottom: 10px; border-radius: 50%; background: var(--tt-accent-soft); color: var(--tt-accent); }
+.appShell[data-theme] .metricStrip .dashboardMetric > strong { margin: 0; color: var(--tt-text); font-family: var(--font-editorial); font-size: clamp(32px, 3.4vw, 42px); font-weight: 400; line-height: 1; letter-spacing: -.035em; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .metricStrip .dashboardMetricLabel { color: var(--tt-secondary); font-size: 13px; }
+.appShell[data-theme] .metricStrip .dashboardMetricChevron { position: absolute; top: 28px; right: 22px; color: var(--tt-muted); opacity: 0; transition: opacity 160ms var(--tt-ease), transform 160ms var(--tt-ease); }
+.appShell[data-theme] .metricStrip button.dashboardMetric:hover .dashboardMetricChevron,
+.appShell[data-theme] .metricStrip button.dashboardMetric:focus-visible .dashboardMetricChevron { opacity: 1; transform: translateX(2px); }
+
+/* ---------- Liquidités : jauges de réserve ---------- */
+.appShell[data-theme] .liquidityCard { display: grid; gap: 24px; padding: clamp(22px, 2.6vw, 32px); border-radius: 28px; background: var(--tt-surface-2); box-shadow: var(--tt-card-shadow); }
+.appShell[data-theme] .liquidityHeader { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px 24px; }
+.appShell[data-theme] .liquidityHeader h3 { margin: 0; color: var(--tt-text); font-size: 15px; font-weight: 600; }
+.appShell[data-theme] .liquidityHeader p { max-width: 520px; margin: 6px 0 0; color: var(--tt-muted); font-size: 13px; line-height: 1.55; }
+.appShell[data-theme] .liquidityLink { display: inline-flex; min-height: 40px; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--tt-accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.appShell[data-theme] .liquidityLink:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 3px; border-radius: 6px; }
+.appShell[data-theme] .liquidityRows { display: grid; gap: 10px; }
+.appShell[data-theme] .liquidityRow {
+  display: grid;
+  grid-template-columns: minmax(150px, .9fr) minmax(200px, 1.4fr) minmax(0, 2fr);
+  align-items: center;
+  gap: 16px 28px;
+  padding: 20px 24px;
+  border-radius: 20px;
+  background: var(--tt-surface-1);
+}
+.appShell[data-theme] .liquidityIdentity { display: grid; min-width: 0; gap: 4px; }
+.appShell[data-theme] .liquidityIdentity strong { color: var(--tt-text); font-size: 14.5px; font-weight: 500; letter-spacing: -.01em; }
+.appShell[data-theme] .liquidityIdentity span { color: var(--tt-muted); font-size: 12.5px; }
+
+.appShell[data-theme] .reserveGauge { display: grid; gap: 8px; }
+.appShell[data-theme] .reserveTrack { position: relative; height: 8px; border-radius: 999px; background: var(--tt-surface-3); }
+.appShell[data-theme] .reserveFill { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 999px; background: var(--tt-warning); transition: width 600ms var(--tt-ease); }
+.appShell[data-theme] .liquidityRow[data-severity="critical"] .reserveFill { background: var(--tt-danger); }
+.appShell[data-theme] .reserveMarker { position: absolute; top: -4px; bottom: -4px; width: 2px; border-radius: 2px; background: var(--tt-text); opacity: .35; transform: translateX(-1px); }
+.appShell[data-theme] .reserveGauge small { color: var(--tt-secondary); font-size: 12px; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .liquidityRow[data-severity="critical"] .reserveGauge small { color: var(--tt-danger); font-weight: 500; }
+
+.appShell[data-theme] .liquidityFigures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 0; }
+.appShell[data-theme] .liquidityFigures > div { display: grid; min-width: 0; gap: 5px; }
+.appShell[data-theme] .liquidityFigures dt { color: var(--tt-muted); font-size: 11.5px; }
+.appShell[data-theme] .liquidityFigures dd { margin: 0; color: var(--tt-text); font-size: 14px; font-weight: 500; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.appShell[data-theme] .liquidityEmpty { display: flex; align-items: center; gap: 12px; margin: 0; padding: 18px 20px; border-radius: 18px; background: var(--tt-success-soft); color: var(--tt-success); font-size: 13.5px; line-height: 1.5; }
+.appShell[data-theme] .liquidityNote { margin: 0; color: var(--tt-muted); font-size: 12px; line-height: 1.6; }
+
+/* ---------- Espace agent : cohérence ---------- */
+.appShell[data-theme] .actionTiles { gap: 16px; }
+.appShell[data-theme] .actionTile { border-radius: 28px; }
+.appShell[data-theme] .dashboardNote { padding: 0 4px; color: var(--tt-muted); font-size: 12.5px; }
+
+/* ---------- Responsive ---------- */
+@media (max-width: 1100px) {
+  .appShell[data-theme] .dashGrid { grid-template-columns: minmax(0, 1fr); }
+  .appShell[data-theme] .dashSide { grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); }
+  .appShell[data-theme] .liquidityRow { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
+  .appShell[data-theme] .liquidityFigures { grid-column: 1 / -1; }
+}
+
+@media (max-width: 700px) {
+  .appShell[data-theme] .dashboardStack,
+  .appShell[data-theme] .adminDashboardStack { gap: 20px; }
+  .appShell[data-theme] .dashGrid { gap: 16px; }
+  .appShell[data-theme] .dashboardIntro { align-items: flex-start; }
+  .appShell[data-theme] .chartPeriodSwitch { width: 100%; }
+  .appShell[data-theme] .chartPeriodSwitch button { flex: 1; padding: 0 8px; }
+  .appShell[data-theme] .dashboardChartCard,
+  .appShell[data-theme] .liquidityCard { padding: 22px 18px; border-radius: 24px; }
+  .appShell[data-theme] .dashHero { gap: 22px; }
+  .appShell[data-theme] .dashHeroControls { width: 100%; justify-content: flex-start; }
+  .appShell[data-theme] .dashHeroStats > div { padding: 0 12px; }
+  .appShell[data-theme] .dashHeroStats dd { font-size: 16px; }
+  .appShell[data-theme] .dashHeroStats dd small { display: block; margin: 2px 0 0; }
+
+  .appShell[data-theme] .metricStrip { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 6px; border-radius: 24px; }
+  .appShell[data-theme] .metricStrip .dashboardMetric { padding: 18px 16px; }
+  .appShell[data-theme] .metricStrip .dashboardMetric + .dashboardMetric { box-shadow: none; }
+  .appShell[data-theme] .metricStrip .dashboardMetric:nth-child(even) { box-shadow: inset 1px 0 0 var(--tt-border); }
+  .appShell[data-theme] .metricStrip .dashboardMetric:nth-child(n + 3) { box-shadow: inset 0 1px 0 var(--tt-border); }
+  .appShell[data-theme] .metricStrip .dashboardMetric:nth-child(4) { box-shadow: inset 1px 0 0 var(--tt-border), inset 0 1px 0 var(--tt-border); }
+  .appShell[data-theme] .metricStrip .dashboardMetricChevron { display: none; }
+
+  .appShell[data-theme] .liquidityRow { grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 18px; }
+  .appShell[data-theme] .liquidityFigures { gap: 12px; }
+  .appShell[data-theme] .attentionCard { padding: 18px; }
+  .appShell[data-theme] .trendTooltip { max-width: 70vw; white-space: normal; }
+}
+
+@media (max-width: 380px) {
+  .appShell[data-theme] .liquidityFigures { grid-template-columns: 1fr 1fr; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .appShell[data-theme] :is(.dashboardStack, .dashGrid) > * { animation: none; }
+  .appShell[data-theme] .reserveFill { transition: none; }
 }

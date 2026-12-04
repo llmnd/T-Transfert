@@ -545,6 +545,26 @@ class AdminDashboardDay(BaseModel):
     paid: int
 
 
+class AdminDashboardPeriodComparison(BaseModel):
+    days: Literal[7, 30, 90]
+    total: int
+    paid: int
+    previous_total: int
+    previous_paid: int
+
+
+class AdminLiquidityForecast(BaseModel):
+    point: PointSummary
+    currency: Literal["XOF", "XAF"]
+    balance: Decimal
+    average_daily_net_outflow: Decimal
+    estimated_days_remaining: Decimal
+    recommended_replenishment: Decimal
+    observed_days: int
+    history_days: int
+    severity: Literal["critical", "watch"]
+
+
 class AdminDashboardSummary(BaseModel):
     clients: int
     agents: int
@@ -555,6 +575,9 @@ class AdminDashboardSummary(BaseModel):
     paid_operations: int
     cancelled_operations: int
     last_seven_days: list[AdminDashboardDay]
+    daily_operations: list[AdminDashboardDay]
+    period_comparisons: list[AdminDashboardPeriodComparison]
+    liquidity_forecasts: list[AdminLiquidityForecast]
 
 
 class AgentDashboardSummary(BaseModel):

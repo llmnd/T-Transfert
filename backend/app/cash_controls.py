@@ -1,5 +1,6 @@
 from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal
+from typing import Literal, NamedTuple
 from uuid import UUID
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -17,6 +18,51 @@ from .operations_schemas import (
 )
 
 ZERO = Decimal("0.00")
+LIQUIDITY_HISTORY_DAYS = 14
+LIQUIDITY_MIN_OBSERVED_DAYS = 5
+LIQUIDITY_ALERT_DAYS = Decimal("2")
+
+
+class CashLiquidityEstimate(NamedTuple):
+    average_daily_net_outflow: Decimal
+    estimated_days_remaining: Decimal
+    recommended_replenishment: Decimal
+    severity: Literal["critical", "watch"]
+
+
+def estimate_cash_liquidity(
+    balance: Decimal,
+    total_inflows: Decimal,
+    total_outflows: Decimal,
+    observed_days: int,
+) -> CashLiquidityEstimate | None:
+    average_daily_net_outflow = max(
+        ZERO,
+        (total_outflows - total_inflows) / Decimal(LIQUIDITY_HISTORY_DAYS),
+    )
+    recommended_replenishment = max(
+        ZERO,
+        average_daily_net_outflow * LIQUIDITY_ALERT_DAYS - balance,
+    )
+    if balance <= ZERO:
+        return CashLiquidityEstimate(
+            average_daily_net_outflow,
+            ZERO,
+            recommended_replenishment,
+            "critical",
+        )
+    if observed_days < LIQUIDITY_MIN_OBSERVED_DAYS or average_daily_net_outflow <= ZERO:
+        return None
+
+    estimated_days_remaining = balance / average_daily_net_outflow
+    if estimated_days_remaining > LIQUIDITY_ALERT_DAYS:
+        return None
+    return CashLiquidityEstimate(
+        average_daily_net_outflow,
+        estimated_days_remaining,
+        recommended_replenishment,
+        "critical" if estimated_days_remaining <= Decimal("1") else "watch",
+    )
 
 
 def local_day_bounds(point: PointOfSale, business_date: date) -> tuple[datetime, datetime]:
