@@ -6,7 +6,7 @@ import {
   type AgentDashboardStats,
   type WorkspacePage,
 } from "@/features/workspace/core";
-import { type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import {
   BadgePercent,
   ChevronRight,
@@ -101,7 +101,7 @@ export function AdminDashboard({
       </div>
 
       <div className={styles.dashboardCharts}>
-        <DailyOperationsChart data={stats.last_seven_days} />
+        <AdminActivityChart data={stats.last_seven_days} />
         <OperationStatusChart
           items={buildStatusItems(stats)}
           total={stats.total_operations}
@@ -314,6 +314,171 @@ export function DashboardMetric({
     </button>
   ) : (
     <article className={styles.dashboardMetric}>{content}</article>
+  );
+}
+
+type ActivityChartMode = "line" | "columns";
+
+export function AdminActivityChart({
+  data,
+}: {
+  data: AdminDashboardStats["last_seven_days"];
+}) {
+  const [mode, setMode] = useState<ActivityChartMode>("line");
+  const maximum = Math.max(1, ...data.map((point) => point.total));
+  const scaleMaximum = Math.max(4, Math.ceil(maximum / 4) * 4);
+  const weekTotal = data.reduce((sum, point) => sum + point.total, 0);
+  const weekPaid = data.reduce((sum, point) => sum + point.paid, 0);
+  const average = data.length ? weekTotal / data.length : 0;
+  const chartWidth = 700;
+  const chartHeight = 250;
+  const plotLeft = 36;
+  const plotRight = 690;
+  const plotTop = 16;
+  const plotBottom = 208;
+  const plotWidth = plotRight - plotLeft;
+  const plotHeight = plotBottom - plotTop;
+  const groupWidth = data.length ? plotWidth / data.length : 0;
+  const points = data.map((point, index) => {
+    const x = plotLeft + groupWidth * (index + 0.5);
+    return {
+      ...point,
+      x,
+      totalY: plotBottom - (point.total / scaleMaximum) * plotHeight,
+      paidY: plotBottom - (point.paid / scaleMaximum) * plotHeight,
+    };
+  });
+  const totalLine = points.map((point) => `${point.x},${point.totalY}`).join(" ");
+  const paidLine = points.map((point) => `${point.x},${point.paidY}`).join(" ");
+  const barWidth = Math.min(20, groupWidth * 0.24);
+
+  return (
+    <section className={styles.dashboardChartCard}>
+      <div className={styles.dashboardChartTopline}>
+        <div className={styles.dashboardChartHeading}>
+          <h3>Activité comparée</h3>
+          <p>
+            {nf(weekTotal)} opérations · {nf(weekPaid)} payées · rythme moyen{" "}
+            {average.toLocaleString("fr-FR", { maximumFractionDigits: 1 })}/jour
+          </p>
+        </div>
+        <div aria-label="Type de diagramme" className={styles.chartModeSwitch} role="group">
+          <button
+            aria-pressed={mode === "line"}
+            onClick={() => setMode("line")}
+            type="button"
+          >
+            Courbe
+          </button>
+          <button
+            aria-pressed={mode === "columns"}
+            onClick={() => setMode("columns")}
+            type="button"
+          >
+            Colonnes
+          </button>
+        </div>
+      </div>
+
+      <div
+        aria-label={`Comparaison des opérations et paiements sur les sept derniers jours, en ${mode === "line" ? "courbe" : "colonnes"}`}
+        className={styles.dashboardTrendChart}
+        role="img"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+          xmlns="http://www.w3.org/2000/svg"
+        >
+          {[0, 1, 2, 3, 4].map((step) => {
+            const y = plotBottom - (step / 4) * plotHeight;
+            return (
+              <line
+                className={styles.chartGridLine}
+                key={step}
+                x1={plotLeft}
+                x2={plotRight}
+                y1={y}
+                y2={y}
+              />
+            );
+          })}
+          {mode === "line" ? (
+            <>
+              <polyline className={styles.chartTotalLine} points={totalLine} />
+              <polyline className={styles.chartPaidLine} points={paidLine} />
+              {points.map((point) => (
+                <g key={point.day}>
+                  <circle
+                    className={styles.chartTotalPoint}
+                    cx={point.x}
+                    cy={point.totalY}
+                    r="4"
+                  >
+                    <title>
+                      {formatDayLabel(point.day)} : {point.total} opérations
+                    </title>
+                  </circle>
+                  <circle
+                    className={styles.chartPaidPoint}
+                    cx={point.x}
+                    cy={point.paidY}
+                    r="4"
+                  >
+                    <title>
+                      {formatDayLabel(point.day)} : {point.paid} paiements
+                    </title>
+                  </circle>
+                </g>
+              ))}
+            </>
+          ) : (
+            points.map((point) => (
+              <g key={point.day}>
+                <rect
+                  className={styles.chartTotalBar}
+                  height={plotBottom - point.totalY}
+                  rx="5"
+                  width={barWidth}
+                  x={point.x - barWidth - 2}
+                  y={point.totalY}
+                >
+                  <title>
+                    {formatDayLabel(point.day)} : {point.total} opérations
+                  </title>
+                </rect>
+                <rect
+                  className={styles.chartPaidBar}
+                  height={plotBottom - point.paidY}
+                  rx="5"
+                  width={barWidth}
+                  x={point.x + 2}
+                  y={point.paidY}
+                >
+                  <title>
+                    {formatDayLabel(point.day)} : {point.paid} paiements
+                  </title>
+                </rect>
+              </g>
+            ))
+          )}
+        </svg>
+        <div aria-hidden="true" className={styles.chartDayLabels}>
+          {points.map((point) => (
+            <span key={point.day}>{formatDayLabel(point.day)}</span>
+          ))}
+        </div>
+      </div>
+
+      <div className={styles.chartLegend}>
+        <span>
+          <i className={styles.legendTotal} /> Toutes opérations
+        </span>
+        <span>
+          <i className={styles.legendPaid} /> Payées
+        </span>
+      </div>
+    </section>
   );
 }
 
