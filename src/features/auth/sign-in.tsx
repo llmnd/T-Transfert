@@ -1,13 +1,60 @@
 "use client";
 
-import { internationalPhoneNumber, phoneCountryDetails, readSession, requestErrorMessage, responseMessage, type CountryCode, type SessionResponse } from "@/features/workspace/core";
+import {
+  internationalPhoneNumber,
+  phoneCountryDetails,
+  readSession,
+  requestErrorMessage,
+  responseMessage,
+  type CountryCode,
+  type SessionResponse,
+} from "@/features/workspace/core";
 import { FeedbackNotificationView } from "@/features/workspace/ui";
 import { useFeedbackNotification, useOnlineStatus } from "@/features/workspace/hooks";
-import { useState, type FormEvent } from "react";
-import { ArrowLeftRight, ArrowRight, Clock3, Eye, EyeOff, QrCode, ShieldCheck } from "lucide-react";
+import { useState, useSyncExternalStore, type FormEvent } from "react";
+import { ArrowLeftRight, Eye, EyeOff } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { type Locale } from "@/lib/types";
 import styles from "@/features/workspace/styles";
+import { createLocalPreferenceStore } from "@/features/auth/local-preference-store";
+
+const COUNTRY_KEY = "tt-phone-country";
+const countryStore = createLocalPreferenceStore<CountryCode>(
+  COUNTRY_KEY,
+  "SN",
+  (value): value is CountryCode => value === "TD" || value === "SN",
+);
+
+function Brand({ locale }: { locale: Locale }) {
+  return (
+    <div className={styles.authStoryBrand}>
+      <span className={styles.authStoryMark}>T</span>
+      <span>
+        <strong>T Transfert</strong>
+        <small>{locale === "fr" ? "L’argent, en mouvement." : "Money in motion."}</small>
+      </span>
+    </div>
+  );
+}
+
+function RouteLine({ locale }: { locale: Locale }) {
+  return (
+    <div
+      aria-label={locale === "fr" ? "Tchad et Sénégal" : "Chad and Senegal"}
+      className={styles.authStoryRoute}
+    >
+      <span>
+        <i aria-hidden="true" className={`${styles.authStoryFlag} ${styles.chadFlag}`} />
+        N’Djamena
+      </span>
+      <ArrowLeftRight aria-hidden="true" size={16} />
+      <span>
+        <i aria-hidden="true" className={`${styles.authStoryFlag} ${styles.senegalFlag}`} />
+        Dakar
+      </span>
+    </div>
+  );
+}
 
 export function SignIn({
   locale,
@@ -18,14 +65,24 @@ export function SignIn({
   serviceError: string;
   onSignedIn: (session: SessionResponse) => void;
 }) {
+  const fr = locale === "fr";
   const online = useOnlineStatus();
   const [phone, setPhone] = useState("");
-  const [phoneCountry, setPhoneCountry] = useState<CountryCode>("SN");
+  const phoneCountry = useSyncExternalStore(
+    countryStore.subscribe,
+    countryStore.getSnapshot,
+    countryStore.getServerSnapshot,
+  );
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const { notification, dismiss } = useFeedbackNotification(error || serviceError, "");
+  const { notification, dismiss } = useFeedbackNotification(serviceError, "");
+
+  function changeCountry(value: string) {
+    const next: CountryCode = value === "TD" ? "TD" : "SN";
+    countryStore.set(next);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -36,13 +93,18 @@ export function SignIn({
       const response = await apiFetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ phone: internationalPhoneNumber(phone, phoneCountry), password }),
+        body: JSON.stringify({
+          phone: internationalPhoneNumber(phone, phoneCountry),
+          password,
+        }),
       });
       if (!response.ok) {
         if (response.status === 401 || response.status === 422) {
-          throw new Error(locale === "fr"
-            ? "Téléphone ou mot de passe incorrect."
-            : "Phone number or password is incorrect.");
+          throw new Error(
+            fr
+              ? "Téléphone ou mot de passe incorrect."
+              : "Phone number or password is incorrect.",
+          );
         }
         const payload: unknown = await response.json();
         throw new Error(responseMessage(payload, "Connexion impossible."));
@@ -60,105 +122,59 @@ export function SignIn({
       <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       {!online ? (
         <div className={styles.offlineBanner} role="status">
-          Vous êtes hors ligne. La connexion et les données nécessitent un accès réseau.
+          {fr
+            ? "Vous êtes hors ligne. La connexion nécessite un accès réseau."
+            : "You are offline. Signing in requires a network connection."}
         </div>
       ) : null}
-      <section className={styles.authStory} aria-label={locale === "fr" ? "À propos de T Transfert" : "About T Transfert"}>
-        <div className={styles.authStoryTop}>
-          <div className={styles.authStoryBrand}>
-            <span className={styles.authStoryMark}>T</span>
-            <span><strong>T TRANSFERT</strong><small>{locale === "fr" ? "L’argent, en mouvement." : "Money in motion."}</small></span>
-          </div>
-          <div className={styles.authStoryRegion}>
-            <span className={`${styles.authStoryFlag} ${styles.chadFlag}`} aria-hidden="true" />
-            <span>TD</span>
-            <span className={styles.authStoryRegionDivider}>↔</span>
-            <span className={`${styles.authStoryFlag} ${styles.senegalFlag}`} aria-hidden="true" />
-            <span>SN</span>
-          </div>
-        </div>
 
+      <section
+        aria-label={fr ? "À propos de T Transfert" : "About T Transfert"}
+        className={styles.authStory}
+      >
+        <Brand locale={locale} />
         <div className={styles.authStoryCopy}>
-          <p className={styles.authStoryEyebrow}>
-            <span aria-hidden="true" />
-            {locale === "fr" ? "TRANSFERTS ENTRE LE TCHAD ET LE SÉNÉGAL" : "TRANSFERS BETWEEN CHAD AND SENEGAL"}
-          </p>
           <h2>
-            {locale === "fr"
+            {fr
               ? "L’argent circule. Les liens restent."
               : "Money moves. Connections stay close."}
           </h2>
           <p className={styles.authStoryIntro}>
-            {locale === "fr"
-              ? "Les transferts sont enregistrés en agence. Suivez leur parcours et retrouvez vos reçus dans un espace unique."
-              : "Transfers are recorded at an agency. Follow their progress and find your receipts in one secure place."}
+            {fr
+              ? "Transferts entre le Tchad et le Sénégal, suivis de bout en bout."
+              : "Transfers between Chad and Senegal, tracked end to end."}
           </p>
-
-          <div className={styles.authRouteCard}>
-            <div className={styles.authRouteLocation}>
-              <span className={`${styles.authRouteFlag} ${styles.chadFlag}`} aria-hidden="true" />
-              <span><small>{locale === "fr" ? "DÉPART" : "FROM"}</small><strong>Tchad</strong><em>N’Djamena</em></span>
-            </div>
-            <div className={styles.authRouteLine} aria-hidden="true">
-              <span />
-              <ArrowLeftRight size={17} />
-              <span />
-            </div>
-            <div className={styles.authRouteLocation}>
-              <span className={`${styles.authRouteFlag} ${styles.senegalFlag}`} aria-hidden="true" />
-              <span><small>{locale === "fr" ? "DESTINATION" : "TO"}</small><strong>Sénégal</strong><em>Dakar</em></span>
-            </div>
-          </div>
-
-          <div className={styles.authStoryFeatures}>
-            <div><span><QrCode size={17} /></span><strong>{locale === "fr" ? "Retrait par QR" : "QR withdrawals"}</strong></div>
-            <div><span><Clock3 size={17} /></span><strong>{locale === "fr" ? "Suivi du transfert" : "Transfer tracking"}</strong></div>
-            <div><span><ShieldCheck size={17} /></span><strong>{locale === "fr" ? "Espace sécurisé" : "Secure account"}</strong></div>
-          </div>
         </div>
-
-        <p className={styles.authStoryFooter}>
-          {locale === "fr" ? "Une expérience conçue pour rapprocher les familles." : "A service designed to bring families closer."}
-        </p>
+        <RouteLine locale={locale} />
       </section>
 
       <div className={styles.authLoginColumn}>
         <section className={styles.authCard}>
           <div className={styles.authMobileBrand}>
-            <div className={styles.authStoryBrand}>
-              <span className={styles.authStoryMark}>T</span>
-              <span>
-                <strong>T TRANSFERT</strong>
-                <small>{locale === "fr" ? "L’argent, en mouvement." : "Money in motion."}</small>
-              </span>
-            </div>
-            <div className={styles.authStoryRegion}>
-              <span className={`${styles.authStoryFlag} ${styles.chadFlag}`} aria-hidden="true" />
-              <span>TD</span>
-              <span className={styles.authStoryRegionDivider}>↔</span>
-              <span className={`${styles.authStoryFlag} ${styles.senegalFlag}`} aria-hidden="true" />
-              <span>SN</span>
-            </div>
+            <Brand locale={locale} />
           </div>
-          <div className={styles.authCardBadge}><ShieldCheck size={15} />{locale === "fr" ? "CONNEXION SÉCURISÉE" : "SECURE SIGN IN"}</div>
-          <h1>{locale === "fr" ? "Connectez-vous à votre espace." : "Sign in to your account."}</h1>
+
+          <h1>{fr ? "Bon retour." : "Welcome back."}</h1>
           <p className={styles.intro}>
-            {locale === "fr"
-              ? "Utilisez votre numéro pour accéder à votre espace T Transfert."
-              : "Sign in with your phone number to access your T Transfert workspace."}
+            {fr
+              ? "Connectez-vous avec votre numéro de téléphone."
+              : "Sign in with your phone number."}
           </p>
+
           <form className={styles.form} onSubmit={submit}>
             <label>
-              {locale === "fr" ? "Numéro de téléphone" : "Phone number"}
+              {fr ? "Téléphone" : "Phone"}
               <span className={styles.phoneEntry}>
                 <span className={styles.phoneCountryPicker}>
                   <span
                     aria-hidden="true"
-                    className={`${styles.phoneFlag} ${phoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag}`}
+                    className={`${styles.phoneFlag} ${
+                      phoneCountry === "TD" ? styles.chadFlag : styles.senegalFlag
+                    }`}
                   />
                   <select
-                    aria-label={locale === "fr" ? "Pays et indicatif téléphonique" : "Country calling code"}
-                    onChange={(event) => setPhoneCountry(event.target.value === "TD" ? "TD" : "SN")}
+                    aria-label={fr ? "Pays et indicatif" : "Country calling code"}
+                    onChange={(event) => changeCountry(event.target.value)}
                     value={phoneCountry}
                   >
                     <option value="TD">+235 Tchad</option>
@@ -169,61 +185,68 @@ export function SignIn({
                   autoComplete="tel-national"
                   inputMode="tel"
                   maxLength={32}
+                  name="phone"
                   onChange={(event) => setPhone(event.target.value)}
                   placeholder={phoneCountryDetails[phoneCountry].placeholder}
                   required
                   value={phone}
                 />
               </span>
-              <small className={styles.phoneHint}>
-                {locale === "fr"
-                  ? "L’indicatif du pays sélectionné sera ajouté automatiquement."
-                  : "The selected country code will be added automatically."}
-              </small>
             </label>
+
             <label>
-              {locale === "fr" ? "Mot de passe" : "Password"}
+              {fr ? "Mot de passe" : "Password"}
               <span className={styles.passwordInput}>
                 <input
                   autoComplete="current-password"
                   maxLength={128}
+                  name="password"
                   onChange={(event) => setPassword(event.target.value)}
                   required
                   type={showPassword ? "text" : "password"}
                   value={password}
                 />
                 <button
-                  aria-label={locale === "fr"
-                    ? showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"
-                    : showPassword ? "Hide password" : "Show password"}
+                  aria-label={
+                    fr
+                      ? showPassword
+                        ? "Masquer le mot de passe"
+                        : "Afficher le mot de passe"
+                      : showPassword
+                        ? "Hide password"
+                        : "Show password"
+                  }
                   aria-pressed={showPassword}
                   className={styles.passwordToggle}
                   onClick={() => setShowPassword((visible) => !visible)}
                   type="button"
                 >
-                  {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </span>
             </label>
+
+            {error ? (
+              <p className={styles.authError} role="alert">
+                {error}
+              </p>
+            ) : null}
+
             <button className={styles.primaryButton} disabled={submitting} type="submit">
               {submitting
-                ? (locale === "fr" ? "Connexion…" : "Signing in…")
-                : (locale === "fr" ? "Se connecter" : "Sign in")}
-              <ArrowRight size={17} />
+                ? fr
+                  ? "Connexion…"
+                  : "Signing in…"
+                : fr
+                  ? "Se connecter"
+                  : "Sign in"}
             </button>
           </form>
-          <div className={styles.signupNotice}>
-            <ShieldCheck size={17} />
-            <p>
-              {locale === "fr"
-                ? "L’inscription publique client est momentanément fermée. Contactez un administrateur pour créer votre compte."
-                : "Public client registration is currently closed. Contact an administrator to create your account."}
-            </p>
-          </div>
-          <p className={styles.securityNote}>
-            {locale === "fr"
-              ? "Votre numéro sécurise la connexion et permet de retrouver les transferts associés à votre compte."
-              : "Your phone number secures sign-in and helps find transfers linked to your account."}
+
+          <p className={styles.signupNotice}>
+            {fr
+              ? "Pas encore de compte ? L’inscription est fermée : contactez un administrateur."
+              : "No account yet? Registration is closed: contact an administrator."}
           </p>
         </section>
       </div>
