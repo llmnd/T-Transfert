@@ -12,6 +12,8 @@ from sqlalchemy.orm import selectinload
 from ..auth_schemas import AuthResponse, RecipientInviteAccountRequest, UserSummary
 from ..database import DatabaseSession
 from ..cash_controls import (
+    cash_session_adjustment_total,
+    cash_session_balance,
     cash_session_options,
     cash_session_totals,
     cash_sessions_totals,
@@ -42,6 +44,7 @@ from ..operations_schemas import (
     CashSessionCloseRequest,
     CashSessionOpenRequest,
     CashSessionPreview,
+    CashSessionReplenishmentRequest,
     CashSessionSummary,
     CashSessionStatusResponse,
     FeeRuleSummary,
@@ -286,6 +289,62 @@ async def preview_agent_cash_session(
 
 
 @router.post(
+    "/agent/cash-sessions/{cash_session_id}/replenishments",
+    response_model=CashSessionSummary,
+    dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
+)
+async def replenish_agent_cash_session(
+    cash_session_id: UUID,
+    payload: CashSessionReplenishmentRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> CashSessionSummary:
+    cash_session = await session.scalar(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(
+            CashSession.id == cash_session_id,
+            CashSession.closed_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if cash_session is None or cash_session.opened_by != user.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Seul l’agent ayant ouvert la session peut l’approvisionner.",
+        )
+
+    now = datetime.now(timezone.utc)
+    adjustment = CashSessionAdjustment(
+        id=uuid4(),
+        cash_session_id=cash_session.id,
+        direction="in",
+        amount=payload.amount,
+        reason=payload.reason,
+        recorded_by=user.id,
+        created_at=now,
+    )
+    cash_session.adjustments.append(adjustment)
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="cash_session_replenished",
+            entity_type="cash_session",
+            entity_id=cash_session.id,
+            details={
+                "point_id": str(cash_session.point_id),
+                "currency": cash_session.currency,
+                "amount": str(payload.amount),
+                "reason": payload.reason,
+            },
+            created_at=now,
+        )
+    )
+    await session.commit()
+    return await serialize_cash_session(session, cash_session)
+
+
+@router.post(
     "/agent/cash-sessions/{cash_session_id}/close",
     response_model=CashSessionSummary,
     dependencies=[Depends(require_roles("agent")), Depends(require_csrf)],
@@ -312,7 +371,7 @@ async def close_agent_cash_session(
             detail="Cette session est déjà clôturée ou appartient à un autre agent.",
         )
     deposits, payouts = await cash_session_totals(session, cash_session)
-    adjustment_total = sum(
+    adjustment_total = cash_session_adjustment_total(cash_session) + sum(
         (
             adjustment.amount if adjustment.direction == "in" else -adjustment.amount
             for adjustment in payload.adjustments
@@ -682,6 +741,7 @@ async def require_active_cash_session(
 ) -> CashSession:
     cash_session = await session.scalar(
         select(CashSession)
+        .options(selectinload(CashSession.adjustments))
         .where(CashSession.point_id == point_id, CashSession.closed_at.is_(None))
         .with_for_update()
     )
@@ -696,6 +756,13 @@ async def require_active_cash_session(
             detail="La caisse est ouverte par un autre agent. Celui-ci doit la clôturer avant le relais.",
         )
     return cash_session
+
+
+def cash_shortage_detail(balance: Decimal, required: Decimal, currency: str) -> str:
+    return (
+        f"Fonds de caisse insuffisants : {balance:.2f} {currency} disponibles, "
+        f"{required:.2f} {currency} requis. Approvisionnez la caisse avant de confirmer."
+    )
 
 
 def serialize_operation_receipt(operation: Operation) -> OperationReceiptSummary:
@@ -1121,6 +1188,16 @@ async def confirm_operation_refund(
         operation.source_point_id,
         user,
     )
+    cash_balance = await cash_session_balance(session, refund_cash_session)
+    if confirmation.amount > cash_balance:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=cash_shortage_detail(
+                cash_balance,
+                confirmation.amount,
+                operation.source_currency,
+            ),
+        )
 
     now = datetime.now(timezone.utc)
     operation.status = "cancelled_refunded"
@@ -1328,6 +1405,18 @@ async def confirm_operation_payout(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                 detail=str(error),
             ) from error
+
+    if payout_cash_session is not None:
+        cash_balance = await cash_session_balance(session, payout_cash_session)
+        if amount_to_receive > cash_balance:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=cash_shortage_detail(
+                    cash_balance,
+                    amount_to_receive,
+                    operation.destination_currency,
+                ),
+            )
 
     operation.fee_amount = fee_amount
     operation.payout_fee_amount = payout_fee_amount

@@ -449,6 +449,19 @@
 .appShell[data-theme] .cashField { max-width: 510px; margin-top: 20px; }
 .appShell[data-theme] .cashSummaryGrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 20px; }
 .appShell[data-theme] :is(.cashSummaryGrid > div, .cashReportSummary > div, .cashSessionDialogGrid > div) { display: grid; min-width: 0; align-content: start; gap: 6px; padding: 14px 16px; border: 0; border-radius: 16px; background: var(--tt-surface-1); }
+.appShell[data-theme] .cashAvailableBalance { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 20px; padding: 20px 22px; border: 0; border-radius: var(--r-md); background: var(--tt-accent-soft); }
+.appShell[data-theme] .cashAvailableBalance span { color: var(--tt-secondary); font-size: 13px; }
+.appShell[data-theme] .cashAvailableBalance strong { color: var(--tt-accent); font-size: clamp(20px, 3vw, 26px); font-weight: 500; font-variant-numeric: tabular-nums; }
+.appShell[data-theme] .cashReplenishmentForm { gap: 16px; margin-top: 20px; padding: 20px; border-radius: var(--r-md); background: var(--tt-surface-1); }
+.appShell[data-theme] .cashReplenishmentHeading { display: grid; gap: 5px; }
+.appShell[data-theme] .cashReplenishmentHeading strong,
+.appShell[data-theme] .cashReplenishmentHistory > strong { color: var(--tt-text); font-size: 15px; font-weight: 500; }
+.appShell[data-theme] .cashReplenishmentHeading span { color: var(--tt-muted); font-size: 12px; line-height: 1.55; }
+.appShell[data-theme] .cashReplenishmentForm > button { justify-self: start; min-height: 48px; }
+.appShell[data-theme] .cashReplenishmentHistory { display: grid; gap: 10px; margin-top: 16px; padding: 18px 20px; border-radius: var(--r-md); background: var(--tt-surface-1); }
+.appShell[data-theme] .cashReplenishmentHistory > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 10px; box-shadow: 0 -1px 0 var(--tt-border); }
+.appShell[data-theme] .cashReplenishmentHistory span { color: var(--tt-secondary); font-size: 12px; }
+.appShell[data-theme] .cashReplenishmentHistory > div strong { flex: 0 0 auto; color: var(--tt-text); font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .appShell[data-theme] :is(.cashSummaryGrid span, .cashTheoreticalBalance span, .cashReportSummary span, .cashSessionDialogGrid span, .cashReportSessionInfo span) { color: var(--tt-muted); font-size: 12px; }
 .appShell[data-theme] :is(.cashSummaryGrid strong, .cashTheoreticalBalance strong) { color: var(--tt-text); font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .appShell[data-theme] :is(.cashSessionNotice, .cashHandoverNotice) { display: grid; gap: 5px; margin-top: 16px; padding: 16px; border: 0; border-radius: var(--r-md); background: var(--tt-success-soft); color: var(--tt-success); font-size: 13px; line-height: 1.55; }

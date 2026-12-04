@@ -148,6 +148,29 @@ async def cash_session_totals(
     return deposits or ZERO, (payouts or ZERO) + (refunds or ZERO)
 
 
+def cash_session_adjustment_total(cash_session: CashSession) -> Decimal:
+    return sum(
+        (
+            adjustment.amount if adjustment.direction == "in" else -adjustment.amount
+            for adjustment in cash_session.adjustments
+        ),
+        ZERO,
+    )
+
+
+async def cash_session_balance(
+    session: AsyncSession,
+    cash_session: CashSession,
+) -> Decimal:
+    deposits, payouts = await cash_session_totals(session, cash_session)
+    return (
+        cash_session.opening_balance
+        + deposits
+        - payouts
+        + cash_session_adjustment_total(cash_session)
+    )
+
+
 async def cash_sessions_totals(
     session: AsyncSession,
     cash_sessions: list[CashSession],

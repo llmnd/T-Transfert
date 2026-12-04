@@ -204,6 +204,19 @@ class CashSessionOpenRequest(BaseModel):
     opening_balance: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
 
 
+class CashSessionReplenishmentRequest(BaseModel):
+    amount: Amount
+    reason: Annotated[str, Field(min_length=3, max_length=500)]
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("La provenance doit contenir au moins trois caractères.")
+        return normalized
+
+
 class CashSessionCloseRequest(BaseModel):
     counted_balance: Annotated[Decimal, Field(ge=0, max_digits=18, decimal_places=2)]
     adjustments: list[CashClosingAdjustmentRequest] = Field(default_factory=list, max_length=50)

@@ -62,6 +62,8 @@ export function AgentCashSessionPanel({
   } | null>(null);
   const [openingBalance, setOpeningBalance] = useState("");
   const [countedBalance, setCountedBalance] = useState("");
+  const [replenishmentAmount, setReplenishmentAmount] = useState("");
+  const [replenishmentReason, setReplenishmentReason] = useState("");
   const [adjustments, setAdjustments] = useState<
     { id: number; direction: "in" | "out"; amount: string; reason: string }[]
   >([]);
@@ -173,6 +175,8 @@ export function AgentCashSessionPanel({
       await ensureSuccess(response, "La clôture de la session a échoué.");
       onNotice("Session clôturée. Le solde compté est transmis au prochain agent.");
       setCountedBalance("");
+      setReplenishmentAmount("");
+      setReplenishmentReason("");
       setAdjustments([]);
       setLoading(true);
       setRefreshVersion((version) => version + 1);
@@ -187,10 +191,45 @@ export function AgentCashSessionPanel({
     }
   }
 
+  async function submitReplenishment(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!activeSession || !currentPreview) return;
+    setSubmitting(true);
+    onError("");
+    try {
+      const response = await apiFetch(
+        `/api/agent/cash-sessions/${encodeURIComponent(activeSession.id)}/replenishments`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({
+            amount: replenishmentAmount,
+            reason: replenishmentReason,
+          }),
+        },
+      );
+      await ensureSuccess(response, "L’approvisionnement de la caisse a échoué.");
+      onNotice("Approvisionnement enregistré. Le nouveau solde est disponible.");
+      setReplenishmentAmount("");
+      setReplenishmentReason("");
+      setLoading(true);
+      setRefreshVersion((version) => version + 1);
+    } catch (replenishmentError: unknown) {
+      onError(
+        replenishmentError instanceof Error
+          ? replenishmentError.message
+          : "L’approvisionnement de la caisse a échoué.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  const availableBalanceCents = currentPreview
+    ? parseScaledDecimal(currentPreview.theoretical_balance, 2) ?? BigInt(0)
+    : BigInt(0);
   const theoreticalBalanceCents = currentPreview
-    ? (parseScaledDecimal(activeSession?.opening_balance ?? "0", 2) ?? BigInt(0)) +
-      (parseScaledDecimal(currentPreview.cash_deposits, 2) ?? BigInt(0)) -
-      (parseScaledDecimal(currentPreview.cash_payouts, 2) ?? BigInt(0)) +
+    ? availableBalanceCents +
       adjustments.reduce((total, adjustment) => {
         const amount = parseScaledDecimal(adjustment.amount || "0", 2) ?? BigInt(0);
         return total + (adjustment.direction === "in" ? amount : -amount);
@@ -222,6 +261,8 @@ export function AgentCashSessionPanel({
               <select
                 onChange={(event) => {
                   setPointId(event.target.value);
+                  setReplenishmentAmount("");
+                  setReplenishmentReason("");
                   setLoading(true);
                 }}
                 value={activePointId}
@@ -353,6 +394,15 @@ export function AgentCashSessionPanel({
                   </p>
                 ) : null}
 
+                <div className={styles.cashAvailableBalance} aria-live="polite">
+                  <span>Espèces disponibles pour les retraits</span>
+                  <strong>
+                    {currentPreview
+                      ? formatCents(availableBalanceCents, currentPreview.currency)
+                      : "—"}
+                  </strong>
+                </div>
+
                 <div className={styles.cashSummaryGrid}>
                   <div>
                     <span>Dépôts espèces</span>
@@ -371,6 +421,67 @@ export function AgentCashSessionPanel({
                     </strong>
                   </div>
                 </div>
+
+                <form
+                  className={`${styles.form} ${styles.cashReplenishmentForm}`}
+                  onSubmit={(event) => void submitReplenishment(event)}
+                >
+                  <div className={styles.cashReplenishmentHeading}>
+                    <strong>Approvisionner la caisse</strong>
+                    <span>
+                      Enregistrez les fonds remis à ce point avant de payer un retrait.
+                    </span>
+                  </div>
+                  <label className={styles.cashAmountField}>
+                    <span>Montant à ajouter</span>
+                    <div className={styles.cashAmountInput}>
+                      <input
+                        min="0.01"
+                        onChange={(event) => setReplenishmentAmount(event.target.value)}
+                        required
+                        step="0.01"
+                        type="number"
+                        value={replenishmentAmount}
+                      />
+                      <span className={styles.cashCurrencyBadge}>
+                        {currentPreview?.currency ?? activeSession.currency}
+                      </span>
+                    </div>
+                  </label>
+                  <label>
+                    <span>Provenance des fonds</span>
+                    <input
+                      maxLength={500}
+                      minLength={3}
+                      onChange={(event) => setReplenishmentReason(event.target.value)}
+                      placeholder="Ex. fonds remis par l’administrateur"
+                      required
+                      value={replenishmentReason}
+                    />
+                  </label>
+                  <button
+                    className={styles.secondaryButton}
+                    disabled={loading || submitting || !currentPreview}
+                    type="submit"
+                  >
+                    <Plus size={16} aria-hidden="true" />
+                    {submitting ? "Enregistrement…" : "Enregistrer l’approvisionnement"}
+                  </button>
+                </form>
+
+                {activeSession.adjustments.filter((item) => item.direction === "in").length ? (
+                  <div className={styles.cashReplenishmentHistory}>
+                    <strong>Approvisionnements enregistrés</strong>
+                    {activeSession.adjustments
+                      .filter((item) => item.direction === "in")
+                      .map((item) => (
+                        <div key={item.id}>
+                          <span>{item.reason}</span>
+                          <strong>{formatAmount(item.amount, activeSession.currency)}</strong>
+                        </div>
+                      ))}
+                  </div>
+                ) : null}
 
                 <form className={styles.form} onSubmit={(event) => void submitClosing(event)}>
                   <section className={styles.cashAdjustments}>

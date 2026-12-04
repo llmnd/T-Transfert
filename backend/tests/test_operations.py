@@ -547,7 +547,7 @@ def test_agent_opens_cash_session_and_traces_handover_variance(
 def test_agent_closes_owned_cash_session_with_a_counted_variance(
     api_for_user: tuple[TestClient, object],
 ) -> None:
-    from app.models import CashSession, PointOfSale, Role, User
+    from app.models import CashSession, CashSessionAdjustment, PointOfSale, Role, User
 
     client, state = api_for_user
     agent = User(
@@ -576,8 +576,19 @@ def test_agent_closes_owned_cash_session_with_a_counted_variance(
         opened_at=datetime.now(timezone.utc),
         point=point,
         opener=agent,
-        adjustments=[],
+        adjustments=[
+            CashSessionAdjustment(
+                id=uuid4(),
+                cash_session_id=uuid4(),
+                direction="in",
+                amount=Decimal("50.00"),
+                reason="Fonds ajoutés à la caisse",
+                recorded_by=agent.id,
+                created_at=datetime.now(timezone.utc),
+            )
+        ],
     )
+    cash_session.adjustments[0].cash_session_id = cash_session.id
     state["user"] = agent
     queue_session = QueueSession(
         [
@@ -600,9 +611,11 @@ def test_agent_closes_owned_cash_session_with_a_counted_variance(
     )
 
     assert response.status_code == 200
-    assert response.json()["theoretical_balance"] == "110.00"
-    assert response.json()["variance"] == "0.00"
-    assert response.json()["adjustments"][0]["reason"] == "Frais divers"
+    assert response.json()["theoretical_balance"] == "160.00"
+    assert response.json()["adjustment_total"] == "45.00"
+    assert response.json()["variance"] == "-50.00"
+    assert response.json()["adjustments"][0]["reason"] == "Fonds ajoutés à la caisse"
+    assert response.json()["adjustments"][1]["reason"] == "Frais divers"
     assert cash_session.closed_by == agent.id
     assert queue_session.committed
 
@@ -1102,9 +1115,11 @@ def test_destination_agent_can_confirm_payout_after_verification(
         point_id=operation.destination_point_id,
         currency="XAF",
         opened_by=agent.id,
-        opening_balance=Decimal("500.00"),
+        opening_balance=Decimal("2000.00"),
     )
-    session = QueueSession([operation, assignment, cash_session])
+    session = QueueSession(
+        [operation, assignment, cash_session, Decimal("0"), Decimal("0"), Decimal("0")]
+    )
     state["user"] = agent
     state["session"] = session
 
@@ -1132,6 +1147,173 @@ def test_destination_agent_can_confirm_payout_after_verification(
     assert operation.payout_method == "cash"
     assert operation.payout_fee_amount == Decimal("0.00")
     assert operation.payout_cash_session_id == cash_session.id
+
+
+def test_agent_can_replenish_owned_cash_session(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import (
+        AuditEvent,
+        CashSession,
+        CashSessionAdjustment,
+        PointOfSale,
+        Role,
+        User,
+    )
+
+    client, state = api_for_user
+    agent = User(
+        id=uuid4(),
+        full_name="Cash Agent",
+        phone="+221770000004",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("0.00"),
+        opening_variance=Decimal("0.00"),
+        opened_at=datetime.now(timezone.utc),
+        point=point,
+        opener=agent,
+        adjustments=[],
+    )
+    queue_session = QueueSession(
+        [cash_session, Decimal("0.00"), Decimal("0.00"), Decimal("0.00")]
+    )
+    state["user"] = agent
+    state["session"] = queue_session
+
+    response = client.post(
+        f"/api/agent/cash-sessions/{cash_session.id}/replenishments",
+        json={"amount": "1500.00", "reason": "Fonds remis par l’administrateur"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["adjustments"][0]["direction"] == "in"
+    assert response.json()["adjustments"][0]["amount"] == "1500.00"
+    assert response.json()["cash_payouts"] == "0.00"
+    adjustment = next(
+        item
+        for item in cash_session.adjustments
+        if isinstance(item, CashSessionAdjustment)
+    )
+    assert adjustment.recorded_by == agent.id
+    audit = next(item for item in queue_session.added if isinstance(item, AuditEvent))
+    assert audit.action == "cash_session_replenished"
+    assert audit.details["amount"] == "1500.00"
+    assert queue_session.committed
+
+
+def test_agent_can_pay_cash_after_replenishing_the_session(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import CashSession, CashSessionAdjustment, PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000005",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.destination_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=operation.destination_point_id,
+        currency="XAF",
+        opened_by=agent.id,
+        opening_balance=Decimal("0.00"),
+        adjustments=[
+            CashSessionAdjustment(
+                id=uuid4(),
+                cash_session_id=uuid4(),
+                direction="in",
+                amount=Decimal("1500.00"),
+                reason="Approvisionnement",
+                recorded_by=agent.id,
+                created_at=datetime.now(timezone.utc),
+            )
+        ],
+    )
+    cash_session.adjustments[0].cash_session_id = cash_session.id
+    queue_session = QueueSession(
+        [operation, assignment, cash_session, Decimal("0"), Decimal("0"), Decimal("0")]
+    )
+    state["user"] = agent
+    state["session"] = queue_session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={"identity_and_payout_confirmed": True, "payout_method": "cash"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["status"] == "paid"
+    assert queue_session.committed
+
+
+def test_agent_cannot_pay_cash_above_available_balance(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import CashSession, PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000006",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.destination_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=operation.destination_point_id,
+        currency="XAF",
+        opened_by=agent.id,
+        opening_balance=Decimal("0.00"),
+    )
+    queue_session = QueueSession(
+        [operation, assignment, cash_session, Decimal("0"), Decimal("0"), Decimal("0")]
+    )
+    state["user"] = agent
+    state["session"] = queue_session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={"identity_and_payout_confirmed": True, "payout_method": "cash"},
+    )
+
+    assert response.status_code == 409
+    assert "Fonds de caisse insuffisants" in response.json()["detail"]
+    assert "1470.00 XAF requis" in response.json()["detail"]
+    assert operation.status == "awaiting_payout"
+    assert not queue_session.committed
 
 
 def test_agent_cannot_pay_cash_from_another_agents_open_session(
@@ -1206,9 +1388,11 @@ def test_source_agent_confirms_physical_refund_and_debits_cash(
         point_id=operation.source_point_id,
         currency="XOF",
         opened_by=agent.id,
-        opening_balance=Decimal("500.00"),
+        opening_balance=Decimal("2000.00"),
     )
-    session = QueueSession([operation, assignment, cash_session])
+    session = QueueSession(
+        [operation, assignment, cash_session, Decimal("0"), Decimal("0"), Decimal("0")]
+    )
     state["user"] = agent
     state["session"] = session
 
@@ -1229,6 +1413,52 @@ def test_source_agent_confirms_physical_refund_and_debits_cash(
     audit = next(item for item in session.added if isinstance(item, AuditEvent))
     assert event.event_type == "refund_confirmed"
     assert audit.details["amount"] == "1000.00"
+
+
+def test_source_agent_cannot_refund_more_than_available_cash(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import CashSession, PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    operation.status = "cancelled_pending_refund"
+    operation.refund_amount = Decimal("1000.00")
+    agent = User(
+        id=uuid4(),
+        full_name="Source Agent",
+        phone="+221770000007",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.source_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=operation.source_point_id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("0.00"),
+    )
+    queue_session = QueueSession(
+        [operation, assignment, cash_session, Decimal("0"), Decimal("0"), Decimal("0")]
+    )
+    state["user"] = agent
+    state["session"] = queue_session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/refund",
+        json={"amount": "1000.00", "refund_confirmed": True},
+    )
+
+    assert response.status_code == 409
+    assert "Fonds de caisse insuffisants" in response.json()["detail"]
+    assert operation.status == "cancelled_pending_refund"
+    assert not queue_session.committed
 
 
 def test_agent_cannot_confirm_a_refund_without_physical_confirmation_or_exact_amount(
