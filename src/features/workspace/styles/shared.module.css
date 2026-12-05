@@ -6,6 +6,15 @@
 .form label { display: grid; gap: 7px; color: #56616d; font-size: 12px; font-weight: 600; }
 .form input, .form select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid #dfe3e9; border-radius: 8px; outline: none; background: #fff; color: #28323c; font: inherit; font-size: 14px; }
 .form input:focus, .form select:focus { border-color: #667bb4; box-shadow: 0 0 0 3px rgb(84 110 175 / 12%); }
+.form input[type="number"] {
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+.form input[type="number"]::-webkit-inner-spin-button,
+.form input[type="number"]::-webkit-outer-spin-button {
+  margin: 0;
+  -webkit-appearance: none;
+}
 .chadFlag { background: linear-gradient(90deg, #002664 0 33.333%, #fecb00 33.333% 66.667%, #c60c30 66.667% 100%); }
 .senegalFlag { background: linear-gradient(90deg, #00853f 0 33.333%, #fdef42 33.333% 66.667%, #e31b23 66.667% 100%); }
 .senegalFlag::after { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); color: #00853f; content: "★"; font-size: 9px; line-height: 1; }

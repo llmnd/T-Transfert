@@ -764,9 +764,9 @@ export function AgentCashSessionPanel({
                         <div>
                           <span>Paiements Wave · hors espèces</span>
                           <strong>
-                            {currentPreview
+                            {typeof currentPreview?.wave_payouts === "string"
                               ? formatAmount(currentPreview.wave_payouts, currency)
-                              : "—"}
+                              : "Indisponible"}
                           </strong>
                         </div>
                         <div className={styles.cashCloseTheoretical}>

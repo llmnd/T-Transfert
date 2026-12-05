@@ -499,7 +499,11 @@ export function formatAmount(value: string, currency: CurrencyCode): string {
   return formatCents(cents, currency);
 }
 
-export function parseScaledDecimal(value: string, scale: number): bigint | null {
+export function parseScaledDecimal(
+  value: string | null | undefined,
+  scale: number,
+): bigint | null {
+  if (typeof value !== "string") return null;
   const match = /^(-?)(\d+)(?:\.(\d*))?$/.exec(value.trim());
   if (!match || (match[3]?.length ?? 0) > scale) return null;
   const fraction = (match[3] ?? "").padEnd(scale, "0");

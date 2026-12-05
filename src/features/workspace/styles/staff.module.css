@@ -1142,6 +1142,9 @@
 .appShell[data-theme] .cashAlertCard .cashAlertAmount { color: var(--tt-danger); white-space: nowrap; }
 .appShell[data-theme] .cashAlertsClear { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--tt-success-soft); color: var(--tt-success); font-size: 13px; }
 .appShell[data-theme] .cashAlertSettings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 18px; padding-top: 18px; box-shadow: 0 -1px 0 var(--tt-border); }
+.appShell[data-theme] .cashAlertSettings input[type="number"] { appearance: textfield; -moz-appearance: textfield; }
+.appShell[data-theme] .cashAlertSettings input[type="number"]::-webkit-inner-spin-button,
+.appShell[data-theme] .cashAlertSettings input[type="number"]::-webkit-outer-spin-button { margin: 0; -webkit-appearance: none; }
 .appShell[data-theme] .cashAlertSettings button { justify-self: start; min-height: 46px; }
 .appShell[data-theme] .cashAlertReason { grid-column: 1 / -1; }
 .appShell[data-theme] .cashAlertUpdated { margin: 10px 0 0; color: var(--tt-muted); font-size: 12px; }
