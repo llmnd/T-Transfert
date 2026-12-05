@@ -555,7 +555,7 @@ def test_agent_opens_cash_session_and_traces_handover_variance(
     )
     state["user"] = agent
     queue_session = QueueSession(
-        [None, point, None, previous, Decimal("0"), Decimal("0"), Decimal("0")]
+        [None, point, None, None, previous, Decimal("0"), Decimal("0"), Decimal("0")]
     )
     state["session"] = queue_session
     response = client.post(
@@ -573,6 +573,64 @@ def test_agent_opens_cash_session_and_traces_handover_variance(
     assert inspect(opened_session).attrs.closer.loaded_value is None
     assert inspect(opened_session).attrs.adjustments.loaded_value == []
     assert queue_session.committed
+
+
+def test_agent_must_close_previous_session_before_opening_another(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import CashSession, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent = User(
+        id=uuid4(),
+        full_name="Reassigned Agent",
+        phone="+221770000093",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    current_point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    previous_session = CashSession(
+        id=uuid4(),
+        point_id=uuid4(),
+        currency="XAF",
+        opened_by=agent.id,
+        opening_balance=Decimal("100.00"),
+        opening_expected_balance=None,
+        opening_variance=Decimal("0.00"),
+        point=current_point,
+        opener=agent,
+        adjustments=[],
+    )
+
+    class OpenCashSessionLookup(QueueSession):
+        async def scalar(self, statement):
+            statement_text = str(statement)
+            parameters = statement.compile().params.values()
+            if "cash_sessions.opened_by" in statement_text:
+                assert agent.id in parameters
+                assert "cash_sessions.closed_at IS NULL" in statement_text
+                return previous_session.id
+            if "point_agents" in statement_text:
+                return current_point
+            return None
+
+    state["user"] = agent
+    state["session"] = OpenCashSessionLookup([])
+
+    response = client.post(
+        "/api/agent/cash-sessions/open",
+        json={"point_id": str(current_point.id), "opening_balance": "100.00"},
+    )
+
+    assert response.status_code == 409
+    assert "Clôturez" in response.json()["detail"]
 
 
 def test_agent_closes_owned_cash_session_with_a_counted_variance(
@@ -1058,7 +1116,7 @@ def test_source_agent_receipt_keeps_qr_reference_for_customer_receipt(
     assert response.json()["qr_reference"] == operation.receipt.qr_reference
 
 
-def test_agent_cannot_preview_an_unassigned_cash_session(
+def test_agent_cannot_preview_another_agents_cash_session(
     api_for_user: tuple[TestClient, dict[str, object]],
 ) -> None:
     from app.models import Role, User
@@ -1076,7 +1134,9 @@ def test_agent_cannot_preview_an_unassigned_cash_session(
     class UnassignedCashSessionLookup:
         async def scalar(self, statement):
             statement_text = str(statement)
-            assert "point_agents.ended_at IS NULL" in statement_text
+            assert "cash_sessions.opened_by" in statement_text
+            assert "cash_sessions.closed_at IS NULL" in statement_text
+            assert "point_agents" not in statement_text
             return None
 
     state["user"] = agent
@@ -1085,6 +1145,163 @@ def test_agent_cannot_preview_an_unassigned_cash_session(
     response = client.get(f"/api/agent/cash-sessions/{uuid4()}/preview")
 
     assert response.status_code == 404
+
+
+def test_agent_can_preview_owned_cash_session_after_reassignment(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import CashSession, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent = User(
+        id=uuid4(),
+        full_name="Former Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("100.00"),
+        opening_expected_balance=None,
+        opening_variance=Decimal("0.00"),
+        opened_at=datetime.now(timezone.utc),
+        point=point,
+        opener=agent,
+        adjustments=[],
+    )
+    state["user"] = agent
+    state["session"] = QueueSession(
+        [cash_session, Decimal("25.00"), Decimal("10.00"), Decimal("0.00")]
+    )
+
+    response = client.get(
+        f"/api/agent/cash-sessions/{cash_session.id}/preview"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["theoretical_balance"] == "115.00"
+
+
+def test_agent_can_load_only_their_open_cash_session_after_reassignment(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import CashSession, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent = User(
+        id=uuid4(),
+        full_name="Former Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("100.00"),
+        opening_expected_balance=None,
+        opening_variance=Decimal("0.00"),
+        opened_at=datetime.now(timezone.utc),
+        point=point,
+        opener=agent,
+        adjustments=[],
+    )
+    state["user"] = agent
+    state["session"] = QueueSession(
+        [None, cash_session, Decimal("0.00"), Decimal("0.00"), Decimal("0.00")]
+    )
+
+    response = client.get(
+        f"/api/agent/cash-sessions?point_id={point.id}"
+    )
+
+    assert response.status_code == 200
+    assert response.json()["active_session"]["id"] == str(cash_session.id)
+    assert response.json()["last_closed_session"] is None
+    assert response.json()["history"] == []
+
+
+def test_agent_can_find_open_cash_sessions_from_former_assignments(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import CashSession, PointOfSale, Role, User
+
+    client, state = api_for_user
+    agent = User(
+        id=uuid4(),
+        full_name="Former Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    cash_session = CashSession(
+        id=uuid4(),
+        point_id=point.id,
+        currency="XOF",
+        opened_by=agent.id,
+        opening_balance=Decimal("100.00"),
+        opening_expected_balance=None,
+        opening_variance=Decimal("0.00"),
+        opened_at=datetime.now(timezone.utc),
+        point=point,
+        opener=agent,
+        adjustments=[],
+    )
+
+    class OpenCashSessionsLookup:
+        async def scalars(self, statement):
+            statement_text = str(statement)
+            parameters = statement.compile().params.values()
+            assert agent.id in parameters
+            assert "cash_sessions.opened_by" in statement_text
+            assert "cash_sessions.closed_at IS NULL" in statement_text
+            return [cash_session]
+
+        async def execute(self, _statement):
+            class EmptyRows:
+                def all(self):
+                    return []
+
+            return EmptyRows()
+
+    state["user"] = agent
+    state["session"] = OpenCashSessionsLookup()
+
+    response = client.get("/api/agent/cash-sessions/opened-by-me")
+
+    assert response.status_code == 200
+    assert [item["id"] for item in response.json()] == [str(cash_session.id)]
+    assert response.json()[0]["point"]["id"] == str(point.id)
 
 
 def test_agent_cannot_replenish_an_unassigned_cash_session(

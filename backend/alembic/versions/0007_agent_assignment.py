@@ -1,6 +1,6 @@
 """Restrict each agent to one active point assignment.
 
-Revision ID: 0007_single_active_agent_assignment
+Revision ID: 0007_agent_assignment
 Revises: 0006_cash_alert_config
 Create Date: 2026-12-03
 """
@@ -10,7 +10,7 @@ from typing import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0007_single_active_agent_assignment"
+revision: str = "0007_agent_assignment"
 down_revision: str | None = "0006_cash_alert_config"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None

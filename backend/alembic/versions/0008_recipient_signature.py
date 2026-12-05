@@ -1,7 +1,7 @@
 """Store beneficiary signatures on cash payout receipts.
 
-Revision ID: 0008_recipient_payout_signature
-Revises: 0007_single_active_agent_assignment
+Revision ID: 0008_recipient_signature
+Revises: 0007_agent_assignment
 Create Date: 2026-12-05
 """
 
@@ -10,8 +10,8 @@ from typing import Sequence
 from alembic import op
 import sqlalchemy as sa
 
-revision: str = "0008_recipient_payout_signature"
-down_revision: str | None = "0007_single_active_agent_assignment"
+revision: str = "0008_recipient_signature"
+down_revision: str | None = "0007_agent_assignment"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

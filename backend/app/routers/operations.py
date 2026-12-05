@@ -93,9 +93,25 @@ async def get_agent_cash_sessions(
         )
     )
     if assignment is None:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Vous n’êtes pas affecté à ce point de vente.",
+        active = await session.scalar(
+            select(CashSession)
+            .options(*cash_session_options())
+            .where(
+                CashSession.point_id == point_id,
+                CashSession.opened_by == user.id,
+                CashSession.closed_at.is_(None),
+            )
+        )
+        if active is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Vous n’êtes pas affecté à ce point de vente.",
+            )
+        totals = await cash_session_totals(session, active)
+        return CashSessionStatusResponse(
+            active_session=await serialize_cash_session(session, active, totals),
+            last_closed_session=None,
+            history=[],
         )
     active = await session.scalar(
         select(CashSession)
@@ -149,6 +165,32 @@ async def get_agent_cash_sessions(
     )
 
 
+@router.get(
+    "/agent/cash-sessions/opened-by-me",
+    response_model=list[CashSessionSummary],
+    dependencies=[Depends(require_roles("agent"))],
+)
+async def get_agent_opened_cash_sessions(
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> list[CashSessionSummary]:
+    result = await session.scalars(
+        select(CashSession)
+        .options(*cash_session_options())
+        .where(
+            CashSession.opened_by == user.id,
+            CashSession.closed_at.is_(None),
+        )
+        .order_by(CashSession.opened_at.desc())
+    )
+    cash_sessions = list(result)
+    totals = await cash_sessions_totals(session, cash_sessions)
+    return [
+        await serialize_cash_session(session, cash_session, totals[cash_session.id])
+        for cash_session in cash_sessions
+    ]
+
+
 @router.post(
     "/agent/cash-sessions/open",
     response_model=CashSessionSummary,
@@ -178,6 +220,20 @@ async def open_agent_cash_session(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Vous n’êtes pas affecté à un point de vente actif.",
+        )
+    existing_session = await session.scalar(
+        select(CashSession.id).where(
+            CashSession.opened_by == user.id,
+            CashSession.closed_at.is_(None),
+        )
+    )
+    if existing_session is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Clôturez votre session de caisse précédente avant d’en ouvrir une "
+                "nouvelle."
+            ),
         )
     active = await session.scalar(
         select(CashSession).where(
@@ -265,12 +321,6 @@ async def preview_agent_cash_session(
             CashSession.id == cash_session_id,
             CashSession.opened_by == user.id,
             CashSession.closed_at.is_(None),
-            CashSession.point_id.in_(
-                select(PointAgent.point_id).where(
-                    PointAgent.agent_id == user.id,
-                    PointAgent.ended_at.is_(None),
-                )
-            ),
         )
     )
     if cash_session is None:

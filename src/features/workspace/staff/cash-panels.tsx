@@ -89,6 +89,8 @@ export function AgentCashSessionPanel({
 }) {
   const [pointId, setPointId] = useState(points[0]?.id ?? "");
   const [sessionStatus, setSessionStatus] = useState<CashSessionStatus | null>(null);
+  const [openedSessions, setOpenedSessions] = useState<CashSession[]>([]);
+  const [openedSessionsLoadError, setOpenedSessionsLoadError] = useState(false);
   const [preview, setPreview] = useState<{
     pointId: string;
     sessionId: string;
@@ -108,14 +110,54 @@ export function AgentCashSessionPanel({
   const [view, setView] = useState<CashView>("none");
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  const selectedPoint = points.find((item) => item.id === pointId) ?? points[0] ?? null;
+  const formerOpenSessions = openedSessions.filter(
+    (cashSession) => !points.some((point) => point.id === cashSession.point.id),
+  );
+  const cashPoints = [
+    ...points,
+    ...formerOpenSessions
+      .map((cashSession) => cashSession.point)
+      .filter(
+        (point, index, availablePoints) =>
+          availablePoints.findIndex((item) => item.id === point.id) === index,
+      ),
+  ];
+  const selectedPoint = cashPoints.find((item) => item.id === pointId) ?? cashPoints[0] ?? null;
   const activePointId = selectedPoint?.id ?? "";
+  const isAssignedPoint = points.some((point) => point.id === activePointId);
   const activeSession = sessionStatus?.active_session ?? null;
   const isMySession = activeSession?.opened_by.id === userId;
   const currentPreview =
     preview?.pointId === activePointId && preview.sessionId === activeSession?.id
       ? preview.data
       : null;
+
+  useEffect(() => {
+    let active = true;
+    fetchJson<CashSession[]>(
+      "/api/agent/cash-sessions/opened-by-me",
+      "Chargement de vos sessions à clôturer impossible.",
+    )
+      .then((sessions) => {
+        if (!active) return;
+        setOpenedSessions(sessions);
+        setOpenedSessionsLoadError(false);
+      })
+      .catch((loadError: unknown) => {
+        if (!active) return;
+        setOpenedSessions([]);
+        setOpenedSessionsLoadError(true);
+        onError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Chargement de vos sessions à clôturer impossible.",
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [onError, refreshVersion]);
 
   useEffect(() => {
     if (!selectedPoint) return;
@@ -234,7 +276,7 @@ export function AgentCashSessionPanel({
 
   async function submitReplenishment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!activeSession || !currentPreview) return;
+    if (!activeSession || !currentPreview || !isAssignedPoint) return;
     setSubmitting(true);
     onError("");
     try {
@@ -296,6 +338,7 @@ export function AgentCashSessionPanel({
 
   function retrySessionLoad() {
     setSessionLoadError(false);
+    setOpenedSessionsLoadError(false);
     setLoading(true);
     setRefreshVersion((version) => version + 1);
   }
@@ -307,16 +350,19 @@ export function AgentCashSessionPanel({
           <h2>Caisse</h2>
           <p>Comptez les espèces à l’ouverture et à la relève.</p>
         </div>
-        {points.length > 1 ? (
+        {cashPoints.length > 1 ? (
           <select
             aria-label="Point de vente"
             className={styles.cashPointSelect}
             onChange={(event) => changePoint(event.target.value)}
             value={activePointId}
           >
-            {points.map((point) => (
+            {cashPoints.map((point) => (
               <option key={point.id} value={point.id}>
                 {point.name} · {point.city}
+                {points.some((assignedPoint) => assignedPoint.id === point.id)
+                  ? ""
+                  : " · clôture en attente"}
               </option>
             ))}
           </select>
@@ -327,7 +373,48 @@ export function AgentCashSessionPanel({
         ) : null}
       </div>
 
-      {!points.length ? (
+      {openedSessionsLoadError ? (
+        <div className={styles.cashLoadError} role="alert">
+          <p>
+            Impossible de vérifier vos anciennes sessions ouvertes. Réessayez avant
+            toute opération de caisse.
+          </p>
+          <button
+            className={styles.secondaryButton}
+            onClick={retrySessionLoad}
+            type="button"
+          >
+            <RefreshCw aria-hidden="true" size={16} />
+            Réessayer
+          </button>
+        </div>
+      ) : null}
+
+      {formerOpenSessions
+        .filter((cashSession) => cashSession.point.id !== activePointId)
+        .map((cashSession) => (
+          <div className={styles.cashHandoverNotice} key={cashSession.id} role="status">
+            <span className={styles.cashNoticeIcon}>
+              <History size={20} aria-hidden="true" />
+            </span>
+            <div>
+              <strong>Clôture requise · {cashSession.point.name}</strong>
+              <span>
+                Session ouverte le {fullDateTime(cashSession.opened_at)} sur une
+                ancienne affectation.
+              </span>
+              <button
+                className={styles.cashHistoryButton}
+                onClick={() => changePoint(cashSession.point.id)}
+                type="button"
+              >
+                Accéder à la clôture
+              </button>
+            </div>
+          </div>
+        ))}
+
+      {!cashPoints.length ? (
         <p className={styles.opsEmpty}>
           Aucun point ne vous est affecté. Contactez un administrateur.
         </p>
@@ -378,7 +465,7 @@ export function AgentCashSessionPanel({
           ) : null}
 
           {/* Aucune session : ouverture */}
-          {!activeSession ? (
+          {!activeSession && isAssignedPoint ? (
             <form className={styles.form} onSubmit={(event) => void submitOpening(event)}>
               {sessionStatus?.last_closed_session ? (
                 <div className={styles.cashHandoverNotice}>
@@ -443,7 +530,7 @@ export function AgentCashSessionPanel({
 
               <button
                 className={styles.primaryButton}
-                disabled={loading || submitting}
+                disabled={loading || submitting || openedSessionsLoadError}
                 type="submit"
               >
                 <UnlockKeyhole size={17} aria-hidden="true" />
@@ -455,8 +542,26 @@ export function AgentCashSessionPanel({
           {/* Ma session : tableau de bord de caisse */}
           {activeSession && isMySession ? (
             <>
+              {!isAssignedPoint ? (
+                <div className={styles.cashHandoverNotice} role="status">
+                  <span className={styles.cashNoticeIcon}>
+                    <LockKeyhole size={20} aria-hidden="true" />
+                  </span>
+                  <div>
+                    <strong>Session d’une ancienne affectation</strong>
+                    <span>
+                      Vous pouvez clôturer cette session, mais aucune nouvelle
+                      opération ni aucun approvisionnement n’est autorisé sur ce point.
+                    </span>
+                  </div>
+                </div>
+              ) : null}
               <div aria-live="polite" className={styles.cashHero}>
-                <small>Espèces disponibles pour les retraits</small>
+                <small>
+                  {isAssignedPoint
+                    ? "Espèces disponibles pour les retraits"
+                    : "Solde théorique à clôturer"}
+                </small>
                 <strong>
                   {currentPreview
                     ? formatCents(availableBalanceCents, currentPreview.currency)
@@ -496,16 +601,23 @@ export function AgentCashSessionPanel({
                 </p>
               ) : null}
 
-              <div className={styles.cashActions} role="group" aria-label="Actions de caisse">
-                <button
-                  aria-expanded={view === "replenish"}
-                  className={styles.cashActionButton}
-                  data-active={view === "replenish"}
-                  onClick={() => setView(view === "replenish" ? "none" : "replenish")}
-                  type="button"
-                >
-                  <Plus size={17} aria-hidden="true" /> Approvisionner
-                </button>
+              <div
+                className={styles.cashActions}
+                data-single-action={!isAssignedPoint}
+                role="group"
+                aria-label="Actions de caisse"
+              >
+                {isAssignedPoint ? (
+                  <button
+                    aria-expanded={view === "replenish"}
+                    className={styles.cashActionButton}
+                    data-active={view === "replenish"}
+                    onClick={() => setView(view === "replenish" ? "none" : "replenish")}
+                    type="button"
+                  >
+                    <Plus size={17} aria-hidden="true" /> Approvisionner
+                  </button>
+                ) : null}
                 <button
                   aria-expanded={view === "close"}
                   className={styles.cashActionButton}
@@ -726,13 +838,15 @@ export function AgentCashSessionPanel({
             </>
           ) : null}
 
-          <button
-            className={styles.cashHistoryButton}
-            onClick={() => setHistoryOpen(true)}
-            type="button"
-          >
-            <History size={17} aria-hidden="true" /> Historique des sessions
-          </button>
+          {isAssignedPoint ? (
+            <button
+              className={styles.cashHistoryButton}
+              onClick={() => setHistoryOpen(true)}
+              type="button"
+            >
+              <History size={17} aria-hidden="true" /> Historique des sessions
+            </button>
+          ) : null}
         </>
       )}
 
