@@ -114,11 +114,13 @@ export function AuthWorkspace({ initialLocale }: AuthWorkspaceProps) {
       <SecureWorkspace
         csrfToken={csrfToken}
         initialLocale={initialLocale}
+        onCsrfTokenUpdated={setCsrfToken}
         onSignedOut={() => {
           setUser(null);
           setCsrfToken("");
         }}
         onToggleTheme={toggleTheme}
+        onUserUpdated={setUser}
         theme={theme}
         user={user}
       />

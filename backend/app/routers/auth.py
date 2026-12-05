@@ -1,11 +1,20 @@
 import secrets
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
-from ..auth_schemas import AccountProvisionRequest, AuthResponse, LoginRequest, UserSummary
+from ..auth_schemas import (
+    AccountProvisionRequest,
+    AdminAccountUpdateRequest,
+    AuthResponse,
+    LoginRequest,
+    PasswordChangeRequest,
+    ProfileUpdateRequest,
+    UserSummary,
+)
 from ..database import DatabaseSession
 from ..models import AuditEvent, Role, User
 from ..security import (
@@ -17,6 +26,7 @@ from ..security import (
     require_roles,
     set_auth_cookies,
     verify_login_password,
+    verify_password,
     verify_request_origin,
 )
 from ..settings import settings
@@ -58,7 +68,7 @@ async def login(
             detail="Téléphone ou mot de passe incorrect.",
         )
 
-    csrf_token = set_auth_cookies(response, user.id)
+    csrf_token = set_auth_cookies(response, user.id, user.auth_version or 0)
     return AuthResponse(user=serialize_user(user), csrf_token=csrf_token)
 
 
@@ -80,6 +90,72 @@ async def current_session(
             samesite=settings.auth_cookie_samesite,
             path="/",
         )
+    return AuthResponse(user=serialize_user(user), csrf_token=csrf_token)
+
+
+@router.patch(
+    "/auth/profile",
+    response_model=UserSummary,
+    dependencies=[Depends(require_csrf)],
+)
+async def update_own_profile(
+    payload: ProfileUpdateRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+) -> UserSummary:
+    previous_name = user.full_name
+    user.full_name = payload.full_name
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="profile_updated",
+            entity_type="user",
+            entity_id=user.id,
+            details={
+                "previous_full_name": previous_name,
+                "full_name": user.full_name,
+            },
+        )
+    )
+    await session.commit()
+    return serialize_user(user)
+
+
+@router.post(
+    "/auth/change-password",
+    response_model=AuthResponse,
+    dependencies=[Depends(require_csrf)],
+)
+async def change_own_password(
+    payload: PasswordChangeRequest,
+    user: CurrentUser,
+    session: DatabaseSession,
+    response: Response,
+) -> AuthResponse:
+    if not verify_password(payload.current_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Le mot de passe actuel est incorrect.",
+        )
+    if verify_password(payload.new_password, user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Choisissez un nouveau mot de passe différent de l’actuel.",
+        )
+
+    user.password_hash = hash_password(payload.new_password)
+    user.auth_version = (user.auth_version or 0) + 1
+    session.add(
+        AuditEvent(
+            actor_id=user.id,
+            action="profile_password_changed",
+            entity_type="user",
+            entity_id=user.id,
+            details={"reason": "Changement du mot de passe par son titulaire."},
+        )
+    )
+    await session.commit()
+    csrf_token = set_auth_cookies(response, user.id, user.auth_version)
     return AuthResponse(user=serialize_user(user), csrf_token=csrf_token)
 
 
@@ -144,4 +220,76 @@ async def create_account(
             detail="Un compte utilise déjà ce numéro de téléphone.",
         ) from error
 
+    return serialize_user(user)
+
+
+@router.get(
+    "/admin/users",
+    response_model=list[UserSummary],
+    dependencies=[Depends(require_roles("admin"))],
+)
+async def list_accounts(session: DatabaseSession) -> list[UserSummary]:
+    users = await session.scalars(
+        select(User)
+        .options(selectinload(User.role))
+        .order_by(User.role_id, User.full_name, User.phone)
+    )
+    return [serialize_user(user) for user in users]
+
+
+@router.patch(
+    "/admin/users/{user_id}",
+    response_model=UserSummary,
+    dependencies=[Depends(require_roles("admin")), Depends(require_csrf)],
+)
+async def update_account(
+    user_id: UUID,
+    payload: AdminAccountUpdateRequest,
+    actor: CurrentUser,
+    session: DatabaseSession,
+) -> UserSummary:
+    user = await session.scalar(
+        select(User)
+        .options(selectinload(User.role))
+        .where(User.id == user_id)
+        .with_for_update()
+    )
+    if user is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Compte introuvable.")
+    if actor.id == user.id and payload.password is not None:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Utilisez le formulaire sécurisé de votre profil pour changer votre mot de passe.",
+        )
+
+    previous_name = user.full_name
+    previous_phone = user.phone
+    user.full_name = payload.full_name
+    user.phone = payload.phone
+    if payload.password is not None:
+        user.password_hash = hash_password(payload.password)
+        user.auth_version = (user.auth_version or 0) + 1
+    session.add(
+        AuditEvent(
+            actor_id=actor.id,
+            action="account_profile_updated",
+            entity_type="user",
+            entity_id=user.id,
+            details={
+                "previous_full_name": previous_name,
+                "full_name": user.full_name,
+                "previous_phone": previous_phone,
+                "phone": user.phone,
+                "password_reset": payload.password is not None,
+            },
+        )
+    )
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Un compte utilise déjà ce numéro de téléphone.",
+        ) from error
     return serialize_user(user)

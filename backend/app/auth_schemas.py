@@ -46,6 +46,33 @@ class AccountProvisionRequest(BaseModel):
         return normalize_phone(value)
 
 
+class ProfileUpdateRequest(BaseModel):
+    full_name: Annotated[str, Field(min_length=2, max_length=200)]
+
+    @field_validator("full_name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        name = value.strip()
+        if len(name) < 2:
+            raise ValueError("Le nom doit contenir au moins deux caractères.")
+        return name
+
+
+class AdminAccountUpdateRequest(ProfileUpdateRequest):
+    phone: PhoneNumber
+    password: Password | None = None
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        return normalize_phone(value)
+
+
+class PasswordChangeRequest(BaseModel):
+    current_password: LoginPassword
+    new_password: Password
+
+
 class RecipientInviteAccountRequest(BaseModel):
     full_name: Annotated[str, Field(min_length=2, max_length=200)]
     password: Password

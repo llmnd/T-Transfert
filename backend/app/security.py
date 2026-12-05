@@ -28,11 +28,12 @@ def verify_password(password: str, password_hash: str) -> bool:
     return password_hasher.verify(password, password_hash)
 
 
-def create_access_token(user_id: UUID) -> str:
+def create_access_token(user_id: UUID, auth_version: int = 0) -> str:
     now = datetime.now(timezone.utc)
     return jwt.encode(
         {
             "sub": str(user_id),
+            "sv": auth_version,
             "iat": now,
             "exp": now + timedelta(minutes=settings.access_token_minutes),
         },
@@ -41,11 +42,11 @@ def create_access_token(user_id: UUID) -> str:
     )
 
 
-def set_auth_cookies(response: Response, user_id: UUID) -> str:
+def set_auth_cookies(response: Response, user_id: UUID, auth_version: int = 0) -> str:
     csrf_token = secrets.token_urlsafe(32)
     response.set_cookie(
         AUTH_COOKIE_NAME,
-        create_access_token(user_id),
+        create_access_token(user_id, auth_version),
         max_age=settings.access_token_minutes * 60,
         httponly=True,
         secure=settings.auth_cookie_secure,
@@ -111,18 +112,24 @@ async def get_current_user(
             algorithms=["HS256"],
         )
         user_id = UUID(payload["sub"])
+        auth_version = payload.get("sv", 0)
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError) as error:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",
         ) from error
+    if not isinstance(auth_version, int) or isinstance(auth_version, bool):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired session",
+        )
 
     user = await session.scalar(
         select(User)
         .options(selectinload(User.role))
         .where(User.id == user_id, User.status == "active")
     )
-    if user is None:
+    if user is None or auth_version != (user.auth_version or 0):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or expired session",

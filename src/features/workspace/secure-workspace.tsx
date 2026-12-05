@@ -33,6 +33,7 @@ import {
   type FeeRule,
   type PayoutMethod,
   type PendingDepositRequest,
+  type SessionResponse,
   type Theme,
   type TransferOperation,
   type WorkspacePage,
@@ -50,6 +51,12 @@ import {
   OperationSuccessDialog,
   type OperationSuccessConfirmation,
 } from "@/features/workspace/staff/operations-panels";
+import {
+  AccountProfileDialog,
+  AdminAccountManagementPanel,
+  type AdminAccountUpdate,
+  type ProfileUpdate,
+} from "@/features/workspace/staff/account-panels";
 import { AdminDashboard, AgentDashboard } from "@/features/workspace/staff/dashboards";
 import {
   AgentQrScanner,
@@ -96,6 +103,8 @@ export function SecureWorkspace({
   csrfToken,
   initialLocale,
   onSignedOut,
+  onUserUpdated,
+  onCsrfTokenUpdated,
   onToggleTheme,
   theme,
 }: {
@@ -103,6 +112,8 @@ export function SecureWorkspace({
   csrfToken: string;
   initialLocale: Locale;
   onSignedOut: () => void;
+  onUserUpdated: (user: WorkspaceUser) => void;
+  onCsrfTokenUpdated: (csrfToken: string) => void;
   onToggleTheme: () => void;
   theme: Theme;
 }) {
@@ -119,6 +130,8 @@ export function SecureWorkspace({
   const [points, setPoints] = useState<AdminPointSummary[]>([]);
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [clients, setClients] = useState<ClientSummary[]>([]);
+  const [adminUsers, setAdminUsers] = useState<WorkspaceUser[]>([]);
+  const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const [assignments, setAssignments] = useState<AgentAssignment[]>([]);
   const [editingAssignmentAgentId, setEditingAssignmentAgentId] = useState<string | null>(null);
   const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
@@ -222,6 +235,7 @@ export function SecureWorkspace({
             loadedAssignments,
             loadedFeeRules,
             loadedStats,
+            loadedUsers,
           ] = await Promise.all([
             fetchJson<AdminPointSummary[]>("/api/admin/points", "Chargement des points impossible."),
             fetchJson<AgentSummary[]>("/api/admin/agents", "Chargement des agents impossible."),
@@ -235,6 +249,10 @@ export function SecureWorkspace({
               "/api/admin/dashboard",
               "Chargement des statistiques impossible.",
             ),
+            fetchJson<WorkspaceUser[]>(
+              "/api/admin/users",
+              "Chargement des comptes impossible.",
+            ),
           ]);
           if (active) {
             setPoints(loadedPoints);
@@ -243,6 +261,7 @@ export function SecureWorkspace({
             setAssignments(loadedAssignments);
             setFeeRules(loadedFeeRules);
             setAdminStats(loadedStats);
+            setAdminUsers(loadedUsers);
           }
         } else if (user.role === "agent") {
           const [loadedPoints, loadedOperations, loadedFees, loadedStats] = await Promise.all([
@@ -481,6 +500,79 @@ export function SecureWorkspace({
           : "La déconnexion a échoué.",
       );
     }
+  }
+
+  async function saveOwnProfile(profile: ProfileUpdate): Promise<WorkspaceUser> {
+    const response = await apiFetch("/api/auth/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify(profile),
+    });
+    await ensureSuccess(response, "La mise à jour du profil a échoué.");
+    const updatedUser: WorkspaceUser = await response.json();
+    onUserUpdated(updatedUser);
+    return updatedUser;
+  }
+
+  async function changeOwnPassword(
+    currentPassword: string,
+    newPassword: string,
+  ): Promise<void> {
+    const response = await apiFetch("/api/auth/change-password", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify({
+        current_password: currentPassword,
+        new_password: newPassword,
+      }),
+    });
+    await ensureSuccess(response, "Le changement de mot de passe a échoué.");
+    const session: SessionResponse = await response.json();
+    onUserUpdated(session.user);
+    onCsrfTokenUpdated(session.csrf_token);
+  }
+
+  async function updateManagedAccount(
+    userId: string,
+    update: AdminAccountUpdate,
+  ): Promise<WorkspaceUser> {
+    const response = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+      body: JSON.stringify(update),
+    });
+    await ensureSuccess(response, "La mise à jour du compte a échoué.");
+    const updatedUser: WorkspaceUser = await response.json();
+    setAdminUsers((current) =>
+      current.map((account) => (account.id === updatedUser.id ? updatedUser : account)),
+    );
+    setAgents((current) =>
+      current.map((agent) =>
+        agent.id === updatedUser.id
+          ? { ...agent, full_name: updatedUser.full_name, phone: updatedUser.phone }
+          : agent,
+      ),
+    );
+    setClients((current) =>
+      current.map((client) =>
+        client.id === updatedUser.id
+          ? { ...client, full_name: updatedUser.full_name, phone: updatedUser.phone }
+          : client,
+      ),
+    );
+    setAssignments((current) =>
+      current.map((assignment) =>
+        assignment.agent_id === updatedUser.id
+          ? {
+              ...assignment,
+              agent_name: updatedUser.full_name,
+              agent_phone: updatedUser.phone,
+            }
+          : assignment,
+      ),
+    );
+    if (updatedUser.id === user.id) onUserUpdated(updatedUser);
+    return updatedUser;
   }
 
   async function createAccount(
@@ -1014,6 +1106,7 @@ export function SecureWorkspace({
             setNotice("");
             setError("");
           }}
+          onOpenProfile={() => setProfileDialogOpen(true)}
           onSignOut={() => void signOut()}
           operations={operations}
           page={page}
@@ -1022,6 +1115,13 @@ export function SecureWorkspace({
           user={user}
           onToggleTheme={onToggleTheme}
           theme={theme}
+        />
+        <AccountProfileDialog
+          isOpen={profileDialogOpen}
+          onChangePassword={changeOwnPassword}
+          onClose={() => setProfileDialogOpen(false)}
+          onSaveProfile={saveOwnProfile}
+          user={user}
         />
       </>
     );
@@ -1037,6 +1137,13 @@ export function SecureWorkspace({
           setOperationConfirmation(null);
           openRecentAgentOperation(operation);
         }}
+      />
+      <AccountProfileDialog
+        isOpen={profileDialogOpen}
+        onChangePassword={changeOwnPassword}
+        onClose={() => setProfileDialogOpen(false)}
+        onSaveProfile={saveOwnProfile}
+        user={user}
       />
       {!online ? (
         <div className={styles.offlineBanner} role="status">
@@ -1176,6 +1283,15 @@ export function SecureWorkspace({
             <h1>{pageTitle}</h1>
           </div>
           <div className={styles.headerActions}>
+            <button
+              aria-label="Ouvrir mon profil"
+              className={styles.secondaryButton}
+              onClick={() => setProfileDialogOpen(true)}
+              type="button"
+            >
+              <UserRound aria-hidden="true" size={16} />
+              Mon profil
+            </button>
             <span className={styles.roleBadge}>{user.role}</span>
             <ThemeToggle locale={initialLocale} onToggle={onToggleTheme} theme={theme} />
             <button
@@ -1331,6 +1447,13 @@ export function SecureWorkspace({
                 </div>
               </details>
             </section>
+
+            <AdminAccountManagementPanel
+              currentUserId={user.id}
+              loading={loading}
+              onUpdate={updateManagedAccount}
+              users={adminUsers}
+            />
 
             <section className={styles.panel}>
               <div className={styles.panelHeading}>

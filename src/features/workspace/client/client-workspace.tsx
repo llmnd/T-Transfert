@@ -29,6 +29,7 @@ export function ClientWorkspace({
   online,
   onToggleTheme,
   onNavigate,
+  onOpenProfile,
   onSignOut,
   operations,
   page,
@@ -42,6 +43,7 @@ export function ClientWorkspace({
   online: boolean;
   onToggleTheme: () => void;
   onNavigate: (page: ClientPage) => void;
+  onOpenProfile: () => void;
   onSignOut: () => void;
   operations: TransferOperation[];
   page: WorkspacePage;
@@ -399,6 +401,13 @@ export function ClientWorkspace({
                 <span className={styles.cxAccountIcon}><ShieldCheck size={22} /></span>
                 <div><strong>{user.full_name}</strong><p>{user.phone}</p></div>
               </div>
+              <button
+                className={styles.secondaryButton}
+                onClick={onOpenProfile}
+                type="button"
+              >
+                Modifier mon profil
+              </button>
               <div className={styles.cxGuide}>
                 <h2>Au moment du retrait</h2>
                 <ul>

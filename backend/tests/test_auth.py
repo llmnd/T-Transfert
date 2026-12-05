@@ -45,6 +45,34 @@ class ClientListSession:
         return self.clients
 
 
+class AdminAccountSession:
+    def __init__(self, admin, accounts) -> None:
+        self.admin = admin
+        self.accounts = accounts
+        self.added = []
+
+    async def scalar(self, statement):
+        parameters = statement.compile().params.values()
+        if self.admin.id in parameters:
+            return self.admin
+        return next(
+            (account for account in self.accounts if account.id in parameters),
+            None,
+        )
+
+    async def scalars(self, statement):
+        return self.accounts
+
+    def add(self, instance) -> None:
+        self.added.append(instance)
+
+    async def commit(self) -> None:
+        return None
+
+    async def rollback(self) -> None:
+        return None
+
+
 @pytest.fixture
 def auth_client(
     monkeypatch: pytest.MonkeyPatch,
@@ -112,6 +140,137 @@ def test_short_login_password_uses_generic_error(auth_client: TestClient) -> Non
 
     assert response.status_code == 401
     assert response.json() == {"detail": "Téléphone ou mot de passe incorrect."}
+
+
+def test_user_can_update_own_name_without_changing_phone(auth_client: TestClient) -> None:
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    response = auth_client.patch(
+        "/api/auth/profile",
+        headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        json={"full_name": "Nom modifié", "phone": "+235660000099"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["full_name"] == "Nom modifié"
+    assert response.json()["phone"] == "+221770000000"
+
+
+def test_password_change_requires_current_password_and_revokes_old_session(
+    auth_client: TestClient,
+) -> None:
+    from app.security import AUTH_COOKIE_NAME
+
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    old_token = auth_client.cookies.get(AUTH_COOKIE_NAME)
+    invalid_attempt = auth_client.post(
+        "/api/auth/change-password",
+        headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        json={
+            "current_password": "incorrect-current-password",
+            "new_password": "Another-secure-password-456",
+        },
+    )
+    assert invalid_attempt.status_code == 400
+
+    changed = auth_client.post(
+        "/api/auth/change-password",
+        headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        json={
+            "current_password": "Secure-test-password-123",
+            "new_password": "Another-secure-password-456",
+        },
+    )
+
+    assert changed.status_code == 200
+    assert auth_client.get("/api/auth/me").status_code == 200
+    auth_client.cookies.set(AUTH_COOKIE_NAME, old_token)
+    assert auth_client.get("/api/auth/me").status_code == 401
+
+
+def test_admin_cannot_reset_own_password_from_account_management(
+    auth_client: TestClient,
+) -> None:
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    user_id = auth_client.get("/api/auth/me").json()["user"]["id"]
+    response = auth_client.patch(
+        f"/api/admin/users/{user_id}",
+        headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        json={
+            "full_name": "Test Account",
+            "phone": "+221770000000",
+            "password": "Another-secure-password-456",
+        },
+    )
+
+    assert response.status_code == 422
+
+
+def test_admin_can_list_and_update_another_account(auth_client: TestClient) -> None:
+    from uuid import UUID
+
+    from app.database import get_db
+    from app.main import app
+    from app.models import Role, User
+
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    admin_id = UUID(auth_client.get("/api/auth/me").json()["user"]["id"])
+    admin = User(
+        id=admin_id,
+        full_name="Test Admin",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+        auth_version=0,
+    )
+    account = User(
+        id=uuid4(),
+        full_name="Ancien nom",
+        phone="+235660000010",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="client", permissions=[]),
+        status="active",
+        auth_version=0,
+    )
+    session = AdminAccountSession(admin, [admin, account])
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_db] = override_session
+    try:
+        listed = auth_client.get("/api/admin/users")
+        updated = auth_client.patch(
+            f"/api/admin/users/{account.id}",
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+            json={
+                "full_name": "Nouveau nom",
+                "phone": "+235660000011",
+                "password": "Another-secure-password-456",
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert listed.status_code == 200
+    assert {user["role"] for user in listed.json()} == {"admin", "client"}
+    assert updated.status_code == 200
+    assert updated.json()["full_name"] == "Nouveau nom"
+    assert updated.json()["phone"] == "+235660000011"
+    assert account.auth_version == 1
+    assert account.role.name == "client"
 
 
 def test_admin_can_create_an_agent_account(auth_client: TestClient) -> None:
