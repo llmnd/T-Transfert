@@ -381,6 +381,7 @@ class Receipt(Base):
     )
     receipt_number: Mapped[str] = mapped_column(String(50), unique=True, nullable=False)
     qr_reference: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
+    recipient_signature_data_url: Mapped[str | None] = mapped_column(Text)
     issued_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         nullable=False,

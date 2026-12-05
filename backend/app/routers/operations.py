@@ -582,12 +582,17 @@ def serialize_operation(operation: Operation) -> OperationSummary:
     )
 
 
-def serialize_agent_operation(operation: Operation) -> AgentOperationSummary:
+def serialize_agent_operation(
+    operation: Operation,
+    *,
+    qr_verified: bool = False,
+) -> AgentOperationSummary:
     serialized_operation = serialize_operation(operation).model_dump()
     serialized_operation["qr_reference"] = None
     return AgentOperationSummary(
         **serialized_operation,
         recipient_phone=operation.recipient_phone,
+        qr_verified=qr_verified,
     )
 
 
@@ -790,6 +795,11 @@ def serialize_operation_receipt(operation: Operation) -> OperationReceiptSummary
         **serialize_operation(operation).model_dump(),
         sender_phone=operation.sender_phone,
         recipient_phone=operation.recipient_phone,
+        recipient_signature_data_url=(
+            operation.receipt.recipient_signature_data_url
+            if operation.receipt
+            else None
+        ),
     )
 
 
@@ -1290,7 +1300,11 @@ async def find_operation_by_qr(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="QR introuvable pour un point auquel vous êtes affecté.",
         )
-    return serialize_agent_operation(operation)
+    qr_verified = bool(
+        operation.receipt
+        and secrets.compare_digest(payload.reference, operation.receipt.qr_reference)
+    )
+    return serialize_agent_operation(operation, qr_verified=qr_verified)
 
 
 @router.get(
@@ -1303,10 +1317,17 @@ async def get_agent_operation_receipt(
     user: CurrentUser,
     session: DatabaseSession,
 ) -> OperationReceiptSummary:
-    assigned_point_ids = select(PointAgent.point_id).where(
-        PointAgent.agent_id == user.id,
-        PointAgent.ended_at.is_(None),
+    assigned_point_id = await session.scalar(
+        select(PointAgent.point_id).where(
+            PointAgent.agent_id == user.id,
+            PointAgent.ended_at.is_(None),
+        )
     )
+    if assigned_point_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Reçu introuvable pour un transfert auquel vous êtes autorisé.",
+        )
     operation = await session.scalar(
         select(Operation)
         .options(
@@ -1318,8 +1339,8 @@ async def get_agent_operation_receipt(
         .where(
             Operation.id == operation_id,
             or_(
-                Operation.source_point_id.in_(assigned_point_ids),
-                Operation.destination_point_id.in_(assigned_point_ids),
+                Operation.source_point_id == assigned_point_id,
+                Operation.destination_point_id == assigned_point_id,
             ),
         )
     )
@@ -1328,7 +1349,10 @@ async def get_agent_operation_receipt(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Reçu introuvable pour un transfert auquel vous êtes autorisé.",
         )
-    return serialize_operation_receipt(operation)
+    receipt = serialize_operation_receipt(operation)
+    if operation.destination_point_id == assigned_point_id:
+        receipt.qr_reference = None
+    return receipt
 
 
 @router.post(
@@ -1381,6 +1405,19 @@ async def confirm_operation_payout(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Vous n’êtes pas affecté au point d’arrivée.",
+        )
+
+    if confirmation.payout_method == "cash" and (
+        operation.receipt is None
+        or confirmation.qr_reference is None
+        or not secrets.compare_digest(
+            confirmation.qr_reference,
+            operation.receipt.qr_reference,
+        )
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Le QR scanné ne correspond pas à ce transfert. Scannez le QR présenté par le bénéficiaire.",
         )
 
     if confirmation.payout_method == "wave" and (
@@ -1441,6 +1478,10 @@ async def confirm_operation_payout(
     operation.amount_to_receive = amount_to_receive
     operation.payout_method = confirmation.payout_method
     operation.payout_reference = confirmation.payout_reference
+    if confirmation.payout_method == "cash" and operation.receipt is not None:
+        operation.receipt.recipient_signature_data_url = (
+            confirmation.recipient_signature_data_url
+        )
     operation.status = "paid"
     operation.paid_by = user.id
     operation.payout_cash_session_id = (
@@ -1455,8 +1496,9 @@ async def confirm_operation_payout(
             actor_id=user.id,
             event_type="payout_confirmed",
             reason=(
-                "Vérification visuelle de l’identité et remise confirmées; "
+                "Pièce d’identité vérifiée, signature du bénéficiaire recueillie et remise confirmées; "
                 f"Mode: {confirmation.payout_method}; "
+                f"QR vérifié: {'oui' if confirmation.payout_method == 'cash' else 'non applicable'}; "
                 f"référence: {confirmation.payout_reference or 'non applicable'}; "
                 f"frais de retrait: {payout_fee_amount} {operation.destination_currency}"
             ),
@@ -1471,6 +1513,8 @@ async def confirm_operation_payout(
             entity_id=operation.id,
             details={
                 "identity_visually_verified": True,
+                "qr_reference_verified": confirmation.payout_method == "cash",
+                "recipient_signature_recorded": confirmation.payout_method == "cash",
                 "payout_method": confirmation.payout_method,
                 "payout_reference": confirmation.payout_reference,
                 "amount_paid": str(amount_to_receive),
@@ -1482,7 +1526,9 @@ async def confirm_operation_payout(
         )
     )
     await session.commit()
-    return serialize_operation(operation)
+    serialized_operation = serialize_operation(operation)
+    serialized_operation.qr_reference = None
+    return serialized_operation
 
 
 @router.get(

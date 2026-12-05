@@ -1,11 +1,42 @@
 from collections.abc import Iterator
+import base64
+import struct
 from datetime import datetime, timezone
 from decimal import Decimal
+import zlib
 from uuid import uuid4
 
 import pytest
 from sqlalchemy import inspect
 from fastapi.testclient import TestClient
+
+
+def build_signature_data_url() -> str:
+    width = 320
+    height = 120
+    raw_image = b"".join(
+        b"\x00" + bytes((255, 255, 255, 255)) * width
+        for _ in range(height)
+    )
+
+    def png_chunk(chunk_type: bytes, chunk_data: bytes) -> bytes:
+        content = chunk_type + chunk_data
+        return (
+            struct.pack(">I", len(chunk_data))
+            + content
+            + struct.pack(">I", zlib.crc32(content) & 0xFFFFFFFF)
+        )
+
+    png = (
+        b"\x89PNG\r\n\x1a\n"
+        + png_chunk(
+            b"IHDR",
+            struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0),
+        )
+        + png_chunk(b"IDAT", zlib.compress(raw_image))
+        + png_chunk(b"IEND", b"")
+    )
+    return f"data:image/png;base64,{base64.b64encode(png).decode('ascii')}"
 
 
 class QueueSession:
@@ -943,10 +974,6 @@ def test_agent_receipt_requires_a_current_point_assignment(
         async def scalar(self, statement):
             statement_text = str(statement)
             assert "point_agents.ended_at IS NULL" in statement_text
-            assert "operations.source_point_id IN" in statement_text
-            assert "operations.destination_point_id IN" in statement_text
-            assert "operations.recorded_by =" not in statement_text
-            assert "operations.paid_by =" not in statement_text
             return None
 
     state["user"] = agent
@@ -955,6 +982,80 @@ def test_agent_receipt_requires_a_current_point_assignment(
     response = client.get(f"/api/agent/operations/{operation.id}/receipt")
 
     assert response.status_code == 404
+
+
+def test_destination_agent_receipt_hides_qr_reference(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+
+    class DestinationReceiptSession:
+        calls = 0
+
+        async def scalar(self, statement):
+            self.calls += 1
+            statement_text = str(statement)
+            parameters = statement.compile().params.values()
+            if self.calls == 1:
+                assert "point_agents.ended_at IS NULL" in statement_text
+                return operation.destination_point_id
+            assert operation.id in parameters
+            assert "operations.destination_point_id =" in statement_text
+            return operation
+
+    state["user"] = agent
+    state["session"] = DestinationReceiptSession()
+
+    response = client.get(f"/api/agent/operations/{operation.id}/receipt")
+
+    assert response.status_code == 200
+    assert response.json()["qr_reference"] is None
+
+
+def test_source_agent_receipt_keeps_qr_reference_for_customer_receipt(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Source Agent",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+
+    class SourceReceiptSession:
+        calls = 0
+
+        async def scalar(self, statement):
+            self.calls += 1
+            if self.calls == 1:
+                assert "point_agents.ended_at IS NULL" in str(statement)
+                return operation.source_point_id
+            return operation
+
+    state["user"] = agent
+    state["session"] = SourceReceiptSession()
+
+    response = client.get(f"/api/agent/operations/{operation.id}/receipt")
+
+    assert response.status_code == 200
+    assert response.json()["qr_reference"] == operation.receipt.qr_reference
 
 
 def test_agent_cannot_preview_an_unassigned_cash_session(
@@ -1122,10 +1223,143 @@ def test_agent_cannot_confirm_a_payout_twice(
         json={
             "identity_and_payout_confirmed": True,
             "payout_method": "cash",
+            "qr_reference": operation.receipt.qr_reference,
+            "recipient_signature_data_url": build_signature_data_url(),
         },
     )
 
     assert response.status_code == 409
+    assert not session.committed
+
+
+def test_cash_payout_requires_a_qr_reference(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["session"] = QueueSession([])
+
+    response = client.post(
+        f"/api/agent/operations/{uuid4()}/payout",
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+        },
+    )
+
+    assert response.status_code == 422
+    errors = [item["msg"] for item in response.json()["detail"]]
+    assert any("QR du bénéficiaire" in message for message in errors)
+
+
+def test_cash_payout_requires_a_beneficiary_signature(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["session"] = QueueSession([])
+
+    response = client.post(
+        f"/api/agent/operations/{uuid4()}/payout",
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+            "qr_reference": "a-valid-length-qr-reference-123",
+        },
+    )
+
+    assert response.status_code == 422
+    assert "signature du bénéficiaire" in response.json()["detail"][0]["msg"]
+
+
+def test_cash_payout_rejects_an_invalid_signature_image(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    state["session"] = QueueSession([])
+
+    response = client.post(
+        f"/api/agent/operations/{uuid4()}/payout",
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+            "qr_reference": "a-valid-length-qr-reference-123",
+            "recipient_signature_data_url": f"data:image/png;base64,{'!' * 120}",
+        },
+    )
+
+    assert response.status_code == 422
+    assert any(
+        "image PNG valide" in item["msg"]
+        for item in response.json()["detail"]
+    )
+
+
+def test_cash_payout_rejects_a_qr_from_another_transfer(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import PointAgent, Role, User
+
+    client, state = api_for_user
+    operation = build_test_operation()
+    agent = User(
+        id=uuid4(),
+        full_name="Destination Agent",
+        phone="+235660000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    assignment = PointAgent(
+        point_id=operation.destination_point_id,
+        agent_id=agent.id,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([operation, assignment])
+    state["user"] = agent
+    state["session"] = session
+
+    response = client.post(
+        f"/api/agent/operations/{operation.id}/payout",
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+            "qr_reference": "different-transfer-reference",
+            "recipient_signature_data_url": build_signature_data_url(),
+        },
+    )
+
+    assert response.status_code == 409
+    assert "QR scanné ne correspond pas" in response.json()["detail"]
+    assert operation.status == "awaiting_payout"
     assert not session.committed
 
 
@@ -1162,6 +1396,7 @@ def test_agent_can_find_transfer_by_qr_at_an_assigned_destination(
     assert response.json()["id"] == str(operation.id)
     assert response.json()["status"] == "awaiting_payout"
     assert response.json()["recipient_phone"] == operation.recipient_phone
+    assert response.json()["qr_verified"] is (reference == operation.receipt.qr_reference)
 
 
 def test_agent_pending_transfer_list_exposes_recipient_phone_for_invitation(
@@ -1252,17 +1487,31 @@ def test_agent_can_download_receipt_with_transfer_contacts(
         status="active",
     )
     state["user"] = agent
-    state["session"] = ReceiptLookupSession(
-        operation,
-        [operation.id, agent.id],
-        ["point_agents", "recorded_by", "paid_by"],
-    )
+
+    class SourceReceiptLookupSession:
+        calls = 0
+
+        async def scalar(self, statement):
+            self.calls += 1
+            parameters = statement.compile().params.values()
+            statement_text = str(statement)
+            if self.calls == 1:
+                assert agent.id in parameters
+                assert "point_agents.ended_at IS NULL" in statement_text
+                return operation.source_point_id
+            assert operation.id in parameters
+            assert "operations.source_point_id =" in statement_text
+            assert "operations.destination_point_id =" in statement_text
+            return operation
+
+    state["session"] = SourceReceiptLookupSession()
 
     response = client.get(f"/api/agent/operations/{operation.id}/receipt")
 
     assert response.status_code == 200
     assert response.json()["sender_phone"] == operation.sender_phone
     assert response.json()["recipient_phone"] == operation.recipient_phone
+    assert response.json()["qr_reference"] == operation.receipt.qr_reference
 
 
 def test_client_can_download_receipt_only_after_payment(
@@ -1275,6 +1524,7 @@ def test_client_can_download_receipt_only_after_payment(
     operation.status = "paid"
     operation.paid_at = datetime.now(timezone.utc)
     operation.payout_method = "cash"
+    operation.receipt.recipient_signature_data_url = build_signature_data_url()
     recipient = User(
         id=uuid4(),
         full_name="Recipient Test",
@@ -1296,6 +1546,10 @@ def test_client_can_download_receipt_only_after_payment(
     assert response.json()["status"] == "paid"
     assert response.json()["sender_phone"] == operation.sender_phone
     assert response.json()["recipient_phone"] == operation.recipient_phone
+    assert (
+        response.json()["recipient_signature_data_url"]
+        == build_signature_data_url()
+    )
 
 
 def test_client_can_generate_deposit_receipt_before_payment(
@@ -1392,6 +1646,8 @@ def test_destination_agent_can_confirm_payout_after_verification(
         json={
             "identity_and_payout_confirmed": True,
             "payout_method": "cash",
+            "qr_reference": operation.receipt.qr_reference,
+            "recipient_signature_data_url": build_signature_data_url(),
         },
     )
 
@@ -1408,9 +1664,14 @@ def test_destination_agent_can_confirm_payout_after_verification(
     audit_event = next(item for item in session.added if isinstance(item, AuditEvent))
     assert audit_event.action == "identity_visually_verified"
     assert audit_event.details["identity_visually_verified"] is True
+    assert audit_event.details["qr_reference_verified"] is True
     assert operation.payout_method == "cash"
     assert operation.payout_fee_amount == Decimal("0.00")
     assert operation.payout_cash_session_id == cash_session.id
+    assert (
+        operation.receipt.recipient_signature_data_url
+        == build_signature_data_url()
+    )
 
 
 def test_agent_can_replenish_owned_cash_session(
@@ -1527,7 +1788,12 @@ def test_agent_can_pay_cash_after_replenishing_the_session(
 
     response = client.post(
         f"/api/agent/operations/{operation.id}/payout",
-        json={"identity_and_payout_confirmed": True, "payout_method": "cash"},
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+            "qr_reference": operation.receipt.qr_reference,
+            "recipient_signature_data_url": build_signature_data_url(),
+        },
     )
 
     assert response.status_code == 200
@@ -1570,7 +1836,12 @@ def test_agent_cannot_pay_cash_above_available_balance(
 
     response = client.post(
         f"/api/agent/operations/{operation.id}/payout",
-        json={"identity_and_payout_confirmed": True, "payout_method": "cash"},
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+            "qr_reference": operation.receipt.qr_reference,
+            "recipient_signature_data_url": build_signature_data_url(),
+        },
     )
 
     assert response.status_code == 409
@@ -1613,7 +1884,12 @@ def test_agent_cannot_pay_cash_from_another_agents_open_session(
 
     response = client.post(
         f"/api/agent/operations/{operation.id}/payout",
-        json={"identity_and_payout_confirmed": True, "payout_method": "cash"},
+        json={
+            "identity_and_payout_confirmed": True,
+            "payout_method": "cash",
+            "qr_reference": operation.receipt.qr_reference,
+            "recipient_signature_data_url": build_signature_data_url(),
+        },
     )
 
     assert response.status_code == 409

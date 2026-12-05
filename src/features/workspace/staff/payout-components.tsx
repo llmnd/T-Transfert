@@ -20,16 +20,22 @@ import styles from "@/features/workspace/styles";
 
 export function PayoutConfirmationForm({
   operation,
+  qrVerified,
+  qrReference,
   submitting,
   onConfirm,
 }: {
   operation: TransferOperation;
+  qrVerified: boolean;
+  qrReference: string | null;
   submitting: boolean;
   onConfirm: (
     event: FormEvent<HTMLFormElement>,
     operationId: string,
     payoutMethod: PayoutMethod,
     payoutReference: string,
+    qrReference: string | null,
+    recipientSignatureDataUrl: string | null,
   ) => Promise<void>;
 }) {
   const waveAllowed =
@@ -37,6 +43,9 @@ export function PayoutConfirmationForm({
     operation.destination_country === "SN" &&
     operation.exchange_rate !== null;
   const [payoutMethod, setPayoutMethod] = useState<PayoutMethod>("cash");
+  const [signatureHasInk, setSignatureHasInk] = useState(false);
+  const signatureCanvasRef = useRef<HTMLCanvasElement>(null);
+  const isDrawingSignatureRef = useRef(false);
   const waveFeeCents = calculateWaveFeeCents(
     operation.amount_sent,
     operation.exchange_rate,
@@ -59,6 +68,10 @@ export function PayoutConfirmationForm({
           operation.id,
           payoutMethod,
           String(values.get("payout_reference") ?? ""),
+          qrReference,
+          isWave || !signatureHasInk
+            ? null
+            : signatureCanvasRef.current?.toDataURL("image/png") ?? null,
         );
       }}
     >
@@ -128,14 +141,104 @@ export function PayoutConfirmationForm({
         </>
       ) : null}
 
+      {!isWave ? (
+        <>
+          <p aria-live="polite" className={styles.payoutMethodHint}>
+            {qrVerified && qrReference
+              ? "QR reconnu pour ce transfert. Contrôlez la pièce d’identité originale du bénéficiaire."
+              : "Scannez le QR présenté par le bénéficiaire avant de confirmer un paiement en espèces."}
+          </p>
+          <div className={styles.payoutSignature}>
+            <div className={styles.payoutSignatureHeading}>
+              <span id={`recipient-signature-label-${operation.id}`}>
+                Signature du bénéficiaire
+              </span>
+              <button
+                className={styles.payoutSignatureClear}
+                disabled={!signatureHasInk}
+                onClick={() => {
+                  const canvas = signatureCanvasRef.current;
+                  const context = canvas?.getContext("2d");
+                  if (canvas && context) {
+                    context.clearRect(0, 0, canvas.width, canvas.height);
+                  }
+                  setSignatureHasInk(false);
+                }}
+                type="button"
+              >
+                Effacer
+              </button>
+            </div>
+            <canvas
+              aria-label={`Zone de signature du bénéficiaire ${operation.recipient_name}`}
+              aria-labelledby={`recipient-signature-label-${operation.id}`}
+              className={styles.payoutSignatureCanvas}
+              height={180}
+              onPointerDown={(event) => {
+                const canvas = event.currentTarget;
+                const bounds = canvas.getBoundingClientRect();
+                const context = canvas.getContext("2d");
+                if (!context) return;
+                event.preventDefault();
+                canvas.setPointerCapture(event.pointerId);
+                isDrawingSignatureRef.current = true;
+                context.beginPath();
+                context.lineWidth = 3;
+                context.lineCap = "round";
+                context.lineJoin = "round";
+                context.strokeStyle = "#18233f";
+                context.moveTo(
+                  ((event.clientX - bounds.left) / bounds.width) * canvas.width,
+                  ((event.clientY - bounds.top) / bounds.height) * canvas.height,
+                );
+              }}
+              onPointerMove={(event) => {
+                if (!isDrawingSignatureRef.current) return;
+                const canvas = event.currentTarget;
+                const bounds = canvas.getBoundingClientRect();
+                const context = canvas.getContext("2d");
+                if (!context) return;
+                context.lineTo(
+                  ((event.clientX - bounds.left) / bounds.width) * canvas.width,
+                  ((event.clientY - bounds.top) / bounds.height) * canvas.height,
+                );
+                context.stroke();
+                setSignatureHasInk(true);
+              }}
+              onPointerUp={() => {
+                isDrawingSignatureRef.current = false;
+              }}
+              onPointerCancel={() => {
+                isDrawingSignatureRef.current = false;
+              }}
+              ref={signatureCanvasRef}
+              role="img"
+            />
+            <small>
+              Faites signer le bénéficiaire présent avec le doigt ou un stylet. La signature
+              sera ajoutée au reçu.
+            </small>
+          </div>
+        </>
+      ) : null}
+
       <label className={styles.checkboxLabel}>
         <input required type="checkbox" />
         <span>
-          Identité vérifiée et {isWave ? "envoi Wave effectué" : "espèces remises"}
+          {isWave
+            ? "Pièce d’identité vérifiée et envoi Wave effectué"
+            : "Pièce d’identité originale vérifiée, signature recueillie et espèces remises"}
         </span>
       </label>
 
-      <button className={styles.primaryButton} disabled={submitting} type="submit">
+      <button
+        className={styles.primaryButton}
+        disabled={
+          submitting ||
+          (!isWave && (!qrVerified || !qrReference || !signatureHasInk))
+        }
+        type="submit"
+      >
         <Check size={17} /> {submitting ? "Enregistrement…" : "Confirmer le retrait"}
       </button>
     </form>
@@ -250,7 +353,7 @@ export function AgentQrScanner({
     >
       <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       <div className={styles.qrScannerHeader}>
-        <h2 id="agent-qr-title">Scanner le reçu</h2>
+        <h2 id="agent-qr-title">Scanner le QR du bénéficiaire</h2>
         <button
           aria-label="Fermer le scanner"
           className={styles.qrScannerClose}
@@ -274,12 +377,12 @@ export function AgentQrScanner({
       </div>
 
       <p className={styles.qrScannerHint}>
-        Placez le QR dans le cadre. Vérifiez toujours la pièce d’identité.
+        Le scan du QR est requis pour un paiement en espèces. Vérifiez la pièce d’identité originale.
       </p>
 
       {manualOpen ? (
         <form className={styles.qrManualForm} onSubmit={submitManualReference}>
-          <label htmlFor="manual-receipt-reference">Numéro du reçu</label>
+          <label htmlFor="manual-receipt-reference">Numéro du reçu (recherche seulement)</label>
           <input
             autoComplete="off"
             autoFocus

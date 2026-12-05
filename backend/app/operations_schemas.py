@@ -1,3 +1,5 @@
+import base64
+import binascii
 from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
@@ -141,12 +143,42 @@ class PayoutConfirmation(BaseModel):
     identity_and_payout_confirmed: bool
     payout_method: Literal["cash", "wave"]
     payout_reference: Annotated[str, Field(min_length=1, max_length=100)] | None = None
+    qr_reference: Annotated[str, Field(min_length=20, max_length=100)] | None = None
+    recipient_signature_data_url: Annotated[
+        str,
+        Field(min_length=100, max_length=140_000),
+    ] | None = None
 
-    @field_validator("payout_reference")
+    @field_validator("payout_reference", "qr_reference")
     @classmethod
-    def normalize_payout_reference(cls, value: str | None) -> str | None:
+    def normalize_reference(cls, value: str | None) -> str | None:
         normalized = value.strip() if value else None
         return normalized or None
+
+    @field_validator("recipient_signature_data_url")
+    @classmethod
+    def validate_signature_data_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        prefix = "data:image/png;base64,"
+        if not value.startswith(prefix):
+            raise ValueError("La signature doit être une image PNG valide.")
+        try:
+            image = base64.b64decode(value[len(prefix) :], validate=True)
+        except (binascii.Error, ValueError) as error:
+            raise ValueError("La signature doit être une image PNG valide.") from error
+        if (
+            len(image) > 100_000
+            or len(image) < 24
+            or image[:8] != b"\x89PNG\r\n\x1a\n"
+            or image[12:16] != b"IHDR"
+        ):
+            raise ValueError("La signature dépasse la taille autorisée ou est invalide.")
+        width = int.from_bytes(image[16:20], "big")
+        height = int.from_bytes(image[20:24], "big")
+        if not 1 <= width <= 1200 or not 1 <= height <= 600:
+            raise ValueError("Les dimensions de la signature ne sont pas valides.")
+        return value
 
     @model_validator(mode="after")
     def validate_payout_reference(self) -> "PayoutConfirmation":
@@ -154,6 +186,14 @@ class PayoutConfirmation(BaseModel):
             raise ValueError("La référence de la transaction Wave est obligatoire.")
         if self.payout_method == "cash" and self.payout_reference:
             raise ValueError("Une référence Wave ne s’applique pas à un retrait en espèces.")
+        if self.payout_method == "cash" and not self.qr_reference:
+            raise ValueError("Le QR du bénéficiaire est obligatoire pour un paiement en espèces.")
+        if self.payout_method == "cash" and not self.recipient_signature_data_url:
+            raise ValueError("La signature du bénéficiaire est obligatoire pour un paiement en espèces.")
+        if self.payout_method == "wave" and self.qr_reference:
+            raise ValueError("Le QR est requis uniquement pour un paiement en espèces.")
+        if self.payout_method == "wave" and self.recipient_signature_data_url:
+            raise ValueError("La signature est requise uniquement pour un paiement en espèces.")
         return self
 
 
@@ -453,6 +493,7 @@ class OperationSummary(BaseModel):
 
 class AgentOperationSummary(OperationSummary):
     recipient_phone: str | None
+    qr_verified: bool = False
 
 
 class AdminOperationActorSummary(BaseModel):
@@ -489,6 +530,7 @@ class AdminOperationsResponse(BaseModel):
 class OperationReceiptSummary(OperationSummary):
     sender_phone: str | None
     recipient_phone: str | None
+    recipient_signature_data_url: str | None
 
 
 class RecipientInviteSummary(BaseModel):

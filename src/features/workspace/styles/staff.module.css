@@ -376,6 +376,21 @@
 .appShell[data-theme] .methodChoice[data-active="true"] { background: var(--tt-text); color: var(--tt-surface-2); }
 .appShell[data-theme] .methodChoice[data-active="true"] span { color: inherit; opacity: .7; }
 .appShell[data-theme] .payoutMethodHint { margin: 0; padding: 14px 16px; border-radius: 14px; background: var(--tt-accent-soft); color: var(--tt-secondary); font-size: 13px; line-height: 1.6; }
+.appShell[data-theme] .payoutSignature { display: grid; gap: 8px; }
+.appShell[data-theme] .payoutSignatureHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.appShell[data-theme] .payoutSignatureHeading label { color: var(--tt-secondary); font-size: 13px; font-weight: 600; }
+.appShell[data-theme] .payoutSignatureCanvas {
+  display: block; width: 100%; height: 150px; border: 1px solid var(--tt-border);
+  border-radius: 14px; background: #fff; touch-action: none; cursor: crosshair;
+}
+.appShell[data-theme] .payoutSignatureCanvas:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
+.appShell[data-theme] .payoutSignature > small { color: var(--tt-muted); font-size: 11.5px; line-height: 1.5; }
+.appShell[data-theme] .payoutSignatureClear {
+  min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--pill);
+  background: var(--tt-surface-1); color: var(--tt-secondary); font: inherit; font-size: 12px; cursor: pointer;
+}
+.appShell[data-theme] .payoutSignatureClear:disabled { opacity: .45; cursor: not-allowed; }
+.appShell[data-theme] .payoutSignatureClear:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
 .appShell[data-theme] .checkboxLabel { display: flex; min-height: 48px; align-items: center; gap: 12px; color: var(--tt-secondary); font-size: 13.5px; cursor: pointer; }
 .appShell[data-theme] .checkboxLabel input { width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--tt-accent); }
 .appShell[data-theme] .payoutScanAction { min-width: 220px; }

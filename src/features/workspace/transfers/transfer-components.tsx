@@ -1,14 +1,13 @@
 "use client";
 
-import { countryName, ensureSuccess, formatAmount, getWhatsAppInviteUrl, operationEventLabel, operationStatus, type TransferOperation, type TransferReceipt } from "@/features/workspace/core";
+import { countryName, ensureSuccess, formatAmount, operationEventLabel, operationStatus, type TransferOperation, type TransferReceipt } from "@/features/workspace/core";
 import { FeedbackNotificationView } from "@/features/workspace/ui";
 import { useFeedbackNotification } from "@/features/workspace/hooks";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import { ChevronRight, Download, MessageCircle, Printer, QrCode, X } from "lucide-react";
+import { ChevronRight, Download, Printer, QrCode, X } from "lucide-react";
 import QRCode from "qrcode";
 import { apiFetch } from "@/lib/api";
-import { type Locale } from "@/lib/types";
 import styles from "@/features/workspace/styles";
 
 export function OperationList({
@@ -137,80 +136,6 @@ export function TransferCompactSummary({
         </span>
       </span>
     </summary>
-  );
-}
-
-export function RecipientWhatsAppButton({
-  operation,
-  locale,
-  receiptEndpoint,
-}: {
-  operation: TransferOperation;
-  locale: Locale;
-  receiptEndpoint?: string;
-}) {
-  const recipientPhone = operation.recipient_phone;
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const { notification, dismiss } = useFeedbackNotification(error, "");
-  if (!recipientPhone) return null;
-  const invitePhone = recipientPhone;
-
-  async function shareInvite() {
-    setError("");
-    const inviteWindow = window.open("about:blank", "_blank");
-    if (!inviteWindow) {
-      setError("Autorisez les fenêtres contextuelles pour ouvrir WhatsApp.");
-      return;
-    }
-    inviteWindow.opener = null;
-    setLoading(true);
-    try {
-      let qrReference = operation.qr_reference;
-      if (!qrReference && receiptEndpoint) {
-        const response = await apiFetch(receiptEndpoint);
-        await ensureSuccess(response, "Chargement du reçu impossible.");
-        const receipt: TransferReceipt = await response.json();
-        qrReference = receipt.qr_reference;
-      }
-      if (!qrReference) {
-        throw new Error("Le lien sécurisé du transfert est indisponible.");
-      }
-      inviteWindow.location.href = getWhatsAppInviteUrl(
-        operation.recipient_name,
-        invitePhone,
-        qrReference,
-        locale,
-      );
-    } catch (shareError: unknown) {
-      inviteWindow.close();
-      setError(
-        shareError instanceof Error
-          ? shareError.message
-          : "Impossible de préparer le partage WhatsApp.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <>
-      <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
-      <button
-        className={styles.secondaryButton}
-        disabled={loading}
-        onClick={() => void shareInvite()}
-        type="button"
-      >
-        <MessageCircle size={17} />
-        {loading
-          ? "Préparation du partage…"
-          : locale === "fr"
-            ? "Inviter le bénéficiaire sur WhatsApp"
-            : "Invite the recipient on WhatsApp"}
-      </button>
-    </>
   );
 }
 
@@ -382,6 +307,19 @@ export function ThermalReceiptPreview({
               <p className={styles.thermalReceiptDate}>Référence Wave : {receipt.payout_reference}</p>
             ) : null}
           </>
+        ) : null}
+        {receipt.recipient_signature_data_url ? (
+          <section className={styles.thermalReceiptSignature}>
+            <h3>SIGNATURE DU BÉNÉFICIAIRE</h3>
+            <Image
+              alt={`Signature de ${receipt.recipient_name}`}
+              height={120}
+              src={receipt.recipient_signature_data_url}
+              unoptimized
+              width={400}
+            />
+            <small>{receipt.recipient_name} · signature recueillie au retrait</small>
+          </section>
         ) : null}
         <p className={styles.thermalReceiptStatus}>Statut : {operationStatus(receipt.status)}</p>
         {qrDataUrl ? (

@@ -57,7 +57,6 @@ import { ClientWorkspace } from "@/features/workspace/client/client-workspace";
 import {
   OperationDetails,
   ReceiptDownloadButton,
-  RecipientWhatsAppButton,
   TransferCompactSummary,
 } from "@/features/workspace/transfers/transfer-components";
 import { useFeedbackNotification, useOnlineStatus } from "@/features/workspace/hooks";
@@ -148,6 +147,7 @@ export function SecureWorkspace({
   const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
   const [depositWhatsAppUrl, setDepositWhatsAppUrl] = useState<string | null>(null);
   const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
+  const [scannedPayoutReference, setScannedPayoutReference] = useState<string | null>(null);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrLookupError, setQrLookupError] = useState("");
   const [qrLookupLoading, setQrLookupLoading] = useState(false);
@@ -557,6 +557,7 @@ export function SecureWorkspace({
         }),
       });
       await ensureSuccess(response, "Affectation de l’agent impossible.");
+      setEditingAssignmentAgentId(null);
       setNotice("L’agent a été affecté au point de vente.");
       setReloadVersion((version) => version + 1);
     } catch (assignError: unknown) {
@@ -584,6 +585,9 @@ export function SecureWorkspace({
         }),
       });
       await ensureSuccess(response, "Retrait de l’affectation impossible.");
+      setEditingAssignmentAgentId((editingAgentId) =>
+        editingAgentId === assignment.agent_id ? null : editingAgentId,
+      );
       setNotice("L’affectation a été terminée.");
       setReloadVersion((version) => version + 1);
     } catch (endError: unknown) {
@@ -804,6 +808,8 @@ export function SecureWorkspace({
     operationId: string,
     payoutMethod: PayoutMethod,
     payoutReference: string,
+    qrReference: string | null,
+    recipientSignatureDataUrl: string | null,
   ) {
     event.preventDefault();
     setSubmitting(true);
@@ -819,6 +825,9 @@ export function SecureWorkspace({
             identity_and_payout_confirmed: true,
             payout_method: payoutMethod,
             payout_reference: payoutMethod === "wave" ? payoutReference : null,
+            qr_reference: payoutMethod === "cash" ? qrReference : null,
+            recipient_signature_data_url:
+              payoutMethod === "cash" ? recipientSignatureDataUrl : null,
           }),
         },
       );
@@ -828,7 +837,10 @@ export function SecureWorkspace({
           ? "Le paiement Wave a été enregistré avec sa référence."
           : "Le retrait en espèces a été confirmé.",
       );
-      setScannedOperation((current) => (current?.id === operationId ? null : current));
+      if (scannedOperation?.id === operationId) {
+        setScannedOperation(null);
+        setScannedPayoutReference(null);
+      }
       setReloadVersion((version) => version + 1);
     } catch (payoutError: unknown) {
       setError(
@@ -846,6 +858,7 @@ export function SecureWorkspace({
     setError("");
     setQrLookupError("");
     setScannedOperation(null);
+    setScannedPayoutReference(null);
     setNotice("");
     try {
       const response = await apiFetch("/api/agent/operations/scan", {
@@ -862,6 +875,7 @@ export function SecureWorkspace({
       );
       const operation: TransferOperation = await response.json();
       setScannedOperation(operation);
+      setScannedPayoutReference(reference);
       setNotice(
         operation.status === "awaiting_payout"
           ? "Reçu trouvé. Vérifiez la pièce d’identité avant toute remise d’espèces."
@@ -2353,15 +2367,6 @@ export function SecureWorkspace({
                   />
                   <div className={styles.staffTransferDisclosureBody}>
                     <OperationDetails operation={scannedOperation} />
-                    {scannedOperation.status === "awaiting_payout" ? (
-                      <RecipientWhatsAppButton
-                        operation={scannedOperation}
-                        locale={initialLocale}
-                        receiptEndpoint={`/api/agent/operations/${encodeURIComponent(
-                          scannedOperation.id,
-                        )}/receipt`}
-                      />
-                    ) : null}
                     <ReceiptDownloadButton
                       endpoint={`/api/agent/operations/${encodeURIComponent(
                         scannedOperation.id,
@@ -2371,6 +2376,8 @@ export function SecureWorkspace({
                     {scannedOperation.status === "awaiting_payout" ? (
                       <PayoutConfirmationForm
                         operation={scannedOperation}
+                        qrVerified={scannedOperation.qr_verified ?? false}
+                        qrReference={scannedPayoutReference}
                         submitting={submitting}
                         onConfirm={confirmPayout}
                       />
@@ -2398,15 +2405,10 @@ export function SecureWorkspace({
                       )}/receipt`}
                       label="Générer le reçu de dépôt"
                     />
-                    <RecipientWhatsAppButton
-                      operation={operation}
-                      locale={initialLocale}
-                      receiptEndpoint={`/api/agent/operations/${encodeURIComponent(
-                        operation.id,
-                      )}/receipt`}
-                    />
                     <PayoutConfirmationForm
                       operation={operation}
+                      qrVerified={false}
+                      qrReference={null}
                       submitting={submitting}
                       onConfirm={confirmPayout}
                     />

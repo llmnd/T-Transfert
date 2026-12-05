@@ -148,6 +148,7 @@ export type TransferOperation = {
   created_at: string;
   paid_at: string | null;
   qr_reference: string | null;
+  qr_verified?: boolean;
   refund_amount: string | null;
   refunded_by: AdminOperationActor | null;
   refunded_at: string | null;
@@ -393,6 +394,7 @@ export const OPERATIONS_PAGE_SIZE = 25;
 export type TransferReceipt = TransferOperation & {
   sender_phone: string | null;
   recipient_phone: string | null;
+  recipient_signature_data_url: string | null;
 };
 
 export type TransferPreview = {

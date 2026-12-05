@@ -653,6 +653,11 @@ async def get_admin_operation_receipt(
         created_at=operation.created_at,
         paid_at=operation.paid_at,
         qr_reference=operation.receipt.qr_reference if operation.receipt else None,
+        recipient_signature_data_url=(
+            getattr(operation.receipt, "recipient_signature_data_url", None)
+            if operation.receipt
+            else None
+        ),
         refund_amount=operation.refund_amount,
         refunded_by=(
             AdminOperationActorSummary(
