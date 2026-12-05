@@ -118,6 +118,12 @@ class PointAgent(Base):
         ),
         Index("ix_point_agents_point_ended", "point_id", "ended_at"),
         Index("ix_point_agents_agent_ended", "agent_id", "ended_at"),
+        Index(
+            "uq_point_agents_one_active_agent",
+            "agent_id",
+            unique=True,
+            postgresql_where=text("ended_at IS NULL"),
+        ),
     )
 
     point_id: Mapped[UUID] = mapped_column(

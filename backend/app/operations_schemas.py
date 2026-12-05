@@ -48,6 +48,21 @@ class AgentAssignmentRequest(BaseModel):
     agent_id: UUID
 
 
+class AgentReassignmentRequest(BaseModel):
+    current_point_id: UUID
+    point_id: UUID
+    agent_id: UUID
+    reason: Annotated[str, Field(min_length=3, max_length=500)]
+
+    @field_validator("reason")
+    @classmethod
+    def normalize_reason(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("Le motif doit contenir au moins trois caractères.")
+        return normalized
+
+
 class AgentAssignmentSummary(BaseModel):
     point_id: UUID
     agent_id: UUID

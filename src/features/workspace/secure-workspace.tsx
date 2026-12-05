@@ -74,6 +74,7 @@ import {
   LogOut,
   MapPin,
   MessageCircle,
+  Pencil,
   Plus,
   ReceiptText,
   RefreshCw,
@@ -117,6 +118,7 @@ export function SecureWorkspace({
   const [agents, setAgents] = useState<AgentSummary[]>([]);
   const [clients, setClients] = useState<ClientSummary[]>([]);
   const [assignments, setAssignments] = useState<AgentAssignment[]>([]);
+  const [editingAssignmentAgentId, setEditingAssignmentAgentId] = useState<string | null>(null);
   const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
   const [agentPoints, setAgentPoints] = useState<AgentPoints | null>(null);
   const [operations, setOperations] = useState<TransferOperation[]>([]);
@@ -595,6 +597,41 @@ export function SecureWorkspace({
     }
   }
 
+  async function reassignAgent(
+    event: FormEvent<HTMLFormElement>,
+    assignment: AgentAssignment,
+  ) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const values = new FormData(event.currentTarget);
+    try {
+      const response = await apiFetch("/api/admin/point-agents/reassign", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+        body: JSON.stringify({
+          current_point_id: assignment.point_id,
+          point_id: String(values.get("point_id") ?? ""),
+          agent_id: assignment.agent_id,
+          reason: String(values.get("reason") ?? ""),
+        }),
+      });
+      await ensureSuccess(response, "Réaffectation de l’agent impossible.");
+      setEditingAssignmentAgentId(null);
+      setNotice("Le point de l’agent a été modifié.");
+      setReloadVersion((version) => version + 1);
+    } catch (reassignError: unknown) {
+      setError(
+        reassignError instanceof Error
+          ? reassignError.message
+          : "Réaffectation de l’agent impossible.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function saveFeeRule(
     event: FormEvent<HTMLFormElement>,
     sourceCountry: CountryCode,
@@ -853,7 +890,10 @@ export function SecureWorkspace({
     additionalPageTitles[page] ??
     "Mon espace";
   const activePoints = points.filter((point) => point.active);
-  const activeAgents = agents.filter((agent) => agent.role === "agent");
+  const assignedAgentIds = new Set(assignments.map((assignment) => assignment.agent_id));
+  const activeAgents = agents.filter(
+    (agent) => agent.role === "agent" && !assignedAgentIds.has(agent.id),
+  );
   const filteredClients = clients.filter((client) => {
     const query = clientSearch.trim().toLocaleLowerCase("fr");
     return (
@@ -1613,7 +1653,7 @@ export function SecureWorkspace({
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Affecter un agent</h2>
-                <p>Un agent peut être affecté à plusieurs points de vente.</p>
+                <p>Chaque agent ne peut être affecté qu’à un seul point de vente.</p>
               </div>
               <details className={styles.staffFormDisclosure}>
                 <summary>
@@ -1663,12 +1703,16 @@ export function SecureWorkspace({
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Affectations actives</h2>
-                <p>Retirez une affectation lorsqu’elle n’est plus valable.</p>
+                <p>Modifiez le point ou terminez l’affectation de l’agent.</p>
               </div>
               <div className={styles.list}>
                 {assignments.map((assignment) => (
                   <article
-                    className={styles.listRow}
+                    className={`${styles.listRow} ${
+                      editingAssignmentAgentId === assignment.agent_id
+                        ? styles.assignmentEditingRow
+                        : ""
+                    }`}
                     key={`${assignment.point_id}-${assignment.agent_id}`}
                   >
                     <div>
@@ -1677,16 +1721,83 @@ export function SecureWorkspace({
                         {assignment.agent_phone} · {assignment.point.name},{" "}
                         {assignment.point.city}
                       </span>
+                      {editingAssignmentAgentId === assignment.agent_id ? (
+                        <form
+                          className={styles.assignmentEditForm}
+                          onSubmit={(event) => void reassignAgent(event, assignment)}
+                        >
+                          <label>
+                            Nouveau point
+                            <select defaultValue="" name="point_id" required>
+                              <option disabled value="">
+                                Choisir un point
+                              </option>
+                              {activePoints
+                                .filter((point) => point.id !== assignment.point_id)
+                                .map((point) => (
+                                  <option key={point.id} value={point.id}>
+                                    {point.name} · {point.city}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                          <label>
+                            Motif
+                            <input
+                              maxLength={500}
+                              minLength={3}
+                              name="reason"
+                              placeholder="Ex. réorganisation du point"
+                              required
+                            />
+                          </label>
+                          <div className={styles.assignmentEditActions}>
+                            <button
+                              className={styles.primaryButton}
+                              disabled={submitting || activePoints.length < 2}
+                              type="submit"
+                            >
+                              Confirmer
+                            </button>
+                            <button
+                              className={styles.secondaryButton}
+                              disabled={submitting}
+                              onClick={() => setEditingAssignmentAgentId(null)}
+                              type="button"
+                            >
+                              Annuler
+                            </button>
+                          </div>
+                        </form>
+                      ) : null}
                     </div>
-                    <button
-                      aria-label={`Terminer l’affectation de ${assignment.agent_name} à ${assignment.point.name}`}
-                      className={styles.iconButton}
-                      disabled={submitting}
-                      onClick={() => void endAssignment(assignment)}
-                      type="button"
-                    >
-                      <Trash2 size={16} aria-hidden="true" />
-                    </button>
+                    <div className={styles.assignmentActions}>
+                      {editingAssignmentAgentId === assignment.agent_id ? null : (
+                        <button
+                          aria-label={`Modifier le point de ${assignment.agent_name}`}
+                          className={styles.iconButton}
+                          disabled={submitting || activePoints.length < 2}
+                          onClick={() => setEditingAssignmentAgentId(assignment.agent_id)}
+                          type="button"
+                          title={
+                            activePoints.length < 2
+                              ? "Aucun autre point actif disponible"
+                              : undefined
+                          }
+                        >
+                          <Pencil size={16} aria-hidden="true" />
+                        </button>
+                      )}
+                      <button
+                        aria-label={`Terminer l’affectation de ${assignment.agent_name} à ${assignment.point.name}`}
+                        className={styles.iconButton}
+                        disabled={submitting}
+                        onClick={() => void endAssignment(assignment)}
+                        type="button"
+                      >
+                        <Trash2 size={16} aria-hidden="true" />
+                      </button>
+                    </div>
                   </article>
                 ))}
                 {!assignments.length ? (
@@ -2246,6 +2357,9 @@ export function SecureWorkspace({
                       <RecipientWhatsAppButton
                         operation={scannedOperation}
                         locale={initialLocale}
+                        receiptEndpoint={`/api/agent/operations/${encodeURIComponent(
+                          scannedOperation.id,
+                        )}/receipt`}
                       />
                     ) : null}
                     <ReceiptDownloadButton
@@ -2287,6 +2401,9 @@ export function SecureWorkspace({
                     <RecipientWhatsAppButton
                       operation={operation}
                       locale={initialLocale}
+                      receiptEndpoint={`/api/agent/operations/${encodeURIComponent(
+                        operation.id,
+                      )}/receipt`}
                     />
                     <PayoutConfirmationForm
                       operation={operation}

@@ -41,6 +41,7 @@ from ..operations_schemas import (
     AdminOperationSummary,
     AdminOperationsResponse,
     AgentAssignmentRequest,
+    AgentReassignmentRequest,
     AgentAssignmentSummary,
     AuditEventSummary,
     AuditEventsResponse,
@@ -825,6 +826,7 @@ async def assign_agent(
         select(User)
         .join(User.role)
         .where(User.id == payload.agent_id, User.status == "active", Role.name == "agent")
+        .with_for_update(of=User)
     )
     if point is None or agent is None:
         raise HTTPException(
@@ -834,7 +836,6 @@ async def assign_agent(
 
     assignment = await session.scalar(
         select(PointAgent).where(
-            PointAgent.point_id == point.id,
             PointAgent.agent_id == agent.id,
             PointAgent.ended_at.is_(None),
         )
@@ -842,7 +843,10 @@ async def assign_agent(
     if assignment is not None:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Cet agent est déjà affecté à ce point de vente.",
+            detail=(
+                "Cet agent est déjà affecté à un point de vente. "
+                "Utilisez l’action « Modifier le point »."
+            ),
         )
 
     assignment = PointAgent(point_id=point.id, agent_id=agent.id)
@@ -869,7 +873,114 @@ async def assign_agent(
         await session.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Cette affectation existe déjà.",
+            detail="Cet agent a déjà une affectation active.",
+        ) from error
+
+
+@router.post(
+    "/point-agents/reassign",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_roles("admin")), Depends(require_csrf)],
+)
+async def reassign_agent(
+    payload: AgentReassignmentRequest,
+    actor: CurrentUser,
+    session: DatabaseSession,
+) -> None:
+    agent = await session.scalar(
+        select(User)
+        .join(User.role)
+        .where(
+            User.id == payload.agent_id,
+            User.status == "active",
+            Role.name == "agent",
+        )
+        .with_for_update(of=User)
+    )
+    target_point = await session.scalar(
+        select(PointOfSale).where(
+            PointOfSale.id == payload.point_id,
+            PointOfSale.active.is_(True),
+        )
+    )
+    assignment = await session.scalar(
+        select(PointAgent)
+        .options(selectinload(PointAgent.point))
+        .where(
+            PointAgent.point_id == payload.current_point_id,
+            PointAgent.agent_id == payload.agent_id,
+            PointAgent.ended_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if agent is None or target_point is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Point de vente ou agent actif introuvable.",
+        )
+    if assignment is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="L’affectation actuelle est introuvable.",
+        )
+    if assignment.point_id == target_point.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="L’agent est déjà affecté à ce point de vente.",
+        )
+
+    open_session = await session.scalar(
+        select(CashSession.id)
+        .where(
+            CashSession.point_id == assignment.point_id,
+            CashSession.opened_by == agent.id,
+            CashSession.closed_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if open_session is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="L’agent doit clôturer sa session de caisse avant sa réaffectation.",
+        )
+
+    now = datetime.now(timezone.utc)
+    assignment_end = max(now, assignment.assigned_at + timedelta(microseconds=1))
+    assignment.ended_at = assignment_end
+    session.add(
+        PointAgent(
+            point_id=target_point.id,
+            agent_id=agent.id,
+            assigned_at=assignment_end,
+        )
+    )
+    session.add(
+        AuditEvent(
+            actor_id=actor.id,
+            action="agent_reassigned_to_point",
+            entity_type="point_assignment",
+            entity_id=agent.id,
+            details={
+                "agent_id": str(agent.id),
+                "agent_name": agent.full_name,
+                "previous_point_id": str(assignment.point_id),
+                "previous_point_name": assignment.point.name
+                if assignment.point is not None
+                else str(assignment.point_id),
+                "new_point_id": str(target_point.id),
+                "new_point_name": target_point.name,
+                "reason": payload.reason,
+            },
+            created_at=now,
+        )
+    )
+    try:
+        await session.commit()
+    except IntegrityError as error:
+        await session.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="L’affectation a changé entre-temps. Actualisez la page puis réessayez.",
         ) from error
 
 
@@ -883,6 +994,9 @@ async def end_agent_assignment(
     actor: CurrentUser,
     session: DatabaseSession,
 ) -> None:
+    await session.scalar(
+        select(User.id).where(User.id == payload.agent_id).with_for_update()
+    )
     assignment = await session.scalar(
         select(PointAgent).where(
             PointAgent.point_id == payload.point_id,
@@ -896,7 +1010,25 @@ async def end_agent_assignment(
             detail="Affectation active introuvable.",
         )
 
-    assignment.ended_at = datetime.now(timezone.utc)
+    open_session = await session.scalar(
+        select(CashSession.id)
+        .where(
+            CashSession.point_id == assignment.point_id,
+            CashSession.opened_by == assignment.agent_id,
+            CashSession.closed_at.is_(None),
+        )
+        .with_for_update()
+    )
+    if open_session is not None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="L’agent doit clôturer sa session de caisse avant la fin de son affectation.",
+        )
+
+    assignment.ended_at = max(
+        datetime.now(timezone.utc),
+        assignment.assigned_at + timedelta(microseconds=1),
+    )
     session.add(
         AuditEvent(
             actor_id=actor.id,

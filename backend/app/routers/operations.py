@@ -160,6 +160,9 @@ async def open_agent_cash_session(
     user: CurrentUser,
     session: DatabaseSession,
 ) -> CashSessionSummary:
+    await session.scalar(
+        select(User.id).where(User.id == user.id).with_for_update()
+    )
     point = await session.scalar(
         select(PointOfSale)
         .join(PointAgent, PointAgent.point_id == PointOfSale.id)
@@ -262,6 +265,12 @@ async def preview_agent_cash_session(
             CashSession.id == cash_session_id,
             CashSession.opened_by == user.id,
             CashSession.closed_at.is_(None),
+            CashSession.point_id.in_(
+                select(PointAgent.point_id).where(
+                    PointAgent.agent_id == user.id,
+                    PointAgent.ended_at.is_(None),
+                )
+            ),
         )
     )
     if cash_session is None:
@@ -305,13 +314,22 @@ async def replenish_agent_cash_session(
         .where(
             CashSession.id == cash_session_id,
             CashSession.closed_at.is_(None),
+            CashSession.point_id.in_(
+                select(PointAgent.point_id).where(
+                    PointAgent.agent_id == user.id,
+                    PointAgent.ended_at.is_(None),
+                )
+            ),
         )
         .with_for_update()
     )
     if cash_session is None or cash_session.opened_by != user.id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="Seul l’agent ayant ouvert la session peut l’approvisionner.",
+            detail=(
+                "Seul l’agent qui a ouvert une session encore ouverte et reste affecté "
+                "au point peut l’approvisionner."
+            ),
         )
 
     now = datetime.now(timezone.utc)
@@ -565,8 +583,10 @@ def serialize_operation(operation: Operation) -> OperationSummary:
 
 
 def serialize_agent_operation(operation: Operation) -> AgentOperationSummary:
+    serialized_operation = serialize_operation(operation).model_dump()
+    serialized_operation["qr_reference"] = None
     return AgentOperationSummary(
-        **serialize_operation(operation).model_dump(),
+        **serialized_operation,
         recipient_phone=operation.recipient_phone,
     )
 
@@ -1298,8 +1318,6 @@ async def get_agent_operation_receipt(
         .where(
             Operation.id == operation_id,
             or_(
-                Operation.recorded_by == user.id,
-                Operation.paid_by == user.id,
                 Operation.source_point_id.in_(assigned_point_ids),
                 Operation.destination_point_id.in_(assigned_point_ids),
             ),

@@ -143,31 +143,74 @@ export function TransferCompactSummary({
 export function RecipientWhatsAppButton({
   operation,
   locale,
+  receiptEndpoint,
 }: {
   operation: TransferOperation;
   locale: Locale;
+  receiptEndpoint?: string;
 }) {
   const recipientPhone = operation.recipient_phone;
-  const qrReference = operation.qr_reference;
-  if (!recipientPhone || !qrReference) return null;
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const { notification, dismiss } = useFeedbackNotification(error, "");
+  if (!recipientPhone) return null;
+  const invitePhone = recipientPhone;
+
+  async function shareInvite() {
+    setError("");
+    const inviteWindow = window.open("about:blank", "_blank");
+    if (!inviteWindow) {
+      setError("Autorisez les fenêtres contextuelles pour ouvrir WhatsApp.");
+      return;
+    }
+    inviteWindow.opener = null;
+    setLoading(true);
+    try {
+      let qrReference = operation.qr_reference;
+      if (!qrReference && receiptEndpoint) {
+        const response = await apiFetch(receiptEndpoint);
+        await ensureSuccess(response, "Chargement du reçu impossible.");
+        const receipt: TransferReceipt = await response.json();
+        qrReference = receipt.qr_reference;
+      }
+      if (!qrReference) {
+        throw new Error("Le lien sécurisé du transfert est indisponible.");
+      }
+      inviteWindow.location.href = getWhatsAppInviteUrl(
+        operation.recipient_name,
+        invitePhone,
+        qrReference,
+        locale,
+      );
+    } catch (shareError: unknown) {
+      inviteWindow.close();
+      setError(
+        shareError instanceof Error
+          ? shareError.message
+          : "Impossible de préparer le partage WhatsApp.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
 
   return (
-    <button
-      className={styles.secondaryButton}
-      onClick={() => {
-        const url = getWhatsAppInviteUrl(
-          operation.recipient_name,
-          recipientPhone,
-          qrReference,
-          locale,
-        );
-        window.open(url, "_blank", "noopener,noreferrer");
-      }}
-      type="button"
-    >
-      <MessageCircle size={17} />
-      {locale === "fr" ? "Inviter le bénéficiaire sur WhatsApp" : "Invite the recipient on WhatsApp"}
-    </button>
+    <>
+      <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
+      <button
+        className={styles.secondaryButton}
+        disabled={loading}
+        onClick={() => void shareInvite()}
+        type="button"
+      >
+        <MessageCircle size={17} />
+        {loading
+          ? "Préparation du partage…"
+          : locale === "fr"
+            ? "Inviter le bénéficiaire sur WhatsApp"
+            : "Invite the recipient on WhatsApp"}
+      </button>
+    </>
   );
 }
 
