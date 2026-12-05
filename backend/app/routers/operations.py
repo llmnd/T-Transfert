@@ -336,9 +336,19 @@ async def preview_agent_cash_session(
         ),
         Decimal("0"),
     )
+    wave_payouts = await session.scalar(
+        select(func.coalesce(func.sum(Operation.amount_to_receive), Decimal("0"))).where(
+            Operation.destination_point_id == cash_session.point_id,
+            Operation.status == "paid",
+            Operation.payout_method == "wave",
+            Operation.paid_at >= cash_session.opened_at,
+            Operation.paid_at <= datetime.now(timezone.utc),
+        )
+    )
     return CashSessionPreview(
         cash_deposits=deposits,
         cash_payouts=payouts,
+        wave_payouts=wave_payouts or Decimal("0"),
         adjustment_total=adjustment_total,
         theoretical_balance=(
             cash_session.opening_balance + deposits - payouts + adjustment_total

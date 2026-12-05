@@ -384,6 +384,7 @@ class CashAlertsResponse(BaseModel):
 class CashSessionPreview(BaseModel):
     cash_deposits: Decimal
     cash_payouts: Decimal
+    wave_payouts: Decimal
     adjustment_total: Decimal
     theoretical_balance: Decimal
     currency: Literal["XOF", "XAF"]

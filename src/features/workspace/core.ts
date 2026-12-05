@@ -237,6 +237,7 @@ export type CashSessionStatus = {
 export type CashSessionPreview = {
   cash_deposits: string;
   cash_payouts: string;
+  wave_payouts: string;
   adjustment_total: string;
   theoretical_balance: string;
   currency: CurrencyCode;

@@ -394,6 +394,26 @@
 .appShell[data-theme] .checkboxLabel { display: flex; min-height: 48px; align-items: center; gap: 12px; color: var(--tt-secondary); font-size: 13.5px; cursor: pointer; }
 .appShell[data-theme] .checkboxLabel input { width: 22px; height: 22px; flex: 0 0 auto; accent-color: var(--tt-accent); }
 .appShell[data-theme] .payoutScanAction { min-width: 220px; }
+.appShell[data-theme] .scannedPayoutReopen {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--r-md);
+  background: var(--tt-surface-1);
+  color: var(--tt-text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.appShell[data-theme] .scannedPayoutReopen:focus-visible { outline: 2px solid var(--tt-accent); outline-offset: 2px; }
+.appShell[data-theme] .scannedPayoutReopen > span:first-child { display: grid; min-width: 0; gap: 4px; }
+.appShell[data-theme] .scannedPayoutReopen > span:first-child strong { overflow-wrap: anywhere; font-size: 13px; font-weight: 500; }
+.appShell[data-theme] .scannedPayoutReopen > span:first-child small { color: var(--tt-muted); font-size: 12px; }
 
 /* ---------- QR scanner ---------- */
 .appShell[data-theme] .qrScannerDialog {
@@ -1078,7 +1098,32 @@
 .appShell[data-theme] .cashSessionDialogGrid strong { color: var(--tt-text); font-size: 13.5px; font-weight: 500; line-height: 1.45; overflow-wrap: anywhere; }
 .appShell[data-theme] .cashSessionDialogGrid small { color: var(--tt-muted); font-size: 12px; }
 .appShell[data-theme] .cashSessionDialogEmpty { margin: 0; color: var(--tt-muted); font-size: 13px; }
-.appShell[data-theme] .cashSessionDialogFooter { display: flex; justify-content: flex-end; }
+.appShell[data-theme] .cashSessionDialogFooter { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+.appShell[data-theme] .cashCloseTheoretical { background: var(--tt-accent-soft) !important; }
+.appShell[data-theme] .cashCloseTheoretical strong { color: var(--tt-accent); font-size: 16px; }
+.appShell[data-theme] .cashHistoryAdjustments {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 0;
+  margin: 4px 0 0;
+  padding: 8px 0 0;
+  list-style: none;
+  box-shadow: 0 -1px 0 var(--tt-border);
+}
+.appShell[data-theme] .cashHistoryAdjustments li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 0;
+}
+.appShell[data-theme] .cashHistoryAdjustments li > div { display: grid; min-width: 0; gap: 3px; }
+.appShell[data-theme] .cashHistoryAdjustments li strong { color: var(--tt-text); font-size: 12.5px; font-weight: 500; }
+.appShell[data-theme] .cashHistoryAdjustments li span,
+.appShell[data-theme] .cashHistoryAdjustments li time { color: var(--tt-muted); font-size: 11.5px; line-height: 1.45; }
+.appShell[data-theme] .cashReportAdjustments li { display: grid; gap: 3px; }
+.appShell[data-theme] .cashReportAdjustments li time { color: var(--tt-muted); font-size: 11.5px; }
 
 .appShell[data-theme] .auditEventDetails { margin-top: 8px; color: var(--tt-secondary); font-size: 12.5px; }
 .appShell[data-theme] .auditEventDetails summary { color: var(--tt-accent); font-weight: 600; cursor: pointer; }

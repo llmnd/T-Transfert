@@ -1181,9 +1181,31 @@ def test_agent_can_preview_owned_cash_session_after_reassignment(
         opener=agent,
         adjustments=[],
     )
+
+    class CashSessionPreviewLookup(QueueSession):
+        calls = 0
+
+        async def scalar(self, statement):
+            self.calls += 1
+            if self.calls == 5:
+                statement_text = str(statement)
+                parameters = statement.compile().params.values()
+                assert point.id in parameters
+                assert "paid" in parameters
+                assert "wave" in parameters
+                assert "operations.paid_at >=" in statement_text
+                assert "operations.payout_method =" in statement_text
+            return await super().scalar(statement)
+
     state["user"] = agent
-    state["session"] = QueueSession(
-        [cash_session, Decimal("25.00"), Decimal("10.00"), Decimal("0.00")]
+    state["session"] = CashSessionPreviewLookup(
+        [
+            cash_session,
+            Decimal("25.00"),
+            Decimal("10.00"),
+            Decimal("0.00"),
+            Decimal("350.00"),
+        ]
     )
 
     response = client.get(
@@ -1192,6 +1214,7 @@ def test_agent_can_preview_owned_cash_session_after_reassignment(
 
     assert response.status_code == 200
     assert response.json()["theoretical_balance"] == "115.00"
+    assert response.json()["wave_payouts"] == "350.00"
 
 
 def test_agent_can_load_only_their_open_cash_session_after_reassignment(

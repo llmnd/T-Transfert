@@ -47,6 +47,8 @@ import {
   AdminOperationsPanel,
   AgentAssignedPointsPanel,
   AgentOperationsPanel,
+  OperationSuccessDialog,
+  type OperationSuccessConfirmation,
 } from "@/features/workspace/staff/operations-panels";
 import { AdminDashboard, AgentDashboard } from "@/features/workspace/staff/dashboards";
 import {
@@ -83,6 +85,7 @@ import {
   TrendingUp,
   UserRound,
   UsersRound,
+  X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { type Locale } from "@/lib/types";
@@ -146,11 +149,15 @@ export function SecureWorkspace({
   const [clientPhoneCountry, setClientPhoneCountry] = useState<CountryCode>("TD");
   const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
   const [depositWhatsAppUrl, setDepositWhatsAppUrl] = useState<string | null>(null);
+  const [operationConfirmation, setOperationConfirmation] =
+    useState<OperationSuccessConfirmation | null>(null);
   const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
   const [scannedPayoutReference, setScannedPayoutReference] = useState<string | null>(null);
+  const [scannedPayoutDialogOpen, setScannedPayoutDialogOpen] = useState(false);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrLookupError, setQrLookupError] = useState("");
   const [qrLookupLoading, setQrLookupLoading] = useState(false);
+  const scannedPayoutDialogRef = useRef<HTMLDialogElement>(null);
   const [depositKey, setDepositKey] = useState("");
   const [pendingDeposit, setPendingDeposit] = useState<PendingDepositRequest | null>(null);
   const depositFormRef = useRef<HTMLFormElement>(null);
@@ -164,6 +171,17 @@ export function SecureWorkspace({
   const [payoutSearch, setPayoutSearch] = useState("");
   const [recentOperationsOpen, setRecentOperationsOpen] = useState(false);
   const { notification, dismiss } = useFeedbackNotification(qrLookupError || error, notice);
+
+  useEffect(() => {
+    const dialog = scannedPayoutDialogRef.current;
+    if (!dialog) return;
+    if (scannedPayoutDialogOpen && scannedOperation && !dialog.open) {
+      dialog.showModal();
+    }
+    if ((!scannedPayoutDialogOpen || !scannedOperation) && dialog.open) {
+      dialog.close();
+    }
+  }, [scannedOperation, scannedPayoutDialogOpen]);
 
   const navigation: { id: WorkspacePage; label: string; icon: typeof Home }[] =
     user.role === "admin"
@@ -701,18 +719,7 @@ export function SecureWorkspace({
           responseMessage(payload, "Enregistrement du transfert impossible."),
         );
       }
-      const created: Pick<
-        TransferOperation,
-        | "id"
-        | "receipt_number"
-        | "amount_sent"
-        | "fee_amount"
-        | "sender_pays_fee"
-        | "source_currency"
-        | "amount_to_receive"
-        | "destination_currency"
-        | "qr_reference"
-      > = await response.json();
+      const created: TransferOperation = await response.json();
       setDepositReceiptId(created.id);
       if (created.qr_reference) {
         setDepositWhatsAppUrl(
@@ -731,17 +738,14 @@ export function SecureWorkspace({
       }
       const amountToCollect =
         principalCents + (created.sender_pays_fee ? feeCents : BigInt(0));
-      setNotice(
-        `Transfert ${created.receipt_number} enregistré. Frais : ${formatAmount(
-          created.fee_amount,
+      setOperationConfirmation({
+        operation: created,
+        title: "Dépôt confirmé",
+        message: `Montant à encaisser : ${formatCents(
+          amountToCollect,
           created.source_currency,
-        )}. ` +
-          `À encaisser : ${formatCents(amountToCollect, created.source_currency)}. ` +
-          `Montant bénéficiaire estimé en espèces : ${formatAmount(
-            created.amount_to_receive,
-            created.destination_currency,
-          )}.`,
-      );
+        )}.`,
+      });
       setDepositKey("");
       setPendingDeposit(null);
       setSelectedSourcePointId("");
@@ -832,12 +836,17 @@ export function SecureWorkspace({
         },
       );
       await ensureSuccess(response, "Confirmation du paiement impossible.");
-      setNotice(
-        payoutMethod === "wave"
-          ? "Le paiement Wave a été enregistré avec sa référence."
-          : "Le retrait en espèces a été confirmé.",
-      );
+      const completedOperation: TransferOperation = await response.json();
+      setOperationConfirmation({
+        operation: completedOperation,
+        title: "Retrait confirmé",
+        message:
+          payoutMethod === "wave"
+            ? "Le paiement Wave a été enregistré avec sa référence."
+            : "Le retrait en espèces a été confirmé.",
+      });
       if (scannedOperation?.id === operationId) {
+        setScannedPayoutDialogOpen(false);
         setScannedOperation(null);
         setScannedPayoutReference(null);
       }
@@ -857,6 +866,7 @@ export function SecureWorkspace({
     setQrLookupLoading(true);
     setError("");
     setQrLookupError("");
+    setScannedPayoutDialogOpen(false);
     setScannedOperation(null);
     setScannedPayoutReference(null);
     setNotice("");
@@ -876,13 +886,7 @@ export function SecureWorkspace({
       const operation: TransferOperation = await response.json();
       setScannedOperation(operation);
       setScannedPayoutReference(reference);
-      setNotice(
-        operation.status === "awaiting_payout"
-          ? "Reçu trouvé. Vérifiez la pièce d’identité avant toute remise d’espèces."
-          : operation.status === "paid"
-            ? "Ce transfert a déjà été payé."
-            : "Ce transfert a été annulé.",
-      );
+      setScannedPayoutDialogOpen(true);
     } catch (lookupError: unknown) {
       setQrLookupError(
         lookupError instanceof Error
@@ -1026,6 +1030,14 @@ export function SecureWorkspace({
   return (
     <main className={`${styles.workspace} ${user.role === "agent" ? styles.agentWorkspace : ""}`}>
       <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
+      <OperationSuccessDialog
+        confirmation={operationConfirmation}
+        onClose={() => setOperationConfirmation(null)}
+        onViewOperation={(operation) => {
+          setOperationConfirmation(null);
+          openRecentAgentOperation(operation);
+        }}
+      />
       {!online ? (
         <div className={styles.offlineBanner} role="status">
           Connexion interrompue. Vérifiez votre réseau avant de réessayer une opération.
@@ -2355,41 +2367,29 @@ export function SecureWorkspace({
               <p className={styles.loading}>Recherche du reçu…</p>
             ) : null}
             <div className={styles.operationList}>
-              {scannedOperation ? (
-                <details
-                  className={styles.staffTransferDisclosure}
-                  key={scannedOperation.id}
-                  open
+              {scannedOperation && !scannedPayoutDialogOpen ? (
+                <button
+                  className={styles.scannedPayoutReopen}
+                  onClick={() => setScannedPayoutDialogOpen(true)}
+                  type="button"
                 >
-                  <TransferCompactSummary
-                    actionLabel="Reçu scanné"
-                    operation={scannedOperation}
-                  />
-                  <div className={styles.staffTransferDisclosureBody}>
-                    <OperationDetails operation={scannedOperation} />
-                    <ReceiptDownloadButton
-                      endpoint={`/api/agent/operations/${encodeURIComponent(
-                        scannedOperation.id,
-                      )}/receipt`}
-                      label="Générer le reçu"
-                    />
-                    {scannedOperation.status === "awaiting_payout" ? (
-                      <PayoutConfirmationForm
-                        operation={scannedOperation}
-                        qrVerified={scannedOperation.qr_verified ?? false}
-                        qrReference={scannedPayoutReference}
-                        submitting={submitting}
-                        onConfirm={confirmPayout}
-                      />
-                    ) : (
-                      <p className={styles.muted}>
-                        {scannedOperation.status === "paid"
-                          ? "Ce transfert a déjà été payé; aucun nouveau paiement ne peut être confirmé."
-                          : "Ce transfert est annulé; aucun paiement ne peut être confirmé."}
-                      </p>
-                    )}
-                  </div>
-                </details>
+                  <span>
+                    <strong>Reçu scanné · {scannedOperation.receipt_number}</strong>
+                    <small>
+                      {scannedOperation.recipient_name} ·{" "}
+                      {formatAmount(
+                        scannedOperation.amount_to_receive,
+                        scannedOperation.destination_currency,
+                      )}
+                    </small>
+                  </span>
+                  <span className={styles.staffTransferAction}>
+                    {scannedOperation.status === "awaiting_payout"
+                      ? "Reprendre le retrait"
+                      : "Voir le transfert"}
+                    <ChevronRight aria-hidden="true" size={17} />
+                  </span>
+                </button>
               ) : null}
               {filteredPendingPayouts.map((operation) => (
                 <details className={styles.staffTransferDisclosure} key={operation.id}>
@@ -2430,11 +2430,79 @@ export function SecureWorkspace({
       </section>
 
       {user.role === "agent" ? (
-        <AgentQrScanner
-          isOpen={qrScannerOpen}
-          onClose={() => setQrScannerOpen(false)}
-          onScan={(reference) => void lookupPayoutByQr(reference)}
-        />
+        <>
+          <dialog
+            aria-labelledby="scanned-payout-title"
+            className={styles.cashSessionDialog}
+            onCancel={(event) => {
+              event.preventDefault();
+              setScannedPayoutDialogOpen(false);
+            }}
+            onClick={(event) => {
+              if (event.target === event.currentTarget) {
+                setScannedPayoutDialogOpen(false);
+              }
+            }}
+            onClose={() => setScannedPayoutDialogOpen(false)}
+            ref={scannedPayoutDialogRef}
+          >
+            {scannedOperation ? (
+              <div className={styles.cashSessionDialogContent}>
+                <header className={styles.cashSessionDialogHeader}>
+                  <div>
+                    <p>Reçu QR · {scannedOperation.receipt_number}</p>
+                    <h2 id="scanned-payout-title">
+                      {scannedOperation.status === "awaiting_payout"
+                        ? "Confirmer le retrait"
+                        : "Détails du transfert"}
+                    </h2>
+                    <span>
+                      {scannedOperation.status === "awaiting_payout"
+                        ? "Vérifiez l’identité du bénéficiaire avant toute remise de fonds."
+                        : "Le statut du transfert ne permet plus de confirmer un retrait."}
+                    </span>
+                  </div>
+                  <button
+                    aria-label="Fermer le retrait scanné"
+                    className={styles.cashSessionDialogClose}
+                    onClick={() => setScannedPayoutDialogOpen(false)}
+                    type="button"
+                  >
+                    <X aria-hidden="true" size={18} />
+                  </button>
+                </header>
+
+                <OperationDetails operation={scannedOperation} />
+                <ReceiptDownloadButton
+                  endpoint={`/api/agent/operations/${encodeURIComponent(
+                    scannedOperation.id,
+                  )}/receipt`}
+                  label="Générer le reçu"
+                />
+                {scannedOperation.status === "awaiting_payout" ? (
+                  <PayoutConfirmationForm
+                    operation={scannedOperation}
+                    qrVerified={scannedOperation.qr_verified ?? false}
+                    qrReference={scannedPayoutReference}
+                    submitting={submitting}
+                    onConfirm={confirmPayout}
+                  />
+                ) : (
+                  <p className={styles.muted}>
+                    {scannedOperation.status === "paid"
+                      ? "Ce transfert a déjà été payé; aucun nouveau paiement ne peut être confirmé."
+                      : "Ce transfert est annulé; aucun paiement ne peut être confirmé."}
+                  </p>
+                )}
+              </div>
+            ) : null}
+          </dialog>
+          <AgentQrScanner
+            isOpen={qrScannerOpen}
+            onClose={() => setQrScannerOpen(false)}
+            onScan={(reference) => void lookupPayoutByQr(reference)}
+          />
+        </>
       ) : null}
     </main>
   );

@@ -109,6 +109,7 @@ export function AgentCashSessionPanel({
   const [refreshVersion, setRefreshVersion] = useState(0);
   const [view, setView] = useState<CashView>("none");
   const [historyOpen, setHistoryOpen] = useState(false);
+  const closeDialogRef = useRef<HTMLDialogElement>(null);
 
   const formerOpenSessions = openedSessions.filter(
     (cashSession) => !points.some((point) => point.id === cashSession.point.id),
@@ -208,13 +209,20 @@ export function AgentCashSessionPanel({
 
   async function submitOpening(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!activePointId || !isAssignedPoint) {
+      onError("Sélectionnez un point de vente qui vous est affecté.");
+      return;
+    }
     setSubmitting(true);
     onError("");
     try {
       const response = await apiFetch("/api/agent/cash-sessions/open", {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
-        body: JSON.stringify({ point_id: pointId, opening_balance: openingBalance }),
+        body: JSON.stringify({
+          point_id: activePointId,
+          opening_balance: openingBalance,
+        }),
       });
       await ensureSuccess(response, "L’ouverture de la caisse a échoué.");
       onNotice(
@@ -326,6 +334,8 @@ export function AgentCashSessionPanel({
   const currency = currentPreview?.currency ?? activeSession?.currency ?? "XOF";
   const replenishments =
     activeSession?.adjustments.filter((item) => item.direction === "in") ?? [];
+
+  useDialogSync(closeDialogRef, view === "close");
 
   function changePoint(value: string) {
     setPointId(value);
@@ -687,153 +697,264 @@ export function AgentCashSessionPanel({
               ) : null}
 
               {view === "close" ? (
-                <form
-                  className={`${styles.form} ${styles.cashSubForm}`}
-                  onSubmit={(event) => void submitClosing(event)}
+                <dialog
+                  aria-labelledby="cash-close-title"
+                  className={styles.cashSessionDialog}
+                  onCancel={(event) => {
+                    event.preventDefault();
+                    setView("none");
+                  }}
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget) setView("none");
+                  }}
+                  onClose={() => setView("none")}
+                  ref={closeDialogRef}
                 >
-                  <label className={styles.cashAmountField}>
-                    <span>Espèces comptées à la clôture</span>
-                    <div className={styles.cashAmountInput}>
-                      <input
-                        inputMode="decimal"
-                        min="0"
-                        onChange={(event) => setCountedBalance(event.target.value)}
-                        required
-                        step="0.01"
-                        type="number"
-                        value={countedBalance}
-                      />
-                      <span className={styles.cashCurrencyBadge}>{currency}</span>
-                    </div>
-                  </label>
-
-                  <div className={styles.cashTheoreticalBalance}>
-                    <span>Solde théorique</span>
-                    <strong>
-                      {currentPreview
-                        ? formatCents(theoreticalBalanceCents, currentPreview.currency)
-                        : "—"}
-                    </strong>
-                  </div>
-
-                  {closingVarianceCents !== null && currentPreview ? (
-                    <p
-                      className={styles.cashVariancePreview}
-                      data-tone={closingVarianceCents === ZERO ? "ok" : "warn"}
-                    >
-                      {closingVarianceCents === ZERO
-                        ? "Aucun écart : la caisse est juste."
-                        : "Écart constaté "}
-                      {closingVarianceCents === ZERO ? null : (
-                        <strong>
-                          {formatCents(closingVarianceCents, currentPreview.currency)}
-                        </strong>
-                      )}
-                    </p>
-                  ) : null}
-
-                  <section className={styles.cashAdjustments}>
-                    <div className={styles.cashAdjustmentHeading}>
+                  <div className={styles.cashSessionDialogContent}>
+                    <header className={styles.cashSessionDialogHeader}>
                       <div>
-                        <strong>Ajustements</strong>
-                        <small>Facultatif. Entrée ou sortie hors transferts, avec motif.</small>
+                        <p>Clôture de caisse · {currency}</p>
+                        <h2 id="cash-close-title">Vérifiez les mouvements</h2>
+                        <span>
+                          {activeSession.point.name} · ouverte le{" "}
+                          {fullDateTime(activeSession.opened_at)}
+                        </span>
                       </div>
                       <button
-                        className={styles.secondaryButton}
-                        onClick={() =>
-                          setAdjustments((items) => [
-                            ...items,
-                            { id: Date.now(), direction: "out", amount: "", reason: "" },
-                          ])
-                        }
+                        aria-label="Fermer la clôture"
+                        className={styles.cashSessionDialogClose}
+                        onClick={() => setView("none")}
                         type="button"
                       >
-                        <Plus size={15} aria-hidden="true" /> Ajouter
+                        <X aria-hidden="true" size={18} />
                       </button>
-                    </div>
+                    </header>
 
-                    {adjustments.map((adjustment) => (
-                      <div className={styles.cashAdjustmentRow} key={adjustment.id}>
-                        <select
-                          aria-label="Sens de l’ajustement"
-                          onChange={(event) =>
-                            setAdjustments((items) =>
-                              items.map((item) =>
-                                item.id === adjustment.id
-                                  ? {
-                                      ...item,
-                                      direction: event.target.value === "in" ? "in" : "out",
-                                    }
-                                  : item,
-                              ),
-                            )
-                          }
-                          value={adjustment.direction}
+                    <section className={styles.cashSessionDialogSection}>
+                      <h3>Récapitulatif des mouvements</h3>
+                      <div className={styles.cashSessionDialogGrid}>
+                        <div>
+                          <span>Fonds à l’ouverture</span>
+                          <strong>{formatAmount(activeSession.opening_balance, currency)}</strong>
+                        </div>
+                        <div>
+                          <span>Dépôts encaissés en espèces</span>
+                          <strong>
+                            {currentPreview
+                              ? formatAmount(currentPreview.cash_deposits, currency)
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Retraits et remboursements espèces</span>
+                          <strong>
+                            {currentPreview
+                              ? formatAmount(currentPreview.cash_payouts, currency)
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Entrées / sorties déjà enregistrées</span>
+                          <strong>
+                            {currentPreview
+                              ? formatAmount(currentPreview.adjustment_total, currency)
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div>
+                          <span>Paiements Wave · hors espèces</span>
+                          <strong>
+                            {currentPreview
+                              ? formatAmount(currentPreview.wave_payouts, currency)
+                              : "—"}
+                          </strong>
+                        </div>
+                        <div className={styles.cashCloseTheoretical}>
+                          <span>Solde espèces théorique</span>
+                          <strong>
+                            {currentPreview
+                              ? formatCents(theoreticalBalanceCents, currency)
+                              : "—"}
+                          </strong>
+                        </div>
+                      </div>
+                    </section>
+
+                    {activeSession.adjustments.length ? (
+                      <section className={styles.cashSessionDialogSection}>
+                        <h3>Approvisionnements et mouvements déjà saisis</h3>
+                        <ul className={styles.cashReportAdjustments}>
+                          {activeSession.adjustments.map((item) => (
+                            <li key={item.id}>
+                              <span>
+                                {item.direction === "in"
+                                  ? "Entrée / approvisionnement"
+                                  : "Sortie"}{" "}
+                                ·{" "}
+                                {formatAmount(item.amount, currency)} · {item.reason}
+                              </span>
+                              <time dateTime={item.created_at}>
+                                {fullDateTime(item.created_at)}
+                              </time>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null}
+
+                    <form
+                      className={`${styles.form} ${styles.cashSubForm}`}
+                      onSubmit={(event) => void submitClosing(event)}
+                    >
+                      <label className={styles.cashAmountField}>
+                        <span>Espèces réellement comptées</span>
+                        <div className={styles.cashAmountInput}>
+                          <input
+                            autoFocus
+                            inputMode="decimal"
+                            min="0"
+                            onChange={(event) => setCountedBalance(event.target.value)}
+                            required
+                            step="0.01"
+                            type="number"
+                            value={countedBalance}
+                          />
+                          <span className={styles.cashCurrencyBadge}>{currency}</span>
+                        </div>
+                      </label>
+
+                      {closingVarianceCents !== null && currentPreview ? (
+                        <p
+                          className={styles.cashVariancePreview}
+                          data-tone={closingVarianceCents === ZERO ? "ok" : "warn"}
                         >
-                          <option value="in">Entrée</option>
-                          <option value="out">Sortie</option>
-                        </select>
-                        <input
-                          aria-label="Montant de l’ajustement"
-                          inputMode="decimal"
-                          min="0.01"
-                          onChange={(event) =>
-                            setAdjustments((items) =>
-                              items.map((item) =>
-                                item.id === adjustment.id
-                                  ? { ...item, amount: event.target.value }
-                                  : item,
-                              ),
-                            )
-                          }
-                          placeholder="Montant"
-                          required
-                          step="0.01"
-                          type="number"
-                          value={adjustment.amount}
-                        />
-                        <input
-                          aria-label="Motif de l’ajustement"
-                          maxLength={500}
-                          minLength={3}
-                          onChange={(event) =>
-                            setAdjustments((items) =>
-                              items.map((item) =>
-                                item.id === adjustment.id
-                                  ? { ...item, reason: event.target.value }
-                                  : item,
-                              ),
-                            )
-                          }
-                          placeholder="Motif obligatoire"
-                          required
-                          value={adjustment.reason}
-                        />
+                          {closingVarianceCents === ZERO
+                            ? "Aucun écart : la caisse est juste."
+                            : "Écart constaté "}
+                          {closingVarianceCents === ZERO ? null : (
+                            <strong>
+                              {formatCents(closingVarianceCents, currency)}
+                            </strong>
+                          )}
+                        </p>
+                      ) : null}
+
+                      <section className={styles.cashAdjustments}>
+                        <div className={styles.cashAdjustmentHeading}>
+                          <div>
+                            <strong>Entrées et sorties à déclarer</strong>
+                            <small>
+                              Indiquez chaque mouvement hors transferts et son motif.
+                            </small>
+                          </div>
+                          <button
+                            className={styles.secondaryButton}
+                            onClick={() =>
+                              setAdjustments((items) => [
+                                ...items,
+                                { id: Date.now(), direction: "out", amount: "", reason: "" },
+                              ])
+                            }
+                            type="button"
+                          >
+                            <Plus size={15} aria-hidden="true" /> Ajouter
+                          </button>
+                        </div>
+
+                        {adjustments.map((adjustment) => (
+                          <div className={styles.cashAdjustmentRow} key={adjustment.id}>
+                            <select
+                              aria-label="Sens de l’ajustement"
+                              onChange={(event) =>
+                                setAdjustments((items) =>
+                                  items.map((item) =>
+                                    item.id === adjustment.id
+                                      ? {
+                                          ...item,
+                                          direction:
+                                            event.target.value === "in" ? "in" : "out",
+                                        }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              value={adjustment.direction}
+                            >
+                              <option value="in">Entrée</option>
+                              <option value="out">Sortie</option>
+                            </select>
+                            <input
+                              aria-label="Montant de l’ajustement"
+                              inputMode="decimal"
+                              min="0.01"
+                              onChange={(event) =>
+                                setAdjustments((items) =>
+                                  items.map((item) =>
+                                    item.id === adjustment.id
+                                      ? { ...item, amount: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              placeholder="Montant"
+                              required
+                              step="0.01"
+                              type="number"
+                              value={adjustment.amount}
+                            />
+                            <input
+                              aria-label="Motif de l’ajustement"
+                              maxLength={500}
+                              minLength={3}
+                              onChange={(event) =>
+                                setAdjustments((items) =>
+                                  items.map((item) =>
+                                    item.id === adjustment.id
+                                      ? { ...item, reason: event.target.value }
+                                      : item,
+                                  ),
+                                )
+                              }
+                              placeholder="Motif obligatoire"
+                              required
+                              value={adjustment.reason}
+                            />
+                            <button
+                              aria-label="Supprimer l’ajustement"
+                              className={styles.iconButton}
+                              onClick={() =>
+                                setAdjustments((items) =>
+                                  items.filter((item) => item.id !== adjustment.id),
+                                )
+                              }
+                              type="button"
+                            >
+                              <X size={16} aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </section>
+
+                      <footer className={styles.cashSessionDialogFooter}>
                         <button
-                          aria-label="Supprimer l’ajustement"
-                          className={styles.iconButton}
-                          onClick={() =>
-                            setAdjustments((items) =>
-                              items.filter((item) => item.id !== adjustment.id),
-                            )
-                          }
+                          className={styles.secondaryButton}
+                          onClick={() => setView("none")}
                           type="button"
                         >
-                          <X size={16} aria-hidden="true" />
+                          Annuler
                         </button>
-                      </div>
-                    ))}
-                  </section>
-
-                  <button
-                    className={styles.primaryButton}
-                    disabled={loading || submitting || !currentPreview}
-                    type="submit"
-                  >
-                    <LockKeyhole size={17} aria-hidden="true" />
-                    {submitting ? "Clôture…" : "Clôturer et passer la caisse"}
-                  </button>
-                </form>
+                        <button
+                          className={styles.primaryButton}
+                          disabled={loading || submitting || !currentPreview}
+                          type="submit"
+                        >
+                          <LockKeyhole size={17} aria-hidden="true" />
+                          {submitting ? "Clôture…" : "Confirmer la clôture"}
+                        </button>
+                      </footer>
+                    </form>
+                  </div>
+                </dialog>
               ) : null}
             </>
           ) : null}
@@ -936,6 +1057,27 @@ function CashHistoryDialog({
                         : "Aucun écart"}
                   </small>
                 </div>
+                {cashSession.adjustments.length ? (
+                  <ul className={styles.cashHistoryAdjustments}>
+                    {cashSession.adjustments.map((adjustment) => (
+                      <li key={adjustment.id}>
+                        <div>
+                          <strong>
+                            {adjustment.direction === "in"
+                              ? "Entrée / approvisionnement"
+                              : "Sortie"}{" "}
+                            ·{" "}
+                            {formatAmount(adjustment.amount, cashSession.currency)}
+                          </strong>
+                          <span>{adjustment.reason}</span>
+                        </div>
+                        <time dateTime={adjustment.created_at}>
+                          {fullDateTime(adjustment.created_at)}
+                        </time>
+                      </li>
+                    ))}
+                  </ul>
+                ) : null}
               </article>
             );
           })}
@@ -2053,8 +2195,8 @@ export function AdminCashSessionDetailsDialog({
             </div>
           </section>
 
-          <details className={styles.softDisclosure}>
-            <summary>Relève et ajustements</summary>
+          <section className={styles.cashSessionDialogSection}>
+            <h3>Relève, approvisionnements et ajustements</h3>
             <div className={styles.cashSessionDialogGrid}>
               <div>
                 <span>Clôture précédente</span>
@@ -2081,8 +2223,16 @@ export function AdminCashSessionDetailsDialog({
               <ul className={styles.cashReportAdjustments}>
                 {cashSession.adjustments.map((adjustment) => (
                   <li key={adjustment.id}>
-                    {adjustment.direction === "in" ? "Entrée" : "Sortie"} ·{" "}
-                    {formatAmount(adjustment.amount, cashSession.currency)} · {adjustment.reason}
+                    <span>
+                      {adjustment.direction === "in"
+                        ? "Entrée / approvisionnement"
+                        : "Sortie"}{" "}
+                      · {formatAmount(adjustment.amount, cashSession.currency)} ·{" "}
+                      {adjustment.reason}
+                    </span>
+                    <time dateTime={adjustment.created_at}>
+                      {fullDateTime(adjustment.created_at)}
+                    </time>
                   </li>
                 ))}
               </ul>
@@ -2091,7 +2241,7 @@ export function AdminCashSessionDetailsDialog({
                 Aucun ajustement enregistré pour cette session.
               </p>
             )}
-          </details>
+          </section>
 
           <footer className={styles.cashSessionDialogFooter}>
             <button className={styles.secondaryButton} onClick={onClose} type="button">

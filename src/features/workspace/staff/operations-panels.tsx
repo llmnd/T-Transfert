@@ -20,7 +20,7 @@ import {
   TransferCompactSummary,
 } from "@/features/workspace/transfers/transfer-components";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronRight, Search, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronRight, Search, X } from "lucide-react";
 import styles from "@/features/workspace/styles";
 
 /* -------------------------------------------------------------------------- */
@@ -310,6 +310,97 @@ export function AgentOperationsPanel({
         total={total}
       />
     </section>
+  );
+}
+
+export type OperationSuccessConfirmation = {
+  operation: TransferOperation;
+  title: string;
+  message: string;
+};
+
+export function OperationSuccessDialog({
+  confirmation,
+  onClose,
+  onViewOperation,
+}: {
+  confirmation: OperationSuccessConfirmation | null;
+  onClose: () => void;
+  onViewOperation: (operation: TransferOperation) => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    if (confirmation && !dialog.open) dialog.showModal();
+    if (!confirmation && dialog.open) dialog.close();
+  }, [confirmation]);
+
+  return (
+    <dialog
+      aria-labelledby="operation-success-title"
+      className={styles.cashSessionDialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
+      onClose={onClose}
+      ref={dialogRef}
+    >
+      {confirmation ? (
+        <div className={styles.cashSessionDialogContent}>
+          <header className={styles.cashSessionDialogHeader}>
+            <div>
+              <p>{confirmation.title}</p>
+              <h2 id="operation-success-title">
+                {confirmation.operation.receipt_number}
+              </h2>
+              <span>{confirmation.message}</span>
+            </div>
+            <button
+              aria-label="Fermer la confirmation"
+              className={styles.cashSessionDialogClose}
+              onClick={onClose}
+              type="button"
+            >
+              <X aria-hidden="true" size={18} />
+            </button>
+          </header>
+
+          <div className={styles.cashSessionNotice} role="status">
+            <span className={styles.cashNoticeIcon}>
+              <CheckCircle2 aria-hidden="true" size={20} />
+            </span>
+            <div>
+              <strong>Opération enregistrée</strong>
+              <span>
+                Consultez cette fiche pour vérifier les informations et éviter de
+                ressaisir le transfert.
+              </span>
+            </div>
+          </div>
+
+          <OperationDetails operation={confirmation.operation} />
+
+          <footer className={styles.cashSessionDialogFooter}>
+            <button className={styles.secondaryButton} onClick={onClose} type="button">
+              Fermer
+            </button>
+            <button
+              className={styles.primaryButton}
+              onClick={() => onViewOperation(confirmation.operation)}
+              type="button"
+            >
+              Voir l’opération
+            </button>
+          </footer>
+        </div>
+      ) : null}
+    </dialog>
   );
 }
 
