@@ -136,6 +136,7 @@ export function SecureWorkspace({
   const [profileDialogOpen, setProfileDialogOpen] = useState(false);
   const [assignments, setAssignments] = useState<AgentAssignment[]>([]);
   const [editingAssignmentAgentId, setEditingAssignmentAgentId] = useState<string | null>(null);
+  const [editingPointNameId, setEditingPointNameId] = useState<string | null>(null);
   const [feeRules, setFeeRules] = useState<FeeRule[]>([]);
   const [agentPoints, setAgentPoints] = useState<AgentPoints | null>(null);
   const [operations, setOperations] = useState<TransferOperation[]>([]);
@@ -682,6 +683,40 @@ export function SecureWorkspace({
     } catch (createError: unknown) {
       setError(
         createError instanceof Error ? createError.message : "Création du point impossible.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function updatePointName(
+    event: FormEvent<HTMLFormElement>,
+    point: AdminPointSummary,
+  ) {
+    event.preventDefault();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    const values = new FormData(event.currentTarget);
+    const name = String(values.get("name") ?? "").trim();
+    try {
+      const response = await apiFetch(
+        `/api/admin/points/${encodeURIComponent(point.id)}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+          body: JSON.stringify({ name }),
+        },
+      );
+      await ensureSuccess(response, "Modification du nom du point impossible.");
+      setEditingPointNameId(null);
+      setNotice("Le nom du point de vente a été modifié.");
+      setReloadVersion((version) => version + 1);
+    } catch (updateError: unknown) {
+      setError(
+        updateError instanceof Error
+          ? updateError.message
+          : "Modification du nom du point impossible.",
       );
     } finally {
       setSubmitting(false);
@@ -1780,6 +1815,49 @@ export function SecureWorkspace({
                         <ChevronRight className={styles.adminPointChevron} size={18} aria-hidden="true" />
                       </summary>
                       <div className={styles.adminPointDetails}>
+                        {editingPointNameId === point.id ? (
+                          <form
+                            className={styles.assignmentEditForm}
+                            onSubmit={(event) => void updatePointName(event, point)}
+                          >
+                            <label>
+                              Nom du point
+                              <input
+                                autoComplete="organization"
+                                defaultValue={point.name}
+                                maxLength={150}
+                                minLength={2}
+                                name="name"
+                                required
+                              />
+                            </label>
+                            <div className={styles.assignmentEditActions}>
+                              <button
+                                className={styles.primaryButton}
+                                disabled={submitting}
+                                type="submit"
+                              >
+                                Enregistrer
+                              </button>
+                              <button
+                                className={styles.secondaryButton}
+                                disabled={submitting}
+                                onClick={() => setEditingPointNameId(null)}
+                                type="button"
+                              >
+                                Annuler
+                              </button>
+                            </div>
+                          </form>
+                        ) : (
+                          <button
+                            className={styles.secondaryButton}
+                            onClick={() => setEditingPointNameId(point.id)}
+                            type="button"
+                          >
+                            Modifier le nom du point
+                          </button>
+                        )}
                         {cashSession ? (
                           <section className={styles.adminPointSession}>
                             <div className={styles.adminPointSessionHeading}>

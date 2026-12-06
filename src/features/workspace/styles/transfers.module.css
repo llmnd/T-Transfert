@@ -45,6 +45,9 @@
 .thermalReceiptSection h3 { margin: 0 0 5px; color: #000; font-size: 13px; font-weight: 700; letter-spacing: .06em; }
 .thermalReceiptSection p { margin: 3px 0; color: #000; font-size: 14px; font-weight: 500; }
 .thermalReceiptSection p:nth-of-type(2) { color: #000; }
+.thermalReceiptRoute { display: grid; gap: 7px; }
+.thermalReceiptRouteItem { display: grid; gap: 1px; color: #000; font-size: 14px; font-weight: 500; }
+.thermalReceiptRouteItem strong { font-size: 11px; font-weight: 700; letter-spacing: .05em; }
 .thermalReceiptStatus { margin: 10px 0; padding: 7px; border: 1px solid #000; background: #fff; color: #000; font-size: 12px; font-weight: 700; text-align: center; }
 .thermalReceipt :global(.thermalBrand),
 .thermalReceipt :global(.thermalBrand) *,
@@ -106,6 +109,9 @@
   .thermalReceiptSection { margin: 7px 0; break-inside: avoid; }
   .thermalReceiptSection h3 { margin-bottom: 3px; font-size: 11px; font-weight: 700; }
   .thermalReceiptSection p { margin: 2px 0; font-size: 12px; font-weight: 500; }
+  .thermalReceiptRoute { gap: 4px; }
+  .thermalReceiptRouteItem { font-size: 11px; }
+  .thermalReceiptRouteItem strong { font-size: 9px; }
   .thermalReceiptStatus { margin: 6px 0; padding: 5px; border: 1px solid #000; background: #fff; font-size: 11px; }
   .thermalReceiptQr { gap: 3px; margin: 7px auto 5px; break-inside: avoid; }
   .thermalReceiptQr img { width: 36mm; height: 36mm; }

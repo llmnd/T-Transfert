@@ -35,6 +35,18 @@ class PointCreateRequest(BaseModel):
         return normalized
 
 
+class PointNameUpdateRequest(BaseModel):
+    name: Annotated[str, Field(min_length=2, max_length=150)]
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if len(normalized) < 2:
+            raise ValueError("Le nom doit contenir au moins deux caractères.")
+        return normalized
+
+
 class PointSummary(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

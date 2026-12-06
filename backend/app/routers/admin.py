@@ -57,6 +57,7 @@ from ..operations_schemas import (
     FinancialReportOperationRow,
     FinancialReportPayoutRow,
     PointCreateRequest,
+    PointNameUpdateRequest,
     PointSummary,
 )
 from ..security import CurrentUser, require_csrf, require_roles
@@ -744,6 +745,44 @@ async def create_point(
                 "city": point.city,
                 "country_code": point.country_code,
                 "reason": "Création d’un point de vente.",
+            },
+        )
+    )
+    await session.commit()
+    return PointSummary.model_validate(point)
+
+
+@router.patch(
+    "/points/{point_id}",
+    response_model=PointSummary,
+    dependencies=[Depends(require_roles("admin")), Depends(require_csrf)],
+)
+async def update_point_name(
+    point_id: UUID,
+    payload: PointNameUpdateRequest,
+    actor: CurrentUser,
+    session: DatabaseSession,
+) -> PointSummary:
+    point = await session.scalar(
+        select(PointOfSale).where(PointOfSale.id == point_id).with_for_update()
+    )
+    if point is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Point de vente introuvable.",
+        )
+
+    previous_name = point.name
+    point.name = payload.name
+    session.add(
+        AuditEvent(
+            actor_id=actor.id,
+            action="point_renamed",
+            entity_type="point",
+            entity_id=point.id,
+            details={
+                "previous_name": previous_name,
+                "name": point.name,
             },
         )
     )

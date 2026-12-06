@@ -1,6 +1,6 @@
 "use client";
 
-import { countryName, ensureSuccess, formatAmount, operationEventLabel, operationStatus, type TransferOperation, type TransferReceipt } from "@/features/workspace/core";
+import { countryName, ensureSuccess, formatAmount, operationEventLabel, operationStatus, type CountryCode, type TransferOperation, type TransferReceipt } from "@/features/workspace/core";
 import { FeedbackNotificationView } from "@/features/workspace/ui";
 import { useFeedbackNotification } from "@/features/workspace/hooks";
 import { useEffect, useRef, useState } from "react";
@@ -212,6 +212,8 @@ export function ThermalReceiptPreview({
 
   const qrPending =
     receipt.status === "awaiting_payout" && Boolean(receipt.qr_reference) && !qrDataUrl && !qrError;
+  const sourcePointName = receiptPointName(receipt.source_point.name);
+  const destinationPointName = receiptPointName(receipt.destination_point.name);
 
   return (
     <dialog
@@ -274,9 +276,23 @@ export function ThermalReceiptPreview({
         <div className={styles.thermalDivider} />
         <section className={styles.thermalReceiptSection}>
           <h3>TRAJET</h3>
-          <p>{receipt.source_point.name} · {receipt.source_point.city} ({countryName(receipt.source_country)})</p>
-          <p>vers</p>
-          <p>{receipt.destination_point.name} · {receipt.destination_point.city} ({countryName(receipt.destination_country)})</p>
+          <div className={styles.thermalReceiptRoute}>
+            <div className={styles.thermalReceiptRouteItem}>
+              <strong>DÉPART</strong>
+              {sourcePointName ? <span>{sourcePointName}</span> : null}
+              <span>{receiptPointLocation(receipt.source_point.city, receipt.source_country)}</span>
+            </div>
+            <div className={styles.thermalReceiptRouteItem}>
+              <strong>RETRAIT</strong>
+              {destinationPointName ? <span>{destinationPointName}</span> : null}
+              <span>
+                {receiptPointLocation(
+                  receipt.destination_point.city,
+                  receipt.destination_country,
+                )}
+              </span>
+            </div>
+          </div>
         </section>
         <div className={styles.thermalDivider} />
         <div className={styles.thermalAmountRow}>
@@ -338,4 +354,19 @@ export function ThermalReceiptPreview({
       </article>
     </dialog>
   );
+}
+
+function receiptPointName(name: string): string | null {
+  const trimmedName = name.trim();
+  return /^P\d+$/i.test(trimmedName) ? null : trimmedName;
+}
+
+function receiptPointLocation(city: string, countryCode: CountryCode): string {
+  const country = countryName(countryCode);
+  const escapedCountry = country.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const cityWithoutCountry = city
+    .trim()
+    .replace(new RegExp(`(?:[,·–—-]\\s*|\\s+)${escapedCountry}$`, "i"), "")
+    .trim();
+  return cityWithoutCountry ? `${cityWithoutCountry}, ${country}` : country;
 }

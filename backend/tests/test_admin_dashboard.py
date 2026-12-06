@@ -287,6 +287,61 @@ def test_admin_points_include_active_cash_session_details() -> None:
     assert active_session.opening_variance == Decimal("1000.00")
 
 
+def test_admin_can_rename_a_point_and_audit_the_change() -> None:
+    from app.models import PointOfSale, Role, User
+    from app.operations_schemas import PointNameUpdateRequest
+    from app.routers.admin import update_point_name
+
+    point = PointOfSale(
+        id=uuid4(),
+        name="P1",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    admin = User(
+        id=uuid4(),
+        full_name="Test Admin",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+    )
+
+    class PointNameSession:
+        def __init__(self) -> None:
+            self.added = []
+            self.committed = False
+
+        async def scalar(self, statement):
+            return point
+
+        def add(self, instance) -> None:
+            self.added.append(instance)
+
+        async def commit(self) -> None:
+            self.committed = True
+
+    session = PointNameSession()
+    result = asyncio.run(
+        update_point_name(
+            point.id,
+            PointNameUpdateRequest(name="  Agence Liberté 6 Extension  "),
+            admin,
+            session,
+        )
+    )
+
+    assert result.name == "Agence Liberté 6 Extension"
+    assert point.name == "Agence Liberté 6 Extension"
+    assert session.committed
+    assert session.added[0].action == "point_renamed"
+    assert session.added[0].details == {
+        "previous_name": "P1",
+        "name": "Agence Liberté 6 Extension",
+    }
+
+
 def test_non_admin_cannot_read_admin_resources(
     dashboard_client: tuple[TestClient, DashboardSession],
 ) -> None:
