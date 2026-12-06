@@ -2,11 +2,12 @@ import re
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 PhoneNumber = Annotated[str, Field(min_length=8, max_length=32)]
 Password = Annotated[str, Field(min_length=12, max_length=128)]
 LoginPassword = Annotated[str, Field(min_length=1, max_length=128)]
+CountryCode = Literal["SN", "TD"]
 
 
 def normalize_phone(value: str) -> str:
@@ -31,6 +32,18 @@ class AccountProvisionRequest(BaseModel):
     phone: PhoneNumber
     password: Password
     role: Literal["agent", "admin", "client"]
+    address: Annotated[str, Field(min_length=3, max_length=255)] | None = None
+    country_code: CountryCode | None = None
+    city: Annotated[str, Field(min_length=2, max_length=100)] | None = None
+
+    @model_validator(mode="after")
+    def validate_agent_location(self) -> "AccountProvisionRequest":
+        location = (self.address, self.country_code, self.city)
+        if self.role == "agent" and any(value is None for value in location):
+            raise ValueError("L’adresse, le pays et la ville sont requis pour un agent.")
+        if self.role != "agent" and any(value is not None for value in location):
+            raise ValueError("Les informations de localisation sont réservées aux agents.")
+        return self
 
     @field_validator("full_name")
     @classmethod
@@ -44,6 +57,26 @@ class AccountProvisionRequest(BaseModel):
     @classmethod
     def validate_phone(cls, value: str) -> str:
         return normalize_phone(value)
+
+    @field_validator("address")
+    @classmethod
+    def normalize_address(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("L’adresse doit contenir au moins trois caractères.")
+        return normalized
+
+    @field_validator("city")
+    @classmethod
+    def normalize_city(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if len(normalized) < 2:
+            raise ValueError("La ville doit contenir au moins deux caractères.")
+        return normalized
 
 
 class ProfileUpdateRequest(BaseModel):
@@ -61,11 +94,34 @@ class ProfileUpdateRequest(BaseModel):
 class AdminAccountUpdateRequest(ProfileUpdateRequest):
     phone: PhoneNumber
     password: Password | None = None
+    address: Annotated[str, Field(min_length=3, max_length=255)] | None = None
+    country_code: CountryCode | None = None
+    city: Annotated[str, Field(min_length=2, max_length=100)] | None = None
 
     @field_validator("phone")
     @classmethod
     def validate_phone(cls, value: str) -> str:
         return normalize_phone(value)
+
+    @field_validator("address")
+    @classmethod
+    def normalize_address(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if len(normalized) < 3:
+            raise ValueError("L’adresse doit contenir au moins trois caractères.")
+        return normalized
+
+    @field_validator("city")
+    @classmethod
+    def normalize_city(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        normalized = value.strip()
+        if len(normalized) < 2:
+            raise ValueError("La ville doit contenir au moins deux caractères.")
+        return normalized
 
 
 class PasswordChangeRequest(BaseModel):
@@ -93,6 +149,9 @@ class UserSummary(BaseModel):
     full_name: str
     phone: str
     role: str
+    address: str | None = None
+    country_code: CountryCode | None = None
+    city: str | None = None
 
 
 class AuthResponse(BaseModel):

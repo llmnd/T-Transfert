@@ -46,12 +46,16 @@ class ClientListSession:
 
 
 class AdminAccountSession:
-    def __init__(self, admin, accounts) -> None:
+    def __init__(self, admin, accounts, assignment=None) -> None:
         self.admin = admin
         self.accounts = accounts
+        self.assignment = assignment
         self.added = []
+        self.committed = False
 
     async def scalar(self, statement):
+        if "point_agents" in str(statement):
+            return self.assignment
         parameters = statement.compile().params.values()
         if self.admin.id in parameters:
             return self.admin
@@ -67,7 +71,7 @@ class AdminAccountSession:
         self.added.append(instance)
 
     async def commit(self) -> None:
-        return None
+        self.committed = True
 
     async def rollback(self) -> None:
         return None
@@ -273,6 +277,141 @@ def test_admin_can_list_and_update_another_account(auth_client: TestClient) -> N
     assert account.role.name == "client"
 
 
+def test_admin_can_update_agent_residential_location(auth_client: TestClient) -> None:
+    from uuid import UUID
+
+    from app.database import get_db
+    from app.main import app
+    from app.models import Role, User
+
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    admin_id = UUID(auth_client.get("/api/auth/me").json()["user"]["id"])
+    admin = User(
+        id=admin_id,
+        full_name="Test Admin",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+        auth_version=0,
+    )
+    agent = User(
+        id=uuid4(),
+        full_name="Agent",
+        phone="+235660000012",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+        auth_version=0,
+        address="Ancienne adresse",
+        country_code="TD",
+        city="N'Djamena",
+    )
+    session = AdminAccountSession(admin, [admin, agent])
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_db] = override_session
+    try:
+        response = auth_client.patch(
+            f"/api/admin/users/{agent.id}",
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+            json={
+                "full_name": "Agent modifié",
+                "phone": agent.phone,
+                "address": "Avenue Charles de Gaulle",
+                "country_code": "SN",
+                "city": "Dakar",
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert response.status_code == 200
+    assert response.json()["address"] == "Avenue Charles de Gaulle"
+    assert response.json()["country_code"] == "SN"
+    assert response.json()["city"] == "Dakar"
+
+
+def test_admin_cannot_change_assigned_agent_country_across_point_boundary(
+    auth_client: TestClient,
+) -> None:
+    from uuid import UUID
+
+    from app.database import get_db
+    from app.main import app
+    from app.models import PointAgent, PointOfSale, Role, User
+
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    admin_id = UUID(auth_client.get("/api/auth/me").json()["user"]["id"])
+    admin = User(
+        id=admin_id,
+        full_name="Test Admin",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+        auth_version=0,
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="N'Djamena",
+        city="N'Djamena",
+        country_code="TD",
+        active=True,
+    )
+    agent = User(
+        id=uuid4(),
+        full_name="Agent",
+        phone="+235660000013",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+        auth_version=0,
+        address="Rue 1",
+        country_code="TD",
+        city="N'Djamena",
+    )
+    assignment = PointAgent(
+        point_id=point.id,
+        agent_id=agent.id,
+        point=point,
+        agent=agent,
+    )
+    session = AdminAccountSession(admin, [admin, agent], assignment)
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_db] = override_session
+    try:
+        response = auth_client.patch(
+            f"/api/admin/users/{agent.id}",
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+            json={
+                "full_name": agent.full_name,
+                "phone": agent.phone,
+                "address": "Avenue Charles de Gaulle",
+                "country_code": "SN",
+                "city": "Dakar",
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
+    assert response.status_code == 409
+    assert "Terminez l’affectation actuelle" in response.json()["detail"]
+    assert agent.country_code == "TD"
+    assert not session.committed
+
+
 def test_admin_can_create_an_agent_account(auth_client: TestClient) -> None:
     login = auth_client.post(
         "/api/auth/login",
@@ -286,12 +425,37 @@ def test_admin_can_create_an_agent_account(auth_client: TestClient) -> None:
             "phone": "+235660000000",
             "password": "Another-secure-password-456",
             "role": "agent",
+            "address": "Avenue Charles de Gaulle",
+            "country_code": "TD",
+            "city": "N'Djamena",
         },
     )
 
     assert response.status_code == 201
     assert response.json()["role"] == "agent"
     assert response.json()["phone"] == "+235660000000"
+    assert response.json()["address"] == "Avenue Charles de Gaulle"
+    assert response.json()["country_code"] == "TD"
+    assert response.json()["city"] == "N'Djamena"
+
+
+def test_admin_cannot_create_an_agent_without_location(auth_client: TestClient) -> None:
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    response = auth_client.post(
+        "/api/admin/users",
+        headers={"X-CSRF-Token": login.json()["csrf_token"]},
+        json={
+            "full_name": "Agent sans adresse",
+            "phone": "+235660000003",
+            "password": "Another-secure-password-456",
+            "role": "agent",
+        },
+    )
+
+    assert response.status_code == 422
 
 
 def test_admin_can_create_a_client_account(auth_client: TestClient) -> None:

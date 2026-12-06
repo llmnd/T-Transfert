@@ -122,6 +122,22 @@ class AgentHistorySession:
         return [self.operation]
 
 
+class AgentHistoryRowsSession:
+    def __init__(self, agent_id, operations) -> None:
+        self.agent_id = agent_id
+        self.operations = operations
+
+    async def scalar(self, statement):
+        assert self.agent_id in statement.compile().params.values()
+        assert "count(operations.id)" in str(statement)
+        return len(self.operations)
+
+    async def scalars(self, statement):
+        assert self.agent_id in statement.compile().params.values()
+        assert "LIMIT" in str(statement)
+        return self.operations
+
+
 class AgentOperationListSession:
     def __init__(self, agent_id, operation) -> None:
         self.agent_id = agent_id
@@ -315,6 +331,48 @@ def test_agent_operation_history_filters_and_paginates_assigned_point_operations
     assert len(data["items"]) == 1
     assert data["items"][0]["receipt_number"] == "TT-TEST-1"
     assert data["items"][0]["status"] == "paid"
+
+
+def test_agent_history_keeps_separate_transfers_for_the_same_recipient(
+    api_for_user: tuple[TestClient, object],
+) -> None:
+    from app.models import Role, User
+
+    client, state = api_for_user
+    agent_id = uuid4()
+    agent = User(
+        id=agent_id,
+        full_name="Test Agent",
+        phone="+235660000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+    )
+    first = build_test_operation()
+    first.sender_name = "Sender A"
+    first.sender_phone = "+221770000001"
+    second = build_test_operation()
+    second.receipt_number = "TT-TEST-2"
+    second.receipt.receipt_number = "TT-TEST-2"
+    second.sender_name = "Sender B"
+    second.sender_phone = "+221770000002"
+    second.recipient_phone = first.recipient_phone
+    state["session"] = AgentHistoryRowsSession(agent_id, [second, first])
+    state["user"] = agent
+
+    response = client.get("/api/agent/operations/history")
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["total"] == 2
+    assert {item["receipt_number"] for item in payload["items"]} == {
+        "TT-TEST-1",
+        "TT-TEST-2",
+    }
+    assert {item["sender_name"] for item in payload["items"]} == {
+        "Sender A",
+        "Sender B",
+    }
 
 
 @pytest.mark.parametrize(
@@ -884,6 +942,9 @@ def test_admin_can_reassign_agent_with_audited_reason(
         password_hash="not-used",
         role=Role(id=uuid4(), name="agent", permissions=[]),
         status="active",
+        country_code="SN",
+        city="Dakar",
+        address="Rue 1",
     )
     assignment = PointAgent(
         point_id=current_point.id,
@@ -953,6 +1014,9 @@ def test_admin_cannot_reassign_agent_with_open_cash_session(
         password_hash="not-used",
         role=Role(id=uuid4(), name="agent", permissions=[]),
         status="active",
+        country_code="SN",
+        city="Dakar",
+        address="Rue 1",
     )
     assignment = PointAgent(
         point_id=current_point.id,
@@ -984,6 +1048,117 @@ def test_admin_cannot_reassign_agent_with_open_cash_session(
 
     assert response.status_code == 409
     assert "clôturer sa session de caisse" in response.json()["detail"]
+    assert assignment.ended_at is None
+    assert not session.committed
+
+
+def test_admin_cannot_assign_chad_agent_to_senegal_point(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import PointOfSale, Role, User
+
+    client, state = api_for_user
+    point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    agent = User(
+        id=uuid4(),
+        full_name="Agent Tchadien",
+        phone="+235660000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+        country_code="TD",
+        city="N'Djamena",
+        address="Rue 1",
+    )
+    session = QueueSession([point, agent])
+    state["session"] = session
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Admin",
+        phone="+221770000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+    )
+
+    response = client.post(
+        "/api/admin/point-agents",
+        json={"point_id": str(point.id), "agent_id": str(agent.id)},
+    )
+
+    assert response.status_code == 409
+    assert "situé dans son pays" in response.json()["detail"]
+    assert not session.committed
+    assert session.added == []
+
+
+def test_admin_cannot_reassign_agent_to_a_point_in_another_country(
+    api_for_user: tuple[TestClient, dict[str, object]],
+) -> None:
+    from app.models import PointAgent, PointOfSale, Role, User
+
+    client, state = api_for_user
+    current_point = PointOfSale(
+        id=uuid4(),
+        name="N'Djamena",
+        city="N'Djamena",
+        country_code="TD",
+        active=True,
+    )
+    target_point = PointOfSale(
+        id=uuid4(),
+        name="Dakar",
+        city="Dakar",
+        country_code="SN",
+        active=True,
+    )
+    agent = User(
+        id=uuid4(),
+        full_name="Agent Tchadien",
+        phone="+235660000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+        country_code="TD",
+        city="N'Djamena",
+        address="Rue 1",
+    )
+    assignment = PointAgent(
+        point_id=current_point.id,
+        agent_id=agent.id,
+        point=current_point,
+        agent=agent,
+        assigned_at=datetime.now(timezone.utc),
+    )
+    session = QueueSession([agent, target_point, assignment])
+    state["session"] = session
+    state["user"] = User(
+        id=uuid4(),
+        full_name="Admin",
+        phone="+221770000001",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+    )
+
+    response = client.post(
+        "/api/admin/point-agents/reassign",
+        json={
+            "current_point_id": str(current_point.id),
+            "point_id": str(target_point.id),
+            "agent_id": str(agent.id),
+            "reason": "Réorganisation des équipes",
+        },
+    )
+
+    assert response.status_code == 409
+    assert "situé dans son pays" in response.json()["detail"]
     assert assignment.ended_at is None
     assert not session.committed
 

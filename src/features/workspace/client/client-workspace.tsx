@@ -227,6 +227,12 @@ export function ClientWorkspace({
                   </button>
                 </div>
                 <p className={styles.cxHeroCount}>{pendingLabel}</p>
+                {pendingCount > 1 ? (
+                  <p className={styles.cxTicketNote}>
+                    Le total regroupe ces transferts. Chaque reçu correspond à un retrait
+                    séparé : présentez un QR à la fois.
+                  </p>
+                ) : null}
               </section>
 
               {activeReceipt ? (

@@ -72,7 +72,7 @@
 .thermalReceiptFooter small { color: #000; font-size: 12px; font-weight: 600; }
 
 @page {
-  size: 80mm auto;
+  size: 80mm 297mm;
   margin: 0;
 }
 
@@ -87,13 +87,41 @@
     -webkit-print-color-adjust: exact;
     text-shadow: none !important;
   }
-  .thermalReceipt { width: 80mm; max-width: none; margin: 0; padding: 5mm; background: #fff; box-shadow: none; break-inside: avoid; font-size: 14px; font-weight: 500; line-height: 1.5; }
-  .thermalReceiptTitle { font-size: 17px; font-weight: 700; }
-  .thermalReceiptReference { font-size: 14px; font-weight: 700; }
-  .thermalReceiptDate { font-size: 13px; font-weight: 600; }
-  .thermalReceiptSection h3 { font-size: 13px; font-weight: 700; }
-  .thermalReceiptSection p { font-size: 14px; font-weight: 500; }
-  .thermalReceiptStatus { border: 1px solid #000; background: #fff; font-size: 12px; }
+  .thermalReceipt {
+    width: 72.1mm;
+    max-width: none;
+    margin: 0 auto;
+    padding: 3mm;
+    background: #fff;
+    box-shadow: none;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .thermalReceipt :global(.thermalBrand) { margin-bottom: 8px; }
+  .thermalReceiptTitle { font-size: 15px; font-weight: 700; }
+  .thermalReceiptReference { font-size: 12px; font-weight: 700; }
+  .thermalReceiptDate { margin: 3px 0; font-size: 10px; font-weight: 600; line-height: 1.3; }
+  .thermalReceiptSection { margin: 7px 0; break-inside: avoid; }
+  .thermalReceiptSection h3 { margin-bottom: 3px; font-size: 11px; font-weight: 700; }
+  .thermalReceiptSection p { margin: 2px 0; font-size: 12px; font-weight: 500; }
+  .thermalReceiptStatus { margin: 6px 0; padding: 5px; border: 1px solid #000; background: #fff; font-size: 11px; }
+  .thermalReceiptQr { gap: 3px; margin: 7px auto 5px; break-inside: avoid; }
+  .thermalReceiptQr img { width: 36mm; height: 36mm; }
+  .thermalReceiptQr small { font-size: 10px; }
+  .thermalReceiptSignature { gap: 3px; margin: 7px 0; break-inside: avoid; }
+  .thermalReceiptSignature img { max-height: 18mm; }
+  .thermalReceiptSignature small { font-size: 10px; }
+  .thermalReceiptFooter { margin-top: 8px; padding-top: 5px; break-inside: avoid; }
+  .thermalReceiptFooter small { font-size: 10px; }
+  .thermalReceipt :global(.thermalDivider) { margin: 6px 0; }
+  .thermalReceipt :global(.thermalAmountRow),
+  .thermalReceipt :global(.thermalAmountTotal) { margin: 5px 0; }
+  .thermalReceipt :global(.thermalAmountRow) { font-size: 11px; }
+  .thermalReceipt :global(.thermalAmountRow strong) { font-size: 12px; }
+  .thermalReceipt :global(.thermalAmountTotal) { margin: 7px 0 5px; padding-top: 5px; font-size: 12px; }
+  .thermalReceipt :global(.thermalAmountTotal strong) { font-size: 13px; }
   .thermalReceipt :global(.thermalDivider) { border-top: 1px solid #000 !important; }
 }
 

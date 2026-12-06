@@ -61,6 +61,9 @@ class User(Base):
     full_name: Mapped[str] = mapped_column(String(200), nullable=False)
     phone: Mapped[str] = mapped_column(String(30), unique=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    address: Mapped[str | None] = mapped_column(String(255))
+    country_code: Mapped[str | None] = mapped_column(CHAR(2))
+    city: Mapped[str | None] = mapped_column(String(100))
     auth_version: Mapped[int] = mapped_column(
         Integer,
         nullable=False,

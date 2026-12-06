@@ -12,6 +12,9 @@ export type WorkspaceUser = {
   full_name: string;
   phone: string;
   role: UserRole;
+  address?: string | null;
+  country_code?: CountryCode | null;
+  city?: string | null;
 };
 
 export type SessionResponse = {
@@ -58,6 +61,9 @@ export type AgentSummary = {
   full_name: string;
   phone: string;
   role: "agent";
+  address?: string | null;
+  country_code?: CountryCode | null;
+  city?: string | null;
 };
 
 export type ClientSummary = {

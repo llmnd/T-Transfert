@@ -228,11 +228,14 @@ export function ThermalReceiptPreview({
     >
       <FeedbackNotificationView notification={notification} onDismiss={dismiss} />
       <div className={styles.receiptActions}>
-        <p>Format ticket thermique · largeur 80 mm</p>
+        <p>Rouleau 80 mm · zone imprimable 72,1 mm · page 297 mm</p>
         <button className={styles.primaryButton} disabled={qrPending} onClick={() => window.print()} type="button">
           <Printer size={17} /> {qrPending ? "Préparation du QR…" : "Télécharger en PDF ou imprimer"}
         </button>
-        <small>Dans la fenêtre d’impression, choisissez une imprimante thermique 80 mm ou « Enregistrer au format PDF ».</small>
+        <small>
+          Choisissez le papier 80 × 297 mm, l’échelle 100 % et des marges nulles, ou
+          « Enregistrer au format PDF ».
+        </small>
         <button
           aria-label="Fermer l’aperçu du reçu"
           className={styles.receiptDialogClose}

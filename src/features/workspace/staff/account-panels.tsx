@@ -1,6 +1,6 @@
 "use client";
 
-import type { WorkspaceUser } from "@/features/workspace/core";
+import type { CountryCode, WorkspaceUser } from "@/features/workspace/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, X } from "lucide-react";
 import styles from "@/features/workspace/styles";
@@ -12,6 +12,9 @@ export type ProfileUpdate = {
 export type AdminAccountUpdate = {
   full_name: string;
   phone: string;
+  address?: string;
+  country_code?: CountryCode;
+  city?: string;
   password?: string;
 };
 
@@ -271,6 +274,14 @@ export function AdminAccountManagementPanel({
       return;
     }
     const password = String(values.get("password") ?? "");
+    const location: Pick<AdminAccountUpdate, "address" | "country_code" | "city"> =
+      selectedUser.role === "agent"
+        ? {
+            address: String(values.get("address") ?? "").trim(),
+            country_code: values.get("country_code") === "TD" ? "TD" : "SN",
+            city: String(values.get("city") ?? "").trim(),
+          }
+        : {};
     setSubmitting(true);
     setError("");
     setNotice("");
@@ -278,6 +289,7 @@ export function AdminAccountManagementPanel({
       await onUpdate(selectedUser.id, {
         full_name: String(values.get("full_name") ?? "").trim(),
         phone: String(values.get("phone") ?? "").trim(),
+        ...location,
         ...(password ? { password } : {}),
       });
       setNotice("Le compte a été mis à jour.");
@@ -406,6 +418,43 @@ export function AdminAccountManagementPanel({
                 <input name="phone_verified" type="checkbox" />
                 J’ai vérifié le nouveau numéro auprès du titulaire.
               </label>
+              {selectedUser.role === "agent" ? (
+                <>
+                  <label>
+                    Adresse
+                    <input
+                      autoComplete="street-address"
+                      defaultValue={selectedUser.address ?? ""}
+                      maxLength={255}
+                      minLength={3}
+                      name="address"
+                      required
+                    />
+                  </label>
+                  <label>
+                    Pays de résidence
+                    <select
+                      defaultValue={selectedUser.country_code ?? "SN"}
+                      name="country_code"
+                      required
+                    >
+                      <option value="SN">Sénégal</option>
+                      <option value="TD">Tchad</option>
+                    </select>
+                  </label>
+                  <label>
+                    Ville de résidence
+                    <input
+                      autoComplete="address-level2"
+                      defaultValue={selectedUser.city ?? ""}
+                      maxLength={100}
+                      minLength={2}
+                      name="city"
+                      required
+                    />
+                  </label>
+                </>
+              ) : null}
               {selectedUser.id !== currentUserId ? (
                 <label>
                   Nouveau mot de passe (facultatif, 12 caractères minimum)

@@ -159,6 +159,10 @@ export function SecureWorkspace({
   const adminOperationsRequestId = useRef(0);
   const agentHistoryRequestId = useRef(0);
   const [teamPhoneCountry, setTeamPhoneCountry] = useState<CountryCode>("SN");
+  const [teamAgentCountry, setTeamAgentCountry] = useState<CountryCode>("SN");
+  const [teamRole, setTeamRole] = useState<"admin" | "agent">("agent");
+  const [assignmentAgentId, setAssignmentAgentId] = useState("");
+  const [assignmentPointId, setAssignmentPointId] = useState("");
   const [clientPhoneCountry, setClientPhoneCountry] = useState<CountryCode>("TD");
   const [depositReceiptId, setDepositReceiptId] = useState<string | null>(null);
   const [depositWhatsAppUrl, setDepositWhatsAppUrl] = useState<string | null>(null);
@@ -166,6 +170,7 @@ export function SecureWorkspace({
     useState<OperationSuccessConfirmation | null>(null);
   const [scannedOperation, setScannedOperation] = useState<TransferOperation | null>(null);
   const [scannedPayoutReference, setScannedPayoutReference] = useState<string | null>(null);
+  const [payoutError, setPayoutError] = useState("");
   const [scannedPayoutDialogOpen, setScannedPayoutDialogOpen] = useState(false);
   const [qrScannerOpen, setQrScannerOpen] = useState(false);
   const [qrLookupError, setQrLookupError] = useState("");
@@ -408,13 +413,13 @@ export function SecureWorkspace({
   }
 
   function navigateAgentHistory(nextPage: "agent-operations" | "agent-paid") {
+    const statusFilter: AgentOperationStatusFilter =
+      nextPage === "agent-paid" ? "paid" : "all";
     setFocusedAgentOperationId(null);
+    setAgentHistorySearch("");
+    setAgentHistoryStatus(statusFilter);
     setPage(nextPage);
-    void loadAgentHistory(
-      0,
-      agentHistorySearch,
-      nextPage === "agent-paid" ? "paid" : agentHistoryStatus,
-    );
+    void loadAgentHistory(0, "", statusFilter);
   }
 
   function openRecentAgentOperation(operation: TransferOperation) {
@@ -549,7 +554,14 @@ export function SecureWorkspace({
     setAgents((current) =>
       current.map((agent) =>
         agent.id === updatedUser.id
-          ? { ...agent, full_name: updatedUser.full_name, phone: updatedUser.phone }
+          ? {
+              ...agent,
+              full_name: updatedUser.full_name,
+              phone: updatedUser.phone,
+              address: updatedUser.address,
+              country_code: updatedUser.country_code,
+              city: updatedUser.city,
+            }
           : agent,
       ),
     );
@@ -591,6 +603,13 @@ export function SecureWorkspace({
       phone: internationalPhoneNumber(String(formData.get("phone") ?? ""), phoneCountry),
       password: String(formData.get("password") ?? ""),
       role: fixedRole ?? String(formData.get("role") ?? ""),
+      ...(fixedRole !== "client" && (fixedRole ?? teamRole) === "agent"
+        ? {
+            address: String(formData.get("address") ?? "").trim(),
+            country_code: formData.get("country_code") === "TD" ? "TD" : "SN",
+            city: String(formData.get("city") ?? "").trim(),
+          }
+        : {}),
     };
 
     try {
@@ -609,6 +628,10 @@ export function SecureWorkspace({
         "Le compte a été créé. Communiquez ses identifiants à la personne de manière sécurisée.",
       );
       form.reset();
+      if (!fixedRole) {
+        setTeamRole("agent");
+        setTeamAgentCountry("SN");
+      }
       setReloadVersion((version) => version + 1);
     } catch (createError: unknown) {
       setError(
@@ -667,6 +690,8 @@ export function SecureWorkspace({
         }),
       });
       await ensureSuccess(response, "Affectation de l’agent impossible.");
+      setAssignmentAgentId("");
+      setAssignmentPointId("");
       setEditingAssignmentAgentId(null);
       setNotice("L’agent a été affecté au point de vente.");
       setReloadVersion((version) => version + 1);
@@ -718,6 +743,7 @@ export function SecureWorkspace({
     event.preventDefault();
     setSubmitting(true);
     setError("");
+    setPayoutError("");
     setNotice("");
     const values = new FormData(event.currentTarget);
     try {
@@ -944,11 +970,12 @@ export function SecureWorkspace({
       }
       setReloadVersion((version) => version + 1);
     } catch (payoutError: unknown) {
-      setError(
+      const message =
         payoutError instanceof Error
           ? payoutError.message
-          : "Confirmation du paiement impossible.",
-      );
+          : "Confirmation du paiement impossible.";
+      setPayoutError(message);
+      setError(message);
     } finally {
       setSubmitting(false);
     }
@@ -957,6 +984,7 @@ export function SecureWorkspace({
   async function lookupPayoutByQr(reference: string) {
     setQrLookupLoading(true);
     setError("");
+    setPayoutError("");
     setQrLookupError("");
     setScannedPayoutDialogOpen(false);
     setScannedOperation(null);
@@ -1004,6 +1032,14 @@ export function SecureWorkspace({
   const activeAgents = agents.filter(
     (agent) => agent.role === "agent" && !assignedAgentIds.has(agent.id),
   );
+  const selectedAssignmentAgent = agents.find(
+    (agent) => agent.id === assignmentAgentId,
+  );
+  const assignmentPoints = selectedAssignmentAgent?.country_code
+    ? activePoints.filter(
+        (point) => point.country_code === selectedAssignmentAgent.country_code,
+      )
+    : [];
   const filteredClients = clients.filter((client) => {
     const query = clientSearch.trim().toLocaleLowerCase("fr");
     return (
@@ -1423,11 +1459,54 @@ export function SecureWorkspace({
                     </label>
                     <label>
                       Rôle
-                      <select defaultValue="agent" name="role">
+                      <select
+                        name="role"
+                        onChange={(event) =>
+                          setTeamRole(event.target.value === "admin" ? "admin" : "agent")
+                        }
+                        value={teamRole}
+                      >
                         <option value="agent">Agent</option>
                         <option value="admin">Administrateur</option>
                       </select>
                     </label>
+                    {teamRole === "agent" ? (
+                      <>
+                        <label>
+                          Adresse de résidence
+                          <input
+                            autoComplete="street-address"
+                            maxLength={255}
+                            minLength={3}
+                            name="address"
+                            required
+                          />
+                        </label>
+                        <label>
+                          Pays de résidence
+                          <select
+                            name="country_code"
+                            onChange={(event) =>
+                              setTeamAgentCountry(event.target.value === "TD" ? "TD" : "SN")
+                            }
+                            value={teamAgentCountry}
+                          >
+                            <option value="SN">Sénégal</option>
+                            <option value="TD">Tchad</option>
+                          </select>
+                        </label>
+                        <label>
+                          Ville de résidence
+                          <input
+                            autoComplete="address-level2"
+                            maxLength={100}
+                            minLength={2}
+                            name="city"
+                            required
+                          />
+                        </label>
+                      </>
+                    ) : null}
                     <label>
                       Mot de passe temporaire (12 caractères minimum)
                       <input
@@ -1813,24 +1892,40 @@ export function SecureWorkspace({
                   <form className={styles.form} onSubmit={(event) => void assignAgent(event)}>
                     <label>
                       Agent
-                      <select defaultValue="" name="agent_id" required>
+                      <select
+                        name="agent_id"
+                        onChange={(event) => {
+                          setAssignmentAgentId(event.target.value);
+                          setAssignmentPointId("");
+                        }}
+                        required
+                        value={assignmentAgentId}
+                      >
                         <option disabled value="">
                           Choisir un agent
                         </option>
                         {activeAgents.map((agent) => (
                           <option key={agent.id} value={agent.id}>
-                            {agent.full_name} · {agent.phone}
+                            {agent.full_name} · {agent.city ?? "Ville non renseignée"} (
+                            {agent.country_code ?? "Pays manquant"})
                           </option>
                         ))}
                       </select>
                     </label>
                     <label>
                       Point de vente
-                      <select defaultValue="" name="point_id" required>
+                      <select
+                        name="point_id"
+                        onChange={(event) => setAssignmentPointId(event.target.value)}
+                        required
+                        value={assignmentPointId}
+                      >
                         <option disabled value="">
-                          Choisir un point
+                          {selectedAssignmentAgent?.country_code
+                            ? "Choisir un point du même pays"
+                            : "Choisissez d’abord un agent avec son pays renseigné"}
                         </option>
-                        {activePoints.map((point) => (
+                        {assignmentPoints.map((point) => (
                           <option key={point.id} value={point.id}>
                             {point.name} · {point.city} ({point.country_code})
                           </option>
@@ -1839,7 +1934,7 @@ export function SecureWorkspace({
                     </label>
                     <button
                       className={styles.primaryButton}
-                      disabled={submitting || !activeAgents.length || !activePoints.length}
+                      disabled={submitting || !activeAgents.length || !assignmentPoints.length}
                       type="submit"
                     >
                       Affecter l’agent <ArrowRight size={17} aria-hidden="true" />
@@ -1882,7 +1977,14 @@ export function SecureWorkspace({
                                 Choisir un point
                               </option>
                               {activePoints
-                                .filter((point) => point.id !== assignment.point_id)
+                                .filter(
+                                  (point) =>
+                                    point.id !== assignment.point_id &&
+                                    point.country_code ===
+                                      agents.find(
+                                        (agent) => agent.id === assignment.agent_id,
+                                      )?.country_code,
+                                )
                                 .map((point) => (
                                   <option key={point.id} value={point.id}>
                                     {point.name} · {point.city}
@@ -2603,13 +2705,24 @@ export function SecureWorkspace({
                   label="Générer le reçu"
                 />
                 {scannedOperation.status === "awaiting_payout" ? (
-                  <PayoutConfirmationForm
-                    operation={scannedOperation}
-                    qrVerified={scannedOperation.qr_verified ?? false}
-                    qrReference={scannedPayoutReference}
-                    submitting={submitting}
-                    onConfirm={confirmPayout}
-                  />
+                  <>
+                    <p className={styles.muted}>
+                      Ce reçu correspond à un seul transfert. Les autres reçus se règlent
+                      séparément, un QR à la fois.
+                    </p>
+                    {payoutError ? (
+                      <p className={styles.alert} role="alert">
+                        {payoutError}
+                      </p>
+                    ) : null}
+                    <PayoutConfirmationForm
+                      operation={scannedOperation}
+                      qrVerified={scannedOperation.qr_verified ?? false}
+                      qrReference={scannedPayoutReference}
+                      submitting={submitting}
+                      onConfirm={confirmPayout}
+                    />
+                  </>
                 ) : (
                   <p className={styles.muted}>
                     {scannedOperation.status === "paid"

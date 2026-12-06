@@ -764,7 +764,15 @@ async def list_agents(session: DatabaseSession) -> list[UserSummary]:
         .order_by(User.full_name)
     )
     return [
-        UserSummary(id=agent.id, full_name=agent.full_name, phone=agent.phone, role="agent")
+        UserSummary(
+            id=agent.id,
+            full_name=agent.full_name,
+            phone=agent.phone,
+            role="agent",
+            address=agent.address,
+            country_code=agent.country_code,
+            city=agent.city,
+        )
         for agent in agents
     ]
 
@@ -772,6 +780,7 @@ async def list_agents(session: DatabaseSession) -> list[UserSummary]:
 @router.get(
     "/clients",
     response_model=list[UserSummary],
+    response_model_exclude_none=True,
     dependencies=[Depends(require_roles("admin"))],
 )
 async def list_clients(session: DatabaseSession) -> list[UserSummary]:
@@ -837,6 +846,16 @@ async def assign_agent(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Point de vente ou agent actif introuvable.",
+        )
+    if agent.country_code is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Renseignez le pays de résidence de cet agent avant son affectation.",
+        )
+    if agent.country_code != point.country_code:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Un agent ne peut être affecté qu’à un point situé dans son pays.",
         )
 
     assignment = await session.scalar(
@@ -922,6 +941,16 @@ async def reassign_agent(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Point de vente ou agent actif introuvable.",
+        )
+    if agent.country_code is None:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Renseignez le pays de résidence de cet agent avant sa réaffectation.",
+        )
+    if agent.country_code != target_point.country_code:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Un agent ne peut être affecté qu’à un point situé dans son pays.",
         )
     if assignment is None:
         raise HTTPException(

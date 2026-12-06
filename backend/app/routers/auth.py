@@ -16,7 +16,7 @@ from ..auth_schemas import (
     UserSummary,
 )
 from ..database import DatabaseSession
-from ..models import AuditEvent, Role, User
+from ..models import AuditEvent, PointAgent, Role, User
 from ..security import (
     CSRF_COOKIE_NAME,
     CurrentUser,
@@ -40,6 +40,9 @@ def serialize_user(user: User) -> UserSummary:
         full_name=user.full_name,
         phone=user.phone,
         role=user.role.name,
+        address=user.address,
+        country_code=user.country_code,
+        city=user.city,
     )
 
 
@@ -192,6 +195,9 @@ async def create_account(
         full_name=payload.full_name,
         phone=payload.phone,
         password_hash=hash_password(payload.password),
+        address=payload.address,
+        country_code=payload.country_code,
+        city=payload.city,
         role=role,
         status="active",
     )
@@ -208,6 +214,9 @@ async def create_account(
                     "full_name": user.full_name,
                     "phone": user.phone,
                     "role": payload.role,
+                    "address": user.address,
+                    "country_code": user.country_code,
+                    "city": user.city,
                     "reason": "Création d’un compte d’équipe ou client par un administrateur.",
                 },
             )
@@ -261,11 +270,46 @@ async def update_account(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Utilisez le formulaire sécurisé de votre profil pour changer votre mot de passe.",
         )
+    location = (payload.address, payload.country_code, payload.city)
+    if user.role.name == "agent" and any(value is None for value in location):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="L’adresse, le pays et la ville sont requis pour un agent.",
+        )
+    if user.role.name != "agent" and any(value is not None for value in location):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Les informations de localisation sont réservées aux agents.",
+        )
+    if user.role.name == "agent" and payload.country_code != user.country_code:
+        active_assignment = await session.scalar(
+            select(PointAgent)
+            .options(selectinload(PointAgent.point))
+            .where(
+                PointAgent.agent_id == user.id,
+                PointAgent.ended_at.is_(None),
+            )
+            .with_for_update()
+        )
+        if (
+            active_assignment is not None
+            and active_assignment.point.country_code != payload.country_code
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Terminez l’affectation actuelle avant de modifier le pays de l’agent, "
+                    "puis affectez-le à un point du nouveau pays."
+                ),
+            )
 
     previous_name = user.full_name
     previous_phone = user.phone
     user.full_name = payload.full_name
     user.phone = payload.phone
+    user.address = payload.address
+    user.country_code = payload.country_code
+    user.city = payload.city
     if payload.password is not None:
         user.password_hash = hash_password(payload.password)
         user.auth_version = (user.auth_version or 0) + 1
@@ -280,6 +324,9 @@ async def update_account(
                 "full_name": user.full_name,
                 "previous_phone": previous_phone,
                 "phone": user.phone,
+                "address": user.address,
+                "country_code": user.country_code,
+                "city": user.city,
                 "password_reset": payload.password is not None,
             },
         )

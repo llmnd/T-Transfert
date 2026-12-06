@@ -84,6 +84,11 @@ export function PayoutConfirmationForm({
         </strong>
       </div>
 
+      <p aria-live="polite" className={styles.payoutMethodHint}>
+        Mode sélectionné : {isWave ? "Wave" : "espèces"}
+        {!waveAllowed ? " — seul mode disponible pour ce trajet." : ""}
+      </p>
+
       {waveAllowed ? (
         <div
           aria-label="Mode de remise"
