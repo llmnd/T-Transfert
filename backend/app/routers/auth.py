@@ -2,7 +2,7 @@ import secrets
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import selectinload
 
@@ -270,18 +270,43 @@ async def update_account(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Utilisez le formulaire sécurisé de votre profil pour changer votre mot de passe.",
         )
+    target_role = payload.role or user.role.name
+    role_changed = target_role != user.role.name
+    if actor.id == user.id and role_changed:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Vous ne pouvez pas modifier votre propre rôle.",
+        )
+    if payload.phone != user.phone and not payload.phone_verified:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="Vérifiez le nouveau numéro auprès de son titulaire avant de l’enregistrer.",
+        )
     location = (payload.address, payload.country_code, payload.city)
-    if user.role.name == "agent" and any(value is None for value in location):
+    if target_role == "agent" and any(value is None for value in location):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="L’adresse, le pays et la ville sont requis pour un agent.",
         )
-    if user.role.name != "agent" and any(value is not None for value in location):
+    if target_role != "agent" and any(value is not None for value in location):
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Les informations de localisation sont réservées aux agents.",
         )
-    if user.role.name == "agent" and payload.country_code != user.country_code:
+    if user.role.name == "admin" and target_role != "admin":
+        admin_count = await session.scalar(
+            select(func.count(User.id))
+            .join(User.role)
+            .where(User.status == "active", Role.name == "admin")
+        )
+        if admin_count is not None and admin_count <= 1:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Le dernier administrateur actif ne peut pas perdre son rôle.",
+            )
+    if user.role.name == "agent" and (
+        target_role != "agent" or payload.country_code != user.country_code
+    ):
         active_assignment = await session.scalar(
             select(PointAgent)
             .options(selectinload(PointAgent.point))
@@ -291,6 +316,13 @@ async def update_account(
             )
             .with_for_update()
         )
+        if active_assignment is not None and target_role != "agent":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=(
+                    "Terminez l’affectation actuelle avant de retirer le rôle d’agent."
+                ),
+            )
         if (
             active_assignment is not None
             and active_assignment.point.country_code != payload.country_code
@@ -303,15 +335,27 @@ async def update_account(
                 ),
             )
 
+    role = user.role
+    if role_changed:
+        role = await session.scalar(select(Role).where(Role.name == target_role))
+        if role is None:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Le rôle demandé n’est pas configuré.",
+            )
+
     previous_name = user.full_name
     previous_phone = user.phone
+    previous_role = user.role.name
     user.full_name = payload.full_name
     user.phone = payload.phone
-    user.address = payload.address
-    user.country_code = payload.country_code
-    user.city = payload.city
+    user.role = role
+    user.address = payload.address if target_role == "agent" else None
+    user.country_code = payload.country_code if target_role == "agent" else None
+    user.city = payload.city if target_role == "agent" else None
     if payload.password is not None:
         user.password_hash = hash_password(payload.password)
+    if payload.password is not None or role_changed:
         user.auth_version = (user.auth_version or 0) + 1
     session.add(
         AuditEvent(
@@ -324,6 +368,9 @@ async def update_account(
                 "full_name": user.full_name,
                 "previous_phone": previous_phone,
                 "phone": user.phone,
+                "phone_verified": payload.phone_verified,
+                "previous_role": previous_role,
+                "role": user.role.name,
                 "address": user.address,
                 "country_code": user.country_code,
                 "city": user.city,

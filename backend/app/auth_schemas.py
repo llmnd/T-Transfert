@@ -93,6 +93,8 @@ class ProfileUpdateRequest(BaseModel):
 
 class AdminAccountUpdateRequest(ProfileUpdateRequest):
     phone: PhoneNumber
+    role: Literal["agent", "admin", "client"] | None = None
+    phone_verified: bool = False
     password: Password | None = None
     address: Annotated[str, Field(min_length=3, max_length=255)] | None = None
     country_code: CountryCode | None = None

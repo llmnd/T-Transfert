@@ -552,27 +552,37 @@ export function SecureWorkspace({
     setAdminUsers((current) =>
       current.map((account) => (account.id === updatedUser.id ? updatedUser : account)),
     );
-    setAgents((current) =>
-      current.map((agent) =>
-        agent.id === updatedUser.id
-          ? {
-              ...agent,
-              full_name: updatedUser.full_name,
-              phone: updatedUser.phone,
-              address: updatedUser.address,
-              country_code: updatedUser.country_code,
-              city: updatedUser.city,
-            }
-          : agent,
-      ),
-    );
-    setClients((current) =>
-      current.map((client) =>
-        client.id === updatedUser.id
-          ? { ...client, full_name: updatedUser.full_name, phone: updatedUser.phone }
-          : client,
-      ),
-    );
+    const updatedAgent: AgentSummary = {
+      id: updatedUser.id,
+      full_name: updatedUser.full_name,
+      phone: updatedUser.phone,
+      role: "agent",
+      address: updatedUser.address,
+      country_code: updatedUser.country_code,
+      city: updatedUser.city,
+    };
+    setAgents((current) => {
+      if (updatedUser.role !== "agent") {
+        return current.filter((agent) => agent.id !== updatedUser.id);
+      }
+      return current.some((agent) => agent.id === updatedUser.id)
+        ? current.map((agent) => (agent.id === updatedUser.id ? updatedAgent : agent))
+        : [...current, updatedAgent];
+    });
+    const updatedClient: ClientSummary = {
+      id: updatedUser.id,
+      full_name: updatedUser.full_name,
+      phone: updatedUser.phone,
+      role: "client",
+    };
+    setClients((current) => {
+      if (updatedUser.role !== "client") {
+        return current.filter((client) => client.id !== updatedUser.id);
+      }
+      return current.some((client) => client.id === updatedUser.id)
+        ? current.map((client) => (client.id === updatedUser.id ? updatedClient : client))
+        : [...current, updatedClient];
+    });
     setAssignments((current) =>
       current.map((assignment) =>
         assignment.agent_id === updatedUser.id

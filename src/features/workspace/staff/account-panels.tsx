@@ -1,6 +1,6 @@
 "use client";
 
-import type { CountryCode, WorkspaceUser } from "@/features/workspace/core";
+import type { CountryCode, UserRole, WorkspaceUser } from "@/features/workspace/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, X } from "lucide-react";
 import { AgentLocationFields } from "@/features/workspace/staff/agent-location-fields";
@@ -13,9 +13,11 @@ export type ProfileUpdate = {
 export type AdminAccountUpdate = {
   full_name: string;
   phone: string;
-  address?: string;
-  country_code?: CountryCode;
-  city?: string;
+  role: UserRole;
+  phone_verified: boolean;
+  address?: string | null;
+  country_code?: CountryCode | null;
+  city?: string | null;
   password?: string;
 };
 
@@ -247,6 +249,7 @@ export function AdminAccountManagementPanel({
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState("");
   const [selectedUser, setSelectedUser] = useState<WorkspaceUser | null>(null);
+  const [roleDraft, setRoleDraft] = useState<{ userId: string; role: UserRole } | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -264,6 +267,10 @@ export function AdminAccountManagementPanel({
       .toLocaleLowerCase("fr")
       .includes(normalizedSearch),
   );
+  const selectedRole =
+    selectedUser && roleDraft?.userId === selectedUser.id
+      ? roleDraft.role
+      : selectedUser?.role;
 
   async function submitUpdate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -271,18 +278,23 @@ export function AdminAccountManagementPanel({
     const values = new FormData(event.currentTarget);
     const phone = String(values.get("phone") ?? "").trim();
     if (phone !== selectedUser.phone && values.get("phone_verified") !== "on") {
-      setError("Confirmez la vérification manuelle du nouveau numéro.");
+      setError("Vérifiez le nouveau numéro auprès de son titulaire avant l’enregistrement.");
       return;
     }
+    const submittedRole = values.get("role");
+    const role: UserRole =
+      submittedRole === "admin" || submittedRole === "agent" || submittedRole === "client"
+        ? submittedRole
+        : selectedUser.role;
     const password = String(values.get("password") ?? "");
     const location: Pick<AdminAccountUpdate, "address" | "country_code" | "city"> =
-      selectedUser.role === "agent"
+      role === "agent"
         ? {
             address: String(values.get("address") ?? "").trim(),
             country_code: values.get("country_code") === "TD" ? "TD" : "SN",
             city: String(values.get("city") ?? "").trim(),
           }
-        : {};
+        : { address: null, country_code: null, city: null };
     setSubmitting(true);
     setError("");
     setNotice("");
@@ -290,6 +302,8 @@ export function AdminAccountManagementPanel({
       await onUpdate(selectedUser.id, {
         full_name: String(values.get("full_name") ?? "").trim(),
         phone: String(values.get("phone") ?? "").trim(),
+        role,
+        phone_verified: values.get("phone_verified") === "on",
         ...location,
         ...(password ? { password } : {}),
       });
@@ -340,6 +354,7 @@ export function AdminAccountManagementPanel({
               className={styles.secondaryButton}
               onClick={() => {
                 setError("");
+                setRoleDraft({ userId: account.id, role: account.role });
                 setSelectedUser(account);
               }}
               type="button"
@@ -371,11 +386,12 @@ export function AdminAccountManagementPanel({
           <div className={styles.cashSessionDialogContent}>
             <header className={styles.cashSessionDialogHeader}>
               <div>
-                <p>Modifier le compte · {roleLabel(selectedUser.role)}</p>
+                <p>Modifier le compte · {roleLabel(selectedRole ?? selectedUser.role)}</p>
                 <h2 id="admin-account-title">{selectedUser.full_name}</h2>
                 <span>
-                  Le rôle n’est pas modifiable ici. Le téléphone doit être vérifié avant
-                  chaque changement.
+                  {selectedUser.id === currentUserId
+                    ? "Votre propre rôle ne peut pas être modifié ici. Tout nouveau numéro doit être vérifié auprès de son titulaire."
+                    : "Vous pouvez modifier le rôle. Tout nouveau numéro doit être vérifié auprès de son titulaire."}
                 </span>
               </div>
               <button
@@ -392,6 +408,28 @@ export function AdminAccountManagementPanel({
               key={selectedUser.id}
               onSubmit={(event) => void submitUpdate(event)}
             >
+              <label>
+                Rôle
+                <select
+                  disabled={selectedUser.id === currentUserId}
+                  name="role"
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === "admin" || value === "agent" || value === "client") {
+                      setRoleDraft({ userId: selectedUser.id, role: value });
+                    }
+                  }}
+                  required
+                  value={selectedRole ?? selectedUser.role}
+                >
+                  <option value="admin">Administrateur</option>
+                  <option value="agent">Agent</option>
+                  <option value="client">Client</option>
+                </select>
+                {selectedUser.id === currentUserId ? (
+                  <small>Un autre administrateur peut modifier votre rôle.</small>
+                ) : null}
+              </label>
               <label>
                 Nom complet
                 <input
@@ -417,9 +455,9 @@ export function AdminAccountManagementPanel({
               </label>
               <label className={styles.checkboxLabel}>
                 <input name="phone_verified" type="checkbox" />
-                J’ai vérifié le nouveau numéro auprès du titulaire.
+                J’atteste avoir vérifié le numéro auprès de son titulaire.
               </label>
-              {selectedUser.role === "agent" ? (
+              {selectedRole === "agent" ? (
                 <AgentLocationFields
                   defaultAddress={selectedUser.address ?? ""}
                   defaultCity={selectedUser.city}
