@@ -156,6 +156,10 @@ class UserSummary(BaseModel):
     city: str | None = None
 
 
+class AdminAccountUpdateResponse(UserSummary):
+    assignment_ended: bool
+
+
 class AuthResponse(BaseModel):
     user: UserSummary
     csrf_token: str

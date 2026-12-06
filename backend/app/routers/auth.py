@@ -1,4 +1,5 @@
 import secrets
+from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
@@ -8,6 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from ..auth_schemas import (
     AccountProvisionRequest,
+    AdminAccountUpdateResponse,
     AdminAccountUpdateRequest,
     AuthResponse,
     LoginRequest,
@@ -16,7 +18,7 @@ from ..auth_schemas import (
     UserSummary,
 )
 from ..database import DatabaseSession
-from ..models import AuditEvent, PointAgent, Role, User
+from ..models import AuditEvent, CashSession, PointAgent, Role, User
 from ..security import (
     CSRF_COOKIE_NAME,
     CurrentUser,
@@ -248,7 +250,7 @@ async def list_accounts(session: DatabaseSession) -> list[UserSummary]:
 
 @router.patch(
     "/admin/users/{user_id}",
-    response_model=UserSummary,
+    response_model=AdminAccountUpdateResponse,
     dependencies=[Depends(require_roles("admin")), Depends(require_csrf)],
 )
 async def update_account(
@@ -256,7 +258,7 @@ async def update_account(
     payload: AdminAccountUpdateRequest,
     actor: CurrentUser,
     session: DatabaseSession,
-) -> UserSummary:
+) -> AdminAccountUpdateResponse:
     user = await session.scalar(
         select(User)
         .options(selectinload(User.role))
@@ -304,6 +306,7 @@ async def update_account(
                 status_code=status.HTTP_409_CONFLICT,
                 detail="Le dernier administrateur actif ne peut pas perdre son rôle.",
             )
+    assignment_ended = False
     if user.role.name == "agent" and (
         target_role != "agent" or payload.country_code != user.country_code
     ):
@@ -327,13 +330,44 @@ async def update_account(
             active_assignment is not None
             and active_assignment.point.country_code != payload.country_code
         ):
-            raise HTTPException(
-                status_code=status.HTTP_409_CONFLICT,
-                detail=(
-                    "Terminez l’affectation actuelle avant de modifier le pays de l’agent, "
-                    "puis affectez-le à un point du nouveau pays."
-                ),
+            open_session = await session.scalar(
+                select(CashSession.id)
+                .where(
+                    CashSession.point_id == active_assignment.point_id,
+                    CashSession.opened_by == user.id,
+                    CashSession.closed_at.is_(None),
+                )
+                .with_for_update()
             )
+            if open_session is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="L’agent doit clôturer sa caisse avant de changer de pays.",
+                )
+            now = datetime.now(timezone.utc)
+            active_assignment.ended_at = max(
+                now,
+                active_assignment.assigned_at + timedelta(microseconds=1),
+            )
+            session.add(
+                AuditEvent(
+                    actor_id=actor.id,
+                    action="agent_assignment_ended",
+                    entity_type="point_assignment",
+                    entity_id=user.id,
+                    details={
+                        "point_id": str(active_assignment.point_id),
+                        "agent_id": str(user.id),
+                        "ended_at": active_assignment.ended_at.isoformat(),
+                        "reason": (
+                            "Fin automatique de l’affectation lors du changement de pays "
+                            "de l’agent."
+                        ),
+                    },
+                    created_at=now,
+                )
+            )
+            assignment_ended = True
 
     role = user.role
     if role_changed:
@@ -386,4 +420,7 @@ async def update_account(
             status_code=status.HTTP_409_CONFLICT,
             detail="Un compte utilise déjà ce numéro de téléphone.",
         ) from error
-    return serialize_user(user)
+    return AdminAccountUpdateResponse(
+        **serialize_user(user).model_dump(),
+        assignment_ended=assignment_ended,
+    )

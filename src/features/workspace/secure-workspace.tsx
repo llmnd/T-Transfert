@@ -56,6 +56,7 @@ import {
   AccountProfileDialog,
   AdminAccountManagementPanel,
   type AdminAccountUpdate,
+  type AdminAccountUpdateResult,
   type ProfileUpdate,
 } from "@/features/workspace/staff/account-panels";
 import { AdminDashboard, AgentDashboard } from "@/features/workspace/staff/dashboards";
@@ -541,14 +542,14 @@ export function SecureWorkspace({
   async function updateManagedAccount(
     userId: string,
     update: AdminAccountUpdate,
-  ): Promise<WorkspaceUser> {
+  ): Promise<AdminAccountUpdateResult> {
     const response = await apiFetch(`/api/admin/users/${encodeURIComponent(userId)}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
       body: JSON.stringify(update),
     });
     await ensureSuccess(response, "La mise à jour du compte a échoué.");
-    const updatedUser: WorkspaceUser = await response.json();
+    const updatedUser: AdminAccountUpdateResult = await response.json();
     setAdminUsers((current) =>
       current.map((account) => (account.id === updatedUser.id ? updatedUser : account)),
     );
@@ -584,15 +585,17 @@ export function SecureWorkspace({
         : [...current, updatedClient];
     });
     setAssignments((current) =>
-      current.map((assignment) =>
-        assignment.agent_id === updatedUser.id
-          ? {
-              ...assignment,
-              agent_name: updatedUser.full_name,
-              agent_phone: updatedUser.phone,
-            }
-          : assignment,
-      ),
+      updatedUser.assignment_ended
+        ? current.filter((assignment) => assignment.agent_id !== updatedUser.id)
+        : current.map((assignment) =>
+            assignment.agent_id === updatedUser.id
+              ? {
+                  ...assignment,
+                  agent_name: updatedUser.full_name,
+                  agent_phone: updatedUser.phone,
+                }
+              : assignment,
+          ),
     );
     if (updatedUser.id === user.id) onUserUpdated(updatedUser);
     return updatedUser;
@@ -1051,6 +1054,19 @@ export function SecureWorkspace({
         (point) => point.country_code === selectedAssignmentAgent.country_code,
       )
     : [];
+  const reassignmentPointsByAgent = new Map<string, AdminPointSummary[]>();
+  for (const assignment of assignments) {
+    const agentCountry = agents.find((agent) => agent.id === assignment.agent_id)?.country_code;
+    reassignmentPointsByAgent.set(
+      assignment.agent_id,
+      activePoints.filter(
+        (point) =>
+          point.id !== assignment.point_id &&
+          agentCountry !== undefined &&
+          point.country_code === agentCountry,
+      ),
+    );
+  }
   const filteredClients = clients.filter((client) => {
     const query = clientSearch.trim().toLocaleLowerCase("fr");
     return (
@@ -1899,7 +1915,9 @@ export function SecureWorkspace({
                       >
                         <option disabled value="">
                           {selectedAssignmentAgent?.country_code
-                            ? "Choisir un point du même pays"
+                            ? assignmentPoints.length
+                              ? "Choisir un point du même pays"
+                              : `Aucun point actif en ${countryName(selectedAssignmentAgent.country_code)}`
                             : "Choisissez d’abord un agent avec son pays renseigné"}
                         </option>
                         {assignmentPoints.map((point) => (
@@ -1924,10 +1942,20 @@ export function SecureWorkspace({
             <section className={styles.panel}>
               <div className={styles.panelHeading}>
                 <h2>Affectations actives</h2>
-                <p>Modifiez le point ou terminez l’affectation de l’agent.</p>
+                <p>
+                  Modifiez le point ou terminez l’affectation. Pour changer de pays, clôturez
+                  d’abord la caisse, modifiez le pays de l’agent dans ses informations, puis
+                  choisissez un point actif du nouveau pays.
+                </p>
               </div>
               <div className={styles.list}>
-                {assignments.map((assignment) => (
+                {assignments.map((assignment) => {
+                  const eligiblePoints =
+                    reassignmentPointsByAgent.get(assignment.agent_id) ?? [];
+                  const assignedAgent = agents.find(
+                    (agent) => agent.id === assignment.agent_id,
+                  );
+                  return (
                   <article
                     className={`${styles.listRow} ${
                       editingAssignmentAgentId === assignment.agent_id
@@ -1951,22 +1979,17 @@ export function SecureWorkspace({
                             Nouveau point
                             <select defaultValue="" name="point_id" required>
                               <option disabled value="">
-                                Choisir un point
+                                {eligiblePoints.length
+                                  ? "Choisir un point"
+                                  : assignedAgent?.country_code
+                                    ? `Aucun autre point actif en ${countryName(assignedAgent.country_code)}`
+                                    : "Renseignez d’abord le pays de l’agent"}
                               </option>
-                              {activePoints
-                                .filter(
-                                  (point) =>
-                                    point.id !== assignment.point_id &&
-                                    point.country_code ===
-                                      agents.find(
-                                        (agent) => agent.id === assignment.agent_id,
-                                      )?.country_code,
-                                )
-                                .map((point) => (
+                              {eligiblePoints.map((point) => (
                                   <option key={point.id} value={point.id}>
                                     {point.name} · {point.city}
                                   </option>
-                                ))}
+                              ))}
                             </select>
                           </label>
                           <label>
@@ -1982,7 +2005,7 @@ export function SecureWorkspace({
                           <div className={styles.assignmentEditActions}>
                             <button
                               className={styles.primaryButton}
-                              disabled={submitting || activePoints.length < 2}
+                              disabled={submitting || !eligiblePoints.length}
                               type="submit"
                             >
                               Confirmer
@@ -2004,12 +2027,14 @@ export function SecureWorkspace({
                         <button
                           aria-label={`Modifier le point de ${assignment.agent_name}`}
                           className={styles.iconButton}
-                          disabled={submitting || activePoints.length < 2}
+                          disabled={submitting || !eligiblePoints.length}
                           onClick={() => setEditingAssignmentAgentId(assignment.agent_id)}
                           type="button"
                           title={
-                            activePoints.length < 2
-                              ? "Aucun autre point actif disponible"
+                            !eligiblePoints.length
+                              ? assignedAgent?.country_code
+                                ? `Aucun autre point actif en ${countryName(assignedAgent.country_code)}`
+                                : "Renseignez d’abord le pays de l’agent"
                               : undefined
                           }
                         >
@@ -2027,7 +2052,8 @@ export function SecureWorkspace({
                       </button>
                     </div>
                   </article>
-                ))}
+                  );
+                })}
                 {!assignments.length ? (
                   <p className={styles.muted}>Aucune affectation active.</p>
                 ) : null}

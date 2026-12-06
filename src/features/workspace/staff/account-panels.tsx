@@ -21,6 +21,10 @@ export type AdminAccountUpdate = {
   password?: string;
 };
 
+export type AdminAccountUpdateResult = WorkspaceUser & {
+  assignment_ended: boolean;
+};
+
 export function AccountProfileDialog({
   isOpen,
   onChangePassword,
@@ -243,7 +247,10 @@ export function AdminAccountManagementPanel({
 }: {
   currentUserId: string;
   loading: boolean;
-  onUpdate: (userId: string, update: AdminAccountUpdate) => Promise<WorkspaceUser>;
+  onUpdate: (
+    userId: string,
+    update: AdminAccountUpdate,
+  ) => Promise<AdminAccountUpdateResult>;
   users: WorkspaceUser[];
 }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -299,7 +306,7 @@ export function AdminAccountManagementPanel({
     setError("");
     setNotice("");
     try {
-      await onUpdate(selectedUser.id, {
+      const updatedUser = await onUpdate(selectedUser.id, {
         full_name: String(values.get("full_name") ?? "").trim(),
         phone: String(values.get("phone") ?? "").trim(),
         role,
@@ -307,7 +314,11 @@ export function AdminAccountManagementPanel({
         ...location,
         ...(password ? { password } : {}),
       });
-      setNotice("Le compte a été mis à jour.");
+      setNotice(
+        updatedUser.assignment_ended
+          ? "Le pays a été modifié et l’ancienne affectation terminée. Affectez maintenant l’agent à un point du nouveau pays."
+          : "Le compte a été mis à jour.",
+      );
       setSelectedUser(null);
     } catch (updateError: unknown) {
       setError(

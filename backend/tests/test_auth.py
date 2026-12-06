@@ -1,4 +1,5 @@
 from collections.abc import Iterator
+from datetime import datetime, timedelta, timezone
 from uuid import uuid4
 
 import pytest
@@ -46,10 +47,11 @@ class ClientListSession:
 
 
 class AdminAccountSession:
-    def __init__(self, admin, accounts, assignment=None) -> None:
+    def __init__(self, admin, accounts, assignment=None, open_session=None) -> None:
         self.admin = admin
         self.accounts = accounts
         self.assignment = assignment
+        self.open_session = open_session
         self.added = []
         self.committed = False
 
@@ -57,6 +59,8 @@ class AdminAccountSession:
         statement_text = str(statement)
         if "point_agents" in statement_text:
             return self.assignment
+        if "cash_sessions" in statement_text:
+            return self.open_session
         parameters = statement.compile().params.values()
         if "count(" in statement_text.lower():
             return sum(
@@ -512,7 +516,7 @@ def test_admin_can_update_agent_residential_location(auth_client: TestClient) ->
     assert response.json()["city"] == "Dakar"
 
 
-def test_admin_cannot_change_assigned_agent_country_across_point_boundary(
+def test_admin_country_change_ends_assignment_before_reassignment(
     auth_client: TestClient,
 ) -> None:
     from uuid import UUID
@@ -559,6 +563,7 @@ def test_admin_cannot_change_assigned_agent_country_across_point_boundary(
         agent_id=agent.id,
         point=point,
         agent=agent,
+        assigned_at=datetime.now(timezone.utc) - timedelta(minutes=5),
     )
     session = AdminAccountSession(admin, [admin, agent], assignment)
 
@@ -581,9 +586,88 @@ def test_admin_cannot_change_assigned_agent_country_across_point_boundary(
     finally:
         app.dependency_overrides.pop(get_db, None)
 
+    assert response.status_code == 200
+    assert response.json()["assignment_ended"] is True
+    assert response.json()["country_code"] == "SN"
+    assert agent.country_code == "SN"
+    assert assignment.ended_at is not None
+    assert session.committed
+
+
+def test_admin_country_change_requires_closed_cash_session(
+    auth_client: TestClient,
+) -> None:
+    from uuid import UUID
+
+    from app.database import get_db
+    from app.main import app
+    from app.models import PointAgent, PointOfSale, Role, User
+
+    login = auth_client.post(
+        "/api/auth/login",
+        json={"phone": "+221770000000", "password": "Secure-test-password-123"},
+    )
+    admin_id = UUID(auth_client.get("/api/auth/me").json()["user"]["id"])
+    admin = User(
+        id=admin_id,
+        full_name="Test Admin",
+        phone="+221770000000",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="admin", permissions=[]),
+        status="active",
+        auth_version=0,
+    )
+    point = PointOfSale(
+        id=uuid4(),
+        name="N'Djamena",
+        city="N'Djamena",
+        country_code="TD",
+        active=True,
+    )
+    agent = User(
+        id=uuid4(),
+        full_name="Agent",
+        phone="+235660000016",
+        password_hash="not-used",
+        role=Role(id=uuid4(), name="agent", permissions=[]),
+        status="active",
+        auth_version=0,
+        address="Rue 1",
+        country_code="TD",
+        city="N'Djamena",
+    )
+    assignment = PointAgent(
+        point_id=point.id,
+        agent_id=agent.id,
+        point=point,
+        agent=agent,
+        assigned_at=datetime.now(timezone.utc) - timedelta(minutes=5),
+    )
+    session = AdminAccountSession(admin, [admin, agent], assignment, open_session=uuid4())
+
+    async def override_session():
+        yield session
+
+    app.dependency_overrides[get_db] = override_session
+    try:
+        response = auth_client.patch(
+            f"/api/admin/users/{agent.id}",
+            headers={"X-CSRF-Token": login.json()["csrf_token"]},
+            json={
+                "full_name": agent.full_name,
+                "phone": agent.phone,
+                "address": "Avenue Charles de Gaulle",
+                "country_code": "SN",
+                "city": "Dakar",
+            },
+        )
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+
     assert response.status_code == 409
-    assert "Terminez l’affectation actuelle" in response.json()["detail"]
+    assert "clôturer sa caisse" in response.json()["detail"]
     assert agent.country_code == "TD"
+    assert assignment.ended_at is None
     assert not session.committed
 
 
