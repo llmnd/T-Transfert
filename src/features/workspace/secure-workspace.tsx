@@ -51,6 +51,7 @@ import {
   OperationSuccessDialog,
   type OperationSuccessConfirmation,
 } from "@/features/workspace/staff/operations-panels";
+import { AgentLocationFields } from "@/features/workspace/staff/agent-location-fields";
 import {
   AccountProfileDialog,
   AdminAccountManagementPanel,
@@ -159,7 +160,7 @@ export function SecureWorkspace({
   const adminOperationsRequestId = useRef(0);
   const agentHistoryRequestId = useRef(0);
   const [teamPhoneCountry, setTeamPhoneCountry] = useState<CountryCode>("SN");
-  const [teamAgentCountry, setTeamAgentCountry] = useState<CountryCode>("SN");
+  const [teamAgentLocationFormVersion, setTeamAgentLocationFormVersion] = useState(0);
   const [teamRole, setTeamRole] = useState<"admin" | "agent">("agent");
   const [assignmentAgentId, setAssignmentAgentId] = useState("");
   const [assignmentPointId, setAssignmentPointId] = useState("");
@@ -630,7 +631,7 @@ export function SecureWorkspace({
       form.reset();
       if (!fixedRole) {
         setTeamRole("agent");
-        setTeamAgentCountry("SN");
+        setTeamAgentLocationFormVersion((version) => version + 1);
       }
       setReloadVersion((version) => version + 1);
     } catch (createError: unknown) {
@@ -1471,41 +1472,7 @@ export function SecureWorkspace({
                       </select>
                     </label>
                     {teamRole === "agent" ? (
-                      <>
-                        <label>
-                          Adresse de résidence
-                          <input
-                            autoComplete="street-address"
-                            maxLength={255}
-                            minLength={3}
-                            name="address"
-                            required
-                          />
-                        </label>
-                        <label>
-                          Pays de résidence
-                          <select
-                            name="country_code"
-                            onChange={(event) =>
-                              setTeamAgentCountry(event.target.value === "TD" ? "TD" : "SN")
-                            }
-                            value={teamAgentCountry}
-                          >
-                            <option value="SN">Sénégal</option>
-                            <option value="TD">Tchad</option>
-                          </select>
-                        </label>
-                        <label>
-                          Ville de résidence
-                          <input
-                            autoComplete="address-level2"
-                            maxLength={100}
-                            minLength={2}
-                            name="city"
-                            required
-                          />
-                        </label>
-                      </>
+                      <AgentLocationFields key={teamAgentLocationFormVersion} />
                     ) : null}
                     <label>
                       Mot de passe temporaire (12 caractères minimum)

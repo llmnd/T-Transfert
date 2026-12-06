@@ -3,6 +3,7 @@
 import type { CountryCode, WorkspaceUser } from "@/features/workspace/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Search, X } from "lucide-react";
+import { AgentLocationFields } from "@/features/workspace/staff/agent-location-fields";
 import styles from "@/features/workspace/styles";
 
 export type ProfileUpdate = {
@@ -419,41 +420,11 @@ export function AdminAccountManagementPanel({
                 J’ai vérifié le nouveau numéro auprès du titulaire.
               </label>
               {selectedUser.role === "agent" ? (
-                <>
-                  <label>
-                    Adresse
-                    <input
-                      autoComplete="street-address"
-                      defaultValue={selectedUser.address ?? ""}
-                      maxLength={255}
-                      minLength={3}
-                      name="address"
-                      required
-                    />
-                  </label>
-                  <label>
-                    Pays de résidence
-                    <select
-                      defaultValue={selectedUser.country_code ?? "SN"}
-                      name="country_code"
-                      required
-                    >
-                      <option value="SN">Sénégal</option>
-                      <option value="TD">Tchad</option>
-                    </select>
-                  </label>
-                  <label>
-                    Ville de résidence
-                    <input
-                      autoComplete="address-level2"
-                      defaultValue={selectedUser.city ?? ""}
-                      maxLength={100}
-                      minLength={2}
-                      name="city"
-                      required
-                    />
-                  </label>
-                </>
+                <AgentLocationFields
+                  defaultAddress={selectedUser.address ?? ""}
+                  defaultCity={selectedUser.city}
+                  defaultCountry={selectedUser.country_code ?? "SN"}
+                />
               ) : null}
               {selectedUser.id !== currentUserId ? (
                 <label>

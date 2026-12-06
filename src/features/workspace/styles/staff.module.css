@@ -264,7 +264,7 @@
 .appShell[data-theme] .adminCancellationForm label,
 .appShell[data-theme] .cashAlertSettings label { display: grid; gap: 8px; color: var(--tt-secondary); font-size: 13px; font-weight: 500; }
 .appShell[data-theme] :is(
-  .form input, .form select, .cashField select, .cashAdjustmentRow input, .cashAdjustmentRow select,
+  .form input, .form select, .form textarea, .cashField select, .cashAdjustmentRow input, .cashAdjustmentRow select,
   .reportFilters input, .reportFilters select, .payoutMethodLabel input, .payoutMethodLabel select,
   .adminCancellationForm input, .cashAmountField input, .cashAlertSettings input, .qrManualForm input
 ) {
@@ -273,11 +273,12 @@
   transition: background-color 160ms var(--tt-ease), box-shadow 160ms var(--tt-ease);
 }
 .appShell[data-theme] :is(
-  .form input, .form select, .cashField select, .cashAdjustmentRow input, .cashAdjustmentRow select,
+  .form input, .form select, .form textarea, .cashField select, .cashAdjustmentRow input, .cashAdjustmentRow select,
   .reportFilters input, .reportFilters select, .payoutMethodLabel input, .payoutMethodLabel select,
   .adminCancellationForm input, .cashAmountField input, .cashAlertSettings input, .qrManualForm input
 ):focus { outline: 0; background: var(--tt-surface-2); box-shadow: 0 0 0 3px var(--tt-accent-soft), 0 0 0 1px var(--tt-accent); }
-.appShell[data-theme] input::placeholder { color: var(--tt-muted); opacity: 1; }
+.appShell[data-theme] .form textarea { min-height: 96px; padding: 14px 16px; resize: vertical; line-height: 1.5; }
+.appShell[data-theme] :is(input, textarea)::placeholder { color: var(--tt-muted); opacity: 1; }
 .appShell[data-theme] .form .phoneCountryPicker { border: 0; background: var(--tt-surface-1); }
 
 .appShell[data-theme] .primaryButton,
